@@ -1,7 +1,7 @@
 // EVM-lane helpers: forge artifacts, viem clients for a unified account, EVM windows,
 // and ML-DSA-87 admin signatures.
 import { readFileSync } from "node:fs";
-import { createPublicClient, createWalletClient, http, type Abi, type Hex, defineChain } from "viem";
+import { createPublicClient, createWalletClient, http, type Abi, type Address, type Hex, defineChain } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { mldsa87 } from "@qorechain/pqc";
 import { openEvmWindowMsg, closeEvmWindowMsg, fetchEvmWindow, type UnifiedAccount } from "@qorechain/sdk";
@@ -103,4 +103,25 @@ export async function withAccountLock<T>(acc: UnifiedAccount, fn: () => Promise<
       unlinkSync(path);
     } catch {}
   }
+}
+
+/**
+ * getContractEvents over any block range. The public EVM RPC refuses a log query spanning more
+ * than 10,000 blocks, so a query from a contract's deploy block works on deploy day and fails once
+ * the chain has moved on. Always read events through this.
+ */
+export async function getEventsChunked(params: { address: Address; abi: Abi; eventName: string; fromBlock: bigint; toBlock?: bigint }, step = 10_000n, parallel = 6): Promise<any[]> {
+  const to = params.toBlock ?? (await publicClient.getBlockNumber());
+  const ranges: [bigint, bigint][] = [];
+  for (let f = params.fromBlock; f <= to; f += step) ranges.push([f, f + step - 1n < to ? f + step - 1n : to]);
+  const parts: any[][] = new Array(ranges.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < ranges.length) {
+      const i = next++;
+      parts[i] = await publicClient.getContractEvents({ ...params, fromBlock: ranges[i][0], toBlock: ranges[i][1] } as any);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(parallel, ranges.length) }, worker));
+  return parts.flat();
 }
