@@ -8,7 +8,7 @@ import { formatEther, parseEther, type Abi, type Address } from "viem";
 import { isQorexUnsupportedMethodError } from "@qorechain/qorex-types";
 import poolAbiJson from "@wicketgate/core/abi/ExitPool.json";
 import { client } from "../lib/chain";
-import { POOLS, type PoolDeployment } from "../lib/config";
+import { MAIN_POOLS as POOLS, type PoolDeployment } from "../lib/config";
 import { eventTime, type EventLog } from "../lib/events";
 import { usePool, useEvents } from "../lib/queries";
 import { dateTime, num, qorFromWei } from "../lib/format";

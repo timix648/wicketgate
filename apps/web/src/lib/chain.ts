@@ -2,7 +2,7 @@
 import { createPublicClient, defineChain, http, keccak256, toHex, type Abi, type Address, type Hex } from "viem";
 import poolAbiJson from "@wicketgate/core/abi/ExitPool.json";
 import registryAbiJson from "@wicketgate/core/abi/WatcherRegistry.json";
-import { CONTRACTS, NET, POOLS } from "./config";
+import { CONTRACTS, MAIN_POOLS, NET } from "./config";
 
 const poolAbi = poolAbiJson as Abi;
 const registryAbi = registryAbiJson as Abi;
@@ -58,7 +58,7 @@ export interface WatcherState {
 }
 
 export async function fetchWatcher(address: Address): Promise<WatcherState> {
-  const prev = POOLS.find((p) => !p.live);
+  const prev = MAIN_POOLS.find((p) => !p.live);
   const [w, credit, old] = await Promise.all([
     readRegistry<readonly [bigint, bigint, bigint, boolean]>("watchers", [address]),
     readPool<bigint>("watcherCredit", [address]),

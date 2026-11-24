@@ -113,6 +113,11 @@ async function main() {
       hub: hubAddr, openTx: rc.transactionHash, provider: { adminA: LA.evm, adminB: LB.evm }, registry, pool,
       lanes: { [rollupId]: { windowSecs: 3600, graceSecs: 1800, feeBps: 30, quorum: 2, lockPerWatcher: lane.lockPerWatcher.toString(), enabled: true, risk: { ...risk, maxExitWei: risk.maxExitWei.toString(), maxOutstandingWei: risk.maxOutstandingWei.toString(), keeperTipWei: "0" } } },
     }, null, 2) + "\n");
+    // keep deployments/lanes/index.json (read by the web app) in step with the lane files
+    const idxFile = new URL("deployments/lanes/index.json", ROOT);
+    const idx = existsSync(idxFile) ? JSON.parse(readFileSync(idxFile, "utf8")) : { lanes: [] };
+    idx.lanes.push({ rollupId, pool, registry, deployBlock: Number(rc.blockNumber) });
+    writeFileSync(idxFile, JSON.stringify(idx, null, 2) + "\n");
     console.log(`Wrote ${out.pathname}. Watchers join with WICKETGATE_DEPLOYMENTS=${out.pathname}.`);
   } finally {
     await closeWindow(LA);

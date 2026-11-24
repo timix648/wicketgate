@@ -1,5 +1,6 @@
 // Where the board reads from. Everything here is public: no keys, no accounts.
 import deployments from "../../../../deployments/diana.json";
+import laneIndex from "../../../../deployments/lanes/index.json";
 import type { Address } from "viem";
 
 export const NET = {
@@ -47,8 +48,24 @@ export interface PoolDeployment {
   registry: Address;
   fromBlock: bigint;
   live: boolean;
+  /** "main": a Wicketgate pool version; "lane": a LaneHub lane (its own pool, run by its provider). */
+  kind?: "main" | "lane";
+  /** For lanes: the rollup the lane serves. */
+  rollupId?: string;
 }
 
+/** LaneHub lanes (deployments/lanes/index.json): their exits, settlements and attestations are read like the main pool's. */
+const LANE_POOLS: PoolDeployment[] = (laneIndex.lanes as { rollupId: string; pool: string; registry: string; deployBlock: number }[]).map((l) => ({
+  version: `lane:${l.rollupId}`,
+  pool: l.pool as Address,
+  registry: l.registry as Address,
+  fromBlock: BigInt(l.deployBlock),
+  live: false,
+  kind: "lane" as const,
+  rollupId: l.rollupId,
+}));
+
+/** Every pool the board reads events from: Wicketgate's pool versions, then the LaneHub lanes. */
 export const POOLS: PoolDeployment[] = [
   { version: CONTRACTS.version, pool: CONTRACTS.pool, registry: CONTRACTS.registry, fromBlock: CONTRACTS.deployBlock, live: true },
   ...(dep.previous?.pool && dep.previous.registry
@@ -62,7 +79,11 @@ export const POOLS: PoolDeployment[] = [
         },
       ]
     : []),
+  ...LANE_POOLS,
 ];
+
+/** Only Wicketgate's own pool versions (the /pool page and LP positions). */
+export const MAIN_POOLS = POOLS.filter((p) => p.kind !== "lane");
 
 /** Which deployment a pool or registry address belongs to. */
 export function poolOf(address: string): PoolDeployment | undefined {

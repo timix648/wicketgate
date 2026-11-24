@@ -1,0 +1,28 @@
+{
+  "lanes": [
+    {
+      "rollupId": "ledgerpump",
+      "pool": "0x67c90D05a08a00EA3C3569DA685D417b3A0BC94D",
+      "registry": "0xe824772b4A5177258E6EFeed2D92de76AA3198C8",
+      "deployBlock": 10628778
+    },
+    {
+      "rollupId": "skyproof-1",
+      "pool": "0x4Ac1b3323cCC1180f2FE8BA85EAF6CB478E245EF",
+      "registry": "0x2a50255Fd3E2FD90c35E92f88cf0F02A61e1dc96",
+      "deployBlock": 10628734
+    },
+    {
+      "rollupId": "vigil-pay-1",
+      "pool": "0x17FD413E80Cc475a0eAD49a78eAF665c53533D66",
+      "registry": "0xDA64612Ded1A89A130844F99040e77fd3a0d1efD",
+      "deployBlock": 10628798
+    },
+    {
+      "rollupId": "wicketgate-pay",
+      "pool": "0x94347d2ad5863325B1b7E1EA7F438d1507FE5e43",
+      "registry": "0x5935383277f430D13598781bAFb83cb6fDF2858D",
+      "deployBlock": 10628348
+    }
+  ]
+}
