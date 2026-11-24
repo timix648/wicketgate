@@ -46,6 +46,7 @@ const NAV: [string, string][] = [
   ["/track", "Track an exit"],
   ["/pool", "Pool"],
   ["/lanes", "Lanes"],
+  ["/alerts", "Alerts"],
   ["/receipt", "Receipts"],
   ["/proof", "Proof"],
   ["/wallet", "Wallet"],
