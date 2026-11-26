@@ -331,12 +331,15 @@ export function Fraud() {
       <div className="page-head under-crumbs">
         <h1>Who catches fraud on QoreChain</h1>
         <p>
-          An optimistic rollup is only safe if someone re-executes every batch and challenges a wrong one inside the window. Below, every fraud proof the
-          chain has ever upheld, on every rollup, and whose watcher sent it; then our own two demos: we submitted two wrong batches on purpose from a second bonded submitter. No watcher attested them, so the pool would not pay against them, and a watcher&apos;s fraud
-          proof had the chain reject each batch and slash the liar&apos;s 1,000 QOR bond.
+          An optimistic rollup is only safe if someone re-executes every batch and challenges a wrong one inside the window. Here is every fraud proof
+          the chain has upheld, on every rollup, whose watcher sent it, and how fast; then our first two demos.
         </p>
       </div>
       <FraudLedger />
+      <div className="section section-head" style={{ marginBottom: 0 }}>
+        <h2>Our first demos, 16 and 19 November</h2>
+        <p>Two wrong batches submitted on purpose from a second bonded submitter</p>
+      </div>
       <Sources src={SOURCES.fraud} />
       <div className="grid stats">
         <Figure href={src} label="Wrong state root, bad batch to fraud proof" value={caught ?? "–"} unit={`s (${blocks} blocks)`} />
