@@ -134,7 +134,58 @@ export class Watcher {
     return (body?.rollups ?? []).filter((r: any) => r.execution_vm === "qledger-v1" && r.status !== "stopped").map((r: any) => r.rollup_id);
   }
 
+  /** Rollups announced by the chain's websocket (a batch was just submitted): checked before anything else. */
+  private urgent = new Set<string>();
+  private busy = false;
+  private wake?: () => void;
+
+  /** The fast path: a batch was submitted on `rollupId`; check it now rather than at its turn in the round. */
+  nudge(rollupId: string) {
+    this.urgent.add(rollupId);
+    this.wake?.();
+  }
+
+  /** Sleep up to `ms`, waking early when the chain announces a batch. */
+  sleep(ms: number): Promise<void> {
+    return new Promise((res) => {
+      const t = setTimeout(() => { this.wake = undefined; res(); }, ms);
+      this.wake = () => { clearTimeout(t); this.wake = undefined; res(); };
+      if (this.urgent.size) this.wake();
+    });
+  }
+
+  /** Check only the announced rollups, at once. */
+  async fastRound(): Promise<void> {
+    if (this.busy || !this.urgent.size) return;
+    this.busy = true;
+    try {
+      while (this.urgent.size) {
+        const [rollupId] = this.urgent;
+        this.urgent.delete(rollupId);
+        const t0 = Date.now();
+        try {
+          await this.checkRollup(rollupId);
+          this.log(`[${rollupId}] fast path: checked ${((Date.now() - t0) / 1000).toFixed(1)} s after the chain announced a batch`);
+        } catch (e: any) {
+          this.log(`[${rollupId}] fast path failed (the next round retries): ${e?.shortMessage ?? e?.message ?? e}`);
+        }
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
   async round(): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      await this.fullRound();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async fullRound(): Promise<void> {
     const index: Record<string, unknown>[] = [];
     let rollups: string[];
     try {
@@ -144,6 +195,11 @@ export class Watcher {
       return;
     }
     for (const rollupId of rollups) {
+      // between rollups, jump the queue for any rollup the chain just announced a batch on
+      for (const u of [...this.urgent]) {
+        this.urgent.delete(u);
+        await this.checkRollup(u).then(() => this.log(`[${u}] fast path: checked between rollups`)).catch(() => undefined);
+      }
       try {
         const feed = await this.checkRollup(rollupId);
         index.push({ rollupId, updatedAt: feed.updatedAt, batches: feed.batches.length, file: `${rollupId}.json` });

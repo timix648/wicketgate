@@ -4,6 +4,30 @@ import { resolve } from "node:path";
 import type { Address } from "viem";
 import { account, DEPLOYMENTS_FILE, type Role } from "@wicketgate/core/env";
 import { Watcher, type Mode } from "./watcher.js";
+import { NET } from "@wicketgate/core/env";
+
+/** Subscribe to the chain's batch_submitted events over its RPC websocket, reconnecting with backoff. */
+function subscribeBatches(onBatch: (rollupId: string) => void) {
+  const url = (process.env.QORE_RPC_WS ?? `${NET.rpc.replace(/^http/, "ws")}/websocket`);
+  let backoff = 2000;
+  const connect = () => {
+    const ws = new WebSocket(url);
+    ws.onopen = () => {
+      backoff = 2000;
+      ws.send(JSON.stringify({ jsonrpc: "2.0", method: "subscribe", id: 1, params: { query: "tm.event='Tx' AND batch_submitted.rollup_id EXISTS" } }));
+      console.log(`${new Date().toISOString()} fast path: subscribed to batch_submitted on ${url}`);
+    };
+    ws.onmessage = (m) => {
+      try {
+        const ids: string[] = JSON.parse(String(m.data)).result?.events?.["batch_submitted.rollup_id"] ?? [];
+        for (const id of new Set(ids)) onBatch(id);
+      } catch {}
+    };
+    ws.onclose = () => { setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 60_000); };
+    ws.onerror = () => ws.close();
+  };
+  connect();
+}
 
 function arg(name: string, fallback?: string) {
   const i = process.argv.indexOf(`--${name}`);
@@ -32,11 +56,21 @@ async function main() {
   if (reader !== "rdk" && reader !== "independent") throw new Error("--reader must be rdk or independent");
   const w = new Watcher({ rollups, mode, me, pool: lanesDir ? undefined : pool, ...(lanesDir ? { pools } : {}), feedDir, reader });
   console.log(`wicketgate watcher: mode=${mode} reader=${reader} rollups=${rollups.join(",")} feed=${feedDir}${me ? ` as ${me.evm}` : ""}`);
+  // fast path: the chain's websocket announces each submitted batch, so it is checked in seconds
+  // instead of at its turn in the round; polling stays as the fallback if the socket drops
+  if (!process.argv.includes("--once") && !process.argv.includes("--no-fast-path")) {
+    const watch = new Set(rollups);
+    subscribeBatches((rollupId) => { if (watch.has("all") || watch.has(rollupId)) w.nudge(rollupId); });
+  }
   for (;;) {
     // a watcher must outlive any network error: log it and try again next round
     await w.round().catch((e) => console.error(`${new Date().toISOString()} round failed: ${e?.shortMessage ?? e?.message ?? e}`));
     if (process.argv.includes("--once")) break;
-    await new Promise((r) => setTimeout(r, interval));
+    const until = Date.now() + interval;
+    while (Date.now() < until) {
+      await w.sleep(until - Date.now());
+      await w.fastRound().catch(() => undefined);
+    }
   }
 }
 main().catch((e) => {
