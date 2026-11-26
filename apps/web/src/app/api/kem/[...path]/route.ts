@@ -12,8 +12,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path: s
   return guarded(async () => {
     const { path } = await params;
     if (path.length !== 2 || !["kem", "account"].includes(path[0]) || path[1] !== EXIT_OPERATOR.address) return fail(404, "Only the exit operator's KEM and account records are relayed");
-    const res = await fetch(`${NET.rest}/qorechain/pqc/v1/${path[0]}/${path[1]}`, { cache: "no-store" });
-    if (!res.ok) return fail(502, `The chain answered ${res.status}`);
+    // the chain's API sometimes fails a request in passing (rate limits, 5xx): retry briefly before giving up
+    let res: Response | undefined;
+    for (let i = 0; i < 4; i++) {
+      res = await fetch(`${NET.rest}/qorechain/pqc/v1/${path[0]}/${path[1]}`, { cache: "no-store" }).catch(() => undefined);
+      if (res?.ok) break;
+      await new Promise((r) => setTimeout(r, 700 * (i + 1)));
+    }
+    if (!res?.ok) return fail(502, `The chain answered ${res?.status ?? "nothing"}`);
     return json(await res.json());
   });
 }
