@@ -60,11 +60,25 @@ export async function warmTransport(): Promise<void> {
   await getTransport();
 }
 
+/**
+ * Everything a first transaction would otherwise fetch, fetched now: the account's number and
+ * sequence, and the chain's hybrid sign-bytes version (cached by the SDK for the process).
+ */
+export async function warmSigning(acc: UnifiedAccount): Promise<void> {
+  const read = await accountSeq(acc.cosmos);
+  if (read) {
+    accountNumbers.set(acc.cosmos, read.accountNumber);
+    nextSeq.set(acc.cosmos, Math.max(read.sequence, nextSeq.get(acc.cosmos) ?? 0));
+  }
+  await new EthNativeSigner(acc, { rest: NET.rest, signMode: "hybrid" }).resolveSignBytesVersion(NET.chainId);
+}
+
 /** Sign and broadcast native messages from a unified account. Throws on a non-zero code. */
 // The next sequence this process expects for each account. The REST node can lag a block behind a
 // transaction the account just sent, so a fresh read alone can hand back a used sequence; in a fraud
 // race that costs a failed broadcast and a retry while another challenger lands first.
 const nextSeq = new Map<string, number>();
+const accountNumbers = new Map<string, number>();
 
 export async function sendNative(
   acc: UnifiedAccount,
@@ -90,9 +104,17 @@ export async function sendNative(
 }
 
 async function sendOnce(acc: UnifiedAccount, messages: EncodeObject[], opts: { gas?: number; classical?: boolean; memo?: string; log?: (m: string) => void }) {
-  const read = await accountSeq(acc.cosmos);
-  if (!read) throw new Error(`${acc.cosmos} does not exist on chain yet: fund it first`);
-  const seq = { ...read, sequence: Math.max(read.sequence, nextSeq.get(acc.cosmos) ?? 0) };
+  // once this process knows the account, sign from its own count: no API read, so a rate limit
+  // cannot delay a challenge. A clash (another process used the account) names the right number.
+  const known = nextSeq.get(acc.cosmos), num = accountNumbers.get(acc.cosmos);
+  let seq: { accountNumber: number; sequence: number };
+  if (known !== undefined && num !== undefined) seq = { accountNumber: num, sequence: known };
+  else {
+    const read = await accountSeq(acc.cosmos);
+    if (!read) throw new Error(`${acc.cosmos} does not exist on chain yet: fund it first`);
+    accountNumbers.set(acc.cosmos, read.accountNumber);
+    seq = { ...read, sequence: Math.max(read.sequence, known ?? 0) };
+  }
   const gas = opts.gas ?? 600_000;
   // The SDK registry predates the v3.2.8 rollup messages; the RDK's registry knows all of them.
   const rdk = messages.some((m) => m.typeUrl.startsWith("/qorechain.rdk."));

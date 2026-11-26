@@ -5,11 +5,12 @@ import type { Address } from "viem";
 import { account, DEPLOYMENTS_FILE, type Role } from "@wicketgate/core/env";
 import { Watcher, warmUpFraudPath, type Mode } from "./watcher.js";
 import { NET } from "@wicketgate/core/env";
-import { warmTransport } from "@wicketgate/core/chain";
+import { warmSigning, warmTransport } from "@wicketgate/core/chain";
 import { submittedBatchesFromTx, type SubmittedBatch } from "@wicketgate/core/batch-msg";
+import { inboxEntriesFromWs, type WsInboxEntry } from "@wicketgate/core/ws-entries";
 
 /** Subscribe to the chain's batch_submitted events over its RPC websocket, reconnecting with backoff. */
-function subscribeBatches(onBatch: (rollupId: string, index: number, sub?: SubmittedBatch) => void, onPosted: (rollupId: string, seq: number) => void) {
+function subscribeBatches(onBatch: (rollupId: string, index: number, sub?: SubmittedBatch) => void, onPosted: (rollupId: string, seq: number) => void, onEntries: (items: WsInboxEntry[]) => void) {
   const url = (process.env.QORE_RPC_WS ?? `${NET.rpc.replace(/^http/, "ws")}/websocket`);
   let backoff = 2000;
   const connect = () => {
@@ -18,11 +19,13 @@ function subscribeBatches(onBatch: (rollupId: string, index: number, sub?: Submi
       backoff = 2000;
       ws.send(JSON.stringify({ jsonrpc: "2.0", method: "subscribe", id: 1, params: { query: "tm.event='Tx' AND batch_submitted.rollup_id EXISTS" } }));
       ws.send(JSON.stringify({ jsonrpc: "2.0", method: "subscribe", id: 2, params: { query: "tm.event='Tx' AND rdk_data_posted.rollup_id EXISTS" } }));
+      ws.send(JSON.stringify({ jsonrpc: "2.0", method: "subscribe", id: 3, params: { query: "tm.event='Tx' AND rdk_rollup_deposit.rollup_id EXISTS" } }));
       console.log(`${new Date().toISOString()} fast path: subscribed to batch_submitted on ${url}`);
     };
     ws.onmessage = (m) => {
       try {
         const result = JSON.parse(String(m.data)).result;
+        onEntries(inboxEntriesFromWs(result)); // before the batch: a post and its batch can share a transaction
         const ev = result?.events ?? {};
         // the submitting transaction itself rides along: decode its batches so the watcher need not fetch them
         const txr = result?.data?.value?.TxResult;
@@ -36,6 +39,9 @@ function subscribeBatches(onBatch: (rollupId: string, index: number, sub?: Submi
         const posted: string[] = ev["rdk_data_posted.rollup_id"] ?? [];
         const seqs: string[] = ev["rdk_data_posted.sequence"] ?? [];
         posted.forEach((id, k) => { const n = Number(seqs[k]); if (Number.isInteger(n)) onPosted(id, n); });
+        const dep: string[] = ev["rdk_rollup_deposit.rollup_id"] ?? [];
+        const dseq: string[] = ev["rdk_rollup_deposit.sequence"] ?? [];
+        dep.forEach((id, k) => { const n = Number(dseq[k]); if (Number.isInteger(n)) onPosted(id, n); });
       } catch {}
     };
     // reconnect exactly once per socket, however it ends. (Calling close() from onerror while the
@@ -81,6 +87,7 @@ async function main() {
   // a challenge race is decided in seconds: have the RPC connection open before any batch lands
   if (mode === "challenge") {
     await warmTransport().catch(() => undefined);
+    await warmSigning(me!).then(() => console.log(`${new Date().toISOString()} signing warmed: account number, sequence and sign-bytes version cached`)).catch((e) => console.log(`signing warm-up skipped: ${e?.message ?? e}`));
     try { console.log(`${new Date().toISOString()} fraud path warmed up in ${warmUpFraudPath()} ms`); } catch (e: any) { console.log(`fraud path warm-up skipped: ${e?.message ?? e}`); }
   }
   const reader = (arg("reader", "rdk") as "rdk" | "independent");
@@ -97,7 +104,7 @@ async function main() {
       else w.nudge(rollupId);
     }, (rollupId, seq) => {
       if (watch.has("all") || watch.has(rollupId)) w.prefetch(rollupId, seq); // read the inbox ahead of the batch
-    });
+    }, (items) => w.ingest(items.filter((x) => watch.has("all") || watch.has(x.rollupId))));
   }
   for (;;) {
     // a watcher must outlive any network error: log it and try again next round

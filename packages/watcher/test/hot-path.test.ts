@@ -12,8 +12,9 @@ vi.mock("@wicketgate/core/chain", async (orig) => ({
 import {
   EMPTY_INBOX_ACC, QLEDGER_DEPOSIT_POSTER_PREFIX, QledgerLedger, createRdkRegistry, encodeQledgerDeposit, encodeQledgerTx,
   executeQledger, hexToBech32, inboxRangeHash, qledgerAccumulate, qledgerKeypairFromSeed, signQledgerTx, submitBatchMsg,
-  bytesToHex, type QledgerEntry,
+  bytesToHex, postRollupDataMsg, postedDataHash, type QledgerEntry,
 } from "@qorechain/rdk";
+import { inboxEntriesFromWs } from "@wicketgate/core/ws-entries";
 import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { submittedBatchesFromTx } from "@wicketgate/core/batch-msg";
 import { Watcher, warmUpFraudPath } from "../src/watcher.js";
@@ -158,6 +159,40 @@ describe("the hot path, on a simulated chain", () => {
     setChainBatch(r1.stateRoot, fake);
     await w.hotCheck(ROLLUP, 1, submittedBatchesFromTx(submissionTx({ withdrawalsRoot: fake }))[0]);
     expect(sent).toHaveLength(2);
+  });
+
+  it("takes inbox entries from the websocket, checked against the chain's accumulator, with no read at all", async () => {
+    setChainBatch(flip(r1.stateRoot), r1.withdrawalsRoot);
+    const { w, reads, logs } = watcher();
+    // batch 1's inbox as the websocket delivers it: entry 3 is a deposit event, entry 4 a post (raw tx + events)
+    const accHex = (n: number) => { const a = accAt(n); return typeof a === "string" ? a.replace(/^0x/, "") : Buffer.from(a).toString("hex"); };
+    w.ingest(inboxEntriesFromWs({ events: {
+      "rdk_rollup_deposit.rollup_id": [ROLLUP], "rdk_rollup_deposit.sequence": ["3"], "rdk_rollup_deposit.account": [Buffer.from(alice.accountId).toString("hex")],
+      "rdk_rollup_deposit.amount": ["5000000uqor"], "rdk_rollup_deposit.depositor": ["qor1depositor"], "rdk_rollup_deposit.inbox_acc": [accHex(3)],
+    }, data: { value: { TxResult: { height: "1", tx: "", result: { code: 0 } } } } }));
+    const e4 = inbox[3];
+    const m = postRollupDataMsg({ poster: "qor1poster", rollupId: ROLLUP, data: e4.payload });
+    const bodyBytes = TxBody.encode(TxBody.fromPartial({ messages: [{ typeUrl: m.typeUrl, value: reg.encode(m) }] })).finish();
+    const tx = Buffer.from(TxRaw.encode(TxRaw.fromPartial({ bodyBytes, authInfoBytes: new Uint8Array(), signatures: [] })).finish()).toString("base64");
+    w.ingest(inboxEntriesFromWs({ events: {
+      "rdk_data_posted.rollup_id": [ROLLUP], "rdk_data_posted.sequence": ["4"], "rdk_data_posted.poster": ["qor1poster"],
+      "rdk_data_posted.data_hash": [Buffer.from(postedDataHash(e4.payload)).toString("hex")], "rdk_data_posted.inbox_acc": [accHex(4)],
+    }, data: { value: { TxResult: { height: "1", tx, result: { code: 0 } } } } }));
+    w.prefetch(ROLLUP, 4);
+    await vi.waitFor(() => expect(logs.join("\n")).toMatch(/re-executed inbox 3..4 \(2 entries, from the websocket\)/), { timeout: 3000 });
+    await w.hotCheck(ROLLUP, 1, submittedBatchesFromTx(submissionTx({ stateRoot: flip(r1.stateRoot) }))[0]);
+    expect(reads).toEqual({ batch: 0, entries: 0 });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("does not use websocket entries whose accumulator does not match the chain's", async () => {
+    setChainBatch(r1.stateRoot, r1.withdrawalsRoot);
+    const { w, reads } = watcher();
+    const items = [3, 4].map((seq) => ({ rollupId: ROLLUP, seq, entry: inbox[seq - 1], inboxAcc: "ab".repeat(32) }));
+    w.ingest(items);
+    await w.hotCheck(ROLLUP, 1, submittedBatchesFromTx(submissionTx())[0]);
+    expect(reads.entries).toBe(1); // fell back to reading the chain
+    expect(sent).toHaveLength(0);
   });
 
   it("sends one challenge when the websocket delivers the same batch twice at once", async () => {

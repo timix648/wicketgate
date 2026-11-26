@@ -39,6 +39,7 @@ import { TOOLS as MCP_TOOLS, toolContext } from "@qorechain/mcp";
 import { restGet } from "@wicketgate/core/chain";
 import { politeFetch, politeFetchNow } from "@wicketgate/core/polite";
 import { batchViewFromSubmission, type SubmittedBatch } from "@wicketgate/core/batch-msg";
+import type { WsInboxEntry } from "@wicketgate/core/ws-entries";
 import { robustRest, fetchQledgerEntriesPruneSafe } from "@wicketgate/core/robust-rest";
 import { fetchEntriesIndependent } from "@wicketgate/core/independent-entries";
 import { alert } from "@wicketgate/core/alert";
@@ -158,6 +159,32 @@ export class Watcher {
   /** Read-ahead results already re-executed on a tip, so a landing batch is a comparison only. */
   private precomputed = new Map<string, { tip: Tip; result: ReturnType<typeof executeQledger>; ledger: QledgerLedger }>();
   private entryFlight = new Map<string, Promise<QledgerEntry[]>>();
+  /** Inbox entries delivered by the chain's websocket, per rollup, by sequence. */
+  private wsInbox = new Map<string, Map<number, { entry: QledgerEntry; inboxAcc?: string }>>();
+
+  /** Keep inbox entries the websocket delivered (see core/ws-entries.ts). */
+  ingest(items: WsInboxEntry[]) {
+    for (const it of items) {
+      let m = this.wsInbox.get(it.rollupId);
+      if (!m) { m = new Map(); this.wsInbox.set(it.rollupId, m); }
+      m.set(it.seq, { entry: it.entry, inboxAcc: it.inboxAcc });
+      while (m.size > 2000) m.delete(Math.min(...m.keys()));
+    }
+  }
+
+  /**
+   * Entries (from, to] from the websocket, if every one arrived and the accumulator recomputed over
+   * them equals the chain's own inbox_acc at `to`; otherwise undefined and the chain is read instead.
+   */
+  private fromWs(rollupId: string, from: number, to: number, accFrom: Uint8Array | string): QledgerEntry[] | undefined {
+    const m = this.wsInbox.get(rollupId);
+    const last = m?.get(to);
+    if (!m || !last?.inboxAcc || to <= from) return undefined;
+    const entries: QledgerEntry[] = [];
+    for (let q = from + 1; q <= to; q++) { const e = m.get(q); if (!e) return undefined; entries.push(e.entry); }
+    const acc = qledgerAccumulate({ chainId: NET.chainId, rollupId, from, accFrom, entries });
+    return hex(acc as any) === hex(last.inboxAcc) ? entries : undefined;
+  }
   private prefetchTimer = new Map<string, ReturnType<typeof setTimeout>>();
   private lastOk = new Map<string, number>(); // per rollup: when it was last fully verified
   private blind = new Set<string>(); // rollups we alerted as blind, to say when they recover
@@ -289,10 +316,10 @@ export class Watcher {
           const result = executeQledger({ chainId: NET.chainId, rollupId }, ledger, e);
           this.precomputed.set(`${rollupId}:${tip.end}:${seq}`, { tip, result, ledger });
           if (this.precomputed.size > 64) this.precomputed.delete(this.precomputed.keys().next().value!);
-          this.log(`[${rollupId}] hot path: read ahead and re-executed inbox ${tip.end + 1}..${seq} (${e.length} entries) before any batch`);
+          this.log(`[${rollupId}] hot path: read ahead and re-executed inbox ${tip.end + 1}..${seq} (${e.length} entries, ${this.fromWs(rollupId, tip.end, seq, tip.acc) ? "from the websocket" : "read from the chain"}) before any batch`);
         })
         .catch((e) => this.log(`[${rollupId}] hot path: read-ahead failed: ${e?.shortMessage ?? e?.message ?? e}`));
-    }, 400));
+    }, 150));
   }
 
   /** Check only the announced rollups, at once. */
@@ -372,6 +399,8 @@ export class Watcher {
     const key = `${rollupId}:${from}:${to}:${hex(accFrom)}`;
     const hit = this.entryCache.get(key);
     if (hit) return hit;
+    const ws = this.fromWs(rollupId, from, to, accFrom);
+    if (ws) { this.entryCache.set(key, ws); return ws; }
     const flying = this.entryFlight.get(key);
     if (flying) return flying; // the prefetch is already reading this range
     const p = this.readEntries(rollupId, from, to, accFrom, hot, key);
