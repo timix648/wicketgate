@@ -5,7 +5,7 @@ import { NET } from "../../../lib/config";
 import { guarded, json } from "../../../lib/server/http";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 120; // one extra read per fraud row for the bad batch's own time
 
 /** Wicketgate's watchers by their qor1 address. */
 const OURS: Record<string, string> = {
@@ -38,9 +38,24 @@ export async function GET() {
       for (const t of r.tx_responses ?? []) for (const e of t.events ?? []) {
         if (e.type !== "rdk_fraud_upheld") continue;
         const a = Object.fromEntries(e.attributes.map((x: any) => [x.key, x.value]));
-        rows.push({ time: t.timestamp, rollupId: a.rollup_id, batch: Number(a.batch_index), challenger: a.challenger, ours: OURS[a.challenger] ?? null, submitter: a.submitter, creator: ro.creator, slashedUqor: String(a.slashed ?? "").replace(/uqor$/, ""), rewardUqor: String(a.challenger_reward ?? "").replace(/uqor$/, ""), tx: t.txhash });
+        rows.push({ time: t.timestamp, height: Number(t.height), rollupId: a.rollup_id, batch: Number(a.batch_index), challenger: a.challenger, ours: OURS[a.challenger] ?? null, submitter: a.submitter, creator: ro.creator, slashedUqor: String(a.slashed ?? "").replace(/uqor$/, ""), rewardUqor: String(a.challenger_reward ?? "").replace(/uqor$/, ""), tx: t.txhash });
       }
       await new Promise((res) => setTimeout(res, 250));
+    }
+    // When each bad batch landed: the latest submission at that index before the rejection (the chain
+    // reuses a rejected batch's index for the next submission), so the page can show time to rejection.
+    for (const x of rows) {
+      try {
+        const q = encodeURIComponent(`batch_submitted.rollup_id='${x.rollupId}' AND batch_submitted.batch_index=${x.batch}`);
+        const r: any = await get(`${NET.rest}/cosmos/tx/v1beta1/txs?query=${q}&pagination.limit=100`);
+        const before = (r.tx_responses ?? []).filter((t: any) => Number(t.height) <= x.height).sort((p: any, q2: any) => Number(q2.height) - Number(p.height))[0];
+        if (before) {
+          x.badBatchHeight = Number(before.height);
+          x.badBatchTime = before.timestamp;
+          x.secondsToReject = Math.round((Date.parse(x.time) - Date.parse(before.timestamp)) / 1000);
+        }
+      } catch {}
+      await new Promise((res) => setTimeout(res, 200));
     }
     rows.sort((x, y) => (x.time < y.time ? 1 : -1));
     const others = rows.filter((x) => !OUR_ROLLUPS.has(x.rollupId));
