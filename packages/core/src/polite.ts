@@ -39,6 +39,8 @@ async function fetchWithRetry(url: string, init: Record<string, any>, queued: bo
     if (res && res.status !== 429 && res.status < 500) return res;
     if (res && attempt >= MAX_TRIES) return res;
     const retryAfter = Number(res?.headers.get("retry-after"));
+    // make rate limiting visible: a watcher that is being throttled must say so in its log
+    console.log(`${new Date().toISOString()} [http] ${res ? `HTTP ${res.status}` : "network error"} from ${new URL(url).host}; retry ${attempt} in ${retryAfter > 0 ? retryAfter * 1000 : wait} ms${queued ? "" : " (hot path)"}`);
     await new Promise((r) => setTimeout(r, retryAfter > 0 ? retryAfter * 1000 : wait));
     wait = Math.min(wait * 2, 30_000);
   }

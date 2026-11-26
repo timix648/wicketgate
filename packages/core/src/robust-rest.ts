@@ -43,6 +43,7 @@ export function hoistWrappedPosts(tx: any): void {
 }
 
 interface QueryCache { txs: any[]; seen: Set<string>; next: number; at: number }
+const sharedCaches = new Map<string, Map<string, QueryCache>>();
 const FRESH_MS = 2_000;
 
 /**
@@ -86,8 +87,13 @@ export function robustRest<T extends RestClient>(rest: T): T {
   const anyRest = rest as any;
   if (anyRest.__robust) return rest;
   const orig = anyRest.searchTxs.bind(rest);
-  const cache = new Map<string, QueryCache>();
-  anyRest.searchTxs = (query: string, opts?: unknown) => incrementalSearch(cache, orig, query, opts);
+  // one cache per node URL, shared by every client of that node in this process: a watcher's
+  // queue-jumping hot-path client must not search a rollup's whole history again on its first read
+  const node = String(anyRest.base ?? "");
+  let cache = node ? sharedCaches.get(node) : undefined;
+  if (!cache) { cache = new Map<string, QueryCache>(); if (node) sharedCaches.set(node, cache); }
+  const c = cache;
+  anyRest.searchTxs = (query: string, opts?: unknown) => incrementalSearch(c, orig, query, opts);
   anyRest.__robust = true;
   return rest;
 }

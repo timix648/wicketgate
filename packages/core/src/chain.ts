@@ -89,7 +89,7 @@ export async function sendNative(
   }
 }
 
-async function sendOnce(acc: UnifiedAccount, messages: EncodeObject[], opts: { gas?: number; classical?: boolean; memo?: string }) {
+async function sendOnce(acc: UnifiedAccount, messages: EncodeObject[], opts: { gas?: number; classical?: boolean; memo?: string; log?: (m: string) => void }) {
   const read = await accountSeq(acc.cosmos);
   if (!read) throw new Error(`${acc.cosmos} does not exist on chain yet: fund it first`);
   const seq = { ...read, sequence: Math.max(read.sequence, nextSeq.get(acc.cosmos) ?? 0) };
@@ -101,6 +101,7 @@ async function sendOnce(acc: UnifiedAccount, messages: EncodeObject[], opts: { g
     signMode: opts.classical ? "classical" : "hybrid",
     ...(rdk ? { registry: createRdkRegistry() as any } : {}),
   });
+  (opts as any).log?.(`broadcasting from ${acc.cosmos} with sequence ${seq.sequence}`);
   const res = await signer.signAndBroadcast(await getTransport(), {
     chainId: NET.chainId,
     accountNumber: seq.accountNumber,
