@@ -4,7 +4,7 @@
 //   attest    - also signs ML-DSA-87 attestations for matching batches and sends them to ExitPool
 //   challenge - also sends a fraud proof for any wrong batch that is still in its window
 // It also releases its locked stake once a confirmed batch can take no more advances.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   RestClient,
@@ -207,7 +207,12 @@ export class Watcher {
   private async rollupList(): Promise<string[]> {
     if (!this.cfg.rollups.includes("all")) return this.cfg.rollups;
     const { body } = await restGet<any>("/qorechain/rdk/v1/rollups?pagination.limit=200");
-    return (body?.rollups ?? []).filter((r: any) => r.execution_vm === "qledger-v1" && r.status !== "stopped").map((r: any) => r.rollup_id);
+    const ids: string[] = (body?.rollups ?? []).filter((r: any) => r.execution_vm === "qledger-v1" && r.status !== "stopped").map((r: any) => r.rollup_id);
+    // smallest first (by the size of each rollup's last feed file), so one huge rollup cannot hold every
+    // other rollup's first check, and with it the hot path, back for half an hour after a restart
+    const size = (id: string) => { try { return statSync(join(this.cfg.feedDir, `${id}.json`)).size; } catch { return 0; } };
+    const sizes = new Map(ids.map((id) => [id, size(id)]));
+    return ids.sort((x, y) => sizes.get(x)! - sizes.get(y)! || x.localeCompare(y));
   }
 
   /** Rollups announced by the chain's websocket (a batch was just submitted): checked before anything else. */
