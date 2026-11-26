@@ -121,7 +121,7 @@ async function main() {
     for (const tx of up) for (const ev of tx.events ?? []) {
       if (ev.type !== "rdk_fraud_upheld") continue;
       const a = Object.fromEntries((ev.attributes ?? []).map((x: any) => [x.key, x.value]));
-      if (Number(a.batch_index) !== index) continue;
+      if (Number(a.batch_index) !== index || Number(tx.height) < Number(s.height)) continue; // an index is reused after a rejection
       const dt = (Date.parse(tx.timestamp) - Date.parse(s.timestamp)) / 1000;
       console.log(`batch ${index}: submitted at ${s.height} (${s.timestamp}); fraud upheld at ${tx.height} (${tx.timestamp}), ${Number(tx.height) - Number(s.height)} blocks / ${dt} s later, challenger ${a.challenger}, tx ${tx.txhash}`);
     }
@@ -129,7 +129,7 @@ async function main() {
     const all = (await rest.searchTxs(`message.action='/qorechain.rdk.v1.MsgChallengeBatch'`).catch(() => [])) as any[];
     for (const tx of all) {
       const body = tx?.tx?.body?.messages ?? [];
-      if (!body.some((m: any) => m.rollup_id === ID && Number(m.batch_index) === index)) continue;
+      if (!body.some((m: any) => m.rollup_id === ID && Number(m.batch_index) === index) || Number(tx.height) < Number(s.height)) continue;
       console.log(`  challenge tx ${tx.txhash} at ${tx.height} code ${tx.code} from ${body[0]?.challenger}`);
     }
     return;
