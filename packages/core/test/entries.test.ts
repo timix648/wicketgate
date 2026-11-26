@@ -9,7 +9,7 @@
 //   - the independent reader handles every shape, including the undecoded one, because it matches
 //     the committed hash instead of looking for a message type;
 //   - and neither path ever accepts a wrong payload or a range that disagrees with the accumulator.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { EMPTY_INBOX_ACC, fetchQledgerEntries, postedDataHash, qledgerAccumulate, type RestClient } from "@qorechain/rdk";
 import { fetchEntriesIndependent } from "../src/independent-entries.ts";
@@ -146,11 +146,17 @@ describe("incremental transaction search", () => {
     const r = robustRest(rest);
     expect((await r.searchTxs("x")).length).toBe(50);
     for (let h = 51; h <= 53; h++) add(h);
-    await new Promise((res) => setTimeout(res, 2_100)); // past the freshness window
-    expect((await r.searchTxs("x")).length).toBe(53);
+    // move the clock past the 2 s freshness window instead of sleeping, so the test never races a busy machine
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 2_100);
+    try {
+      expect((await r.searchTxs("x")).length).toBe(53);
+    } finally {
+      vi.restoreAllMocks();
+    }
     expect(calls[1].q).toBe("x AND tx.height>=50");
     expect(calls[1].n).toBe(4); // height 50 again (deduplicated) plus 51..53
-  }, 10_000);
+  });
 
   it("follows a search past the node's result cap instead of silently truncating", async () => {
     const { rest, add, calls } = node(10); // the node returns at most 10 = pageLimit 5 x maxPages 2
