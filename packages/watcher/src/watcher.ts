@@ -19,6 +19,13 @@ import {
   checkQledgerFraud,
   challengeBatchMsg,
   bytesToHex,
+  inboxRangeHash,
+  QLEDGER_DEPOSIT_POSTER_PREFIX,
+  encodeQledgerDeposit,
+  encodeQledgerTx,
+  hexToBech32,
+  qledgerKeypairFromSeed,
+  signQledgerTx,
   type QledgerEntry,
   type QledgerWithdrawal,
 } from "@qorechain/rdk";
@@ -31,6 +38,7 @@ import { buildExitTree, ZERO_ROOT } from "@wicketgate/core/exit-tree";
 import { TOOLS as MCP_TOOLS, toolContext } from "@qorechain/mcp";
 import { restGet } from "@wicketgate/core/chain";
 import { politeFetch, politeFetchNow } from "@wicketgate/core/polite";
+import { batchViewFromSubmission, type SubmittedBatch } from "@wicketgate/core/batch-msg";
 import { robustRest, fetchQledgerEntriesPruneSafe } from "@wicketgate/core/robust-rest";
 import { fetchEntriesIndependent } from "@wicketgate/core/independent-entries";
 import { alert } from "@wicketgate/core/alert";
@@ -42,6 +50,34 @@ const MCP_CTX = toolContext({ defaultNetwork: "testnet" });
 export interface Provenance { tx: string; height: number; signer: string | null; pqVerified: boolean | null; tier: string | null }
 
 export type Mode = "observe" | "attest" | "challenge";
+
+/**
+ * Run the RDK's execution and fraud-proof code once on a throwaway ledger, so the first real
+ * challenge does not pay for warming it up (about 200 ms cold, 13 ms warm).
+ */
+export function warmUpFraudPath(): number {
+  const t0 = performance.now();
+  const env = { chainId: NET.chainId, rollupId: "wicketgate-warmup" };
+  const k = qledgerKeypairFromSeed(new Uint8Array(32).fill(7));
+  const to = hexToBech32(`0x${"ab".repeat(20)}`, "qor");
+  const deposit = { height: 1n, poster: `${QLEDGER_DEPOSIT_POSTER_PREFIX}qor1warmup`, payload: encodeQledgerDeposit(k.accountId, 10_000_000n) };
+  const spend = { height: 1n, poster: "qor1warmup", payload: encodeQledgerTx(signQledgerTx({ ...env, secretKey: k.secretKey, publicKey: k.publicKey, nonce: 0, amount: 1n, recipient: to })) };
+  const parent = new QledgerLedger();
+  const after = parent.clone();
+  const r = executeQledger(env, after, [deposit, spend]);
+  const { proof } = buildQledgerFraudProof(env, parent, EMPTY_INBOX_ACC, [deposit, spend]);
+  // a correctly hashed batch that claims a wrong state root, so the check runs end to end and holds
+  const accTo = qledgerAccumulate({ chainId: env.chainId, rollupId: env.rollupId, from: 0, accFrom: EMPTY_INBOX_ACC, entries: [deposit, spend] });
+  const dataHash = inboxRangeHash({ chainId: env.chainId, rollupId: env.rollupId, from: 0, to: 2, accFrom: EMPTY_INBOX_ACC, accTo });
+  const wrong = Uint8Array.from(r.stateRoot); wrong[0] ^= 1;
+  if (!checkQledgerFraud(env, { inboxStart: 0, inboxEnd: 2, dataHash, prevStateRoot: parent.root(), stateRoot: wrong, withdrawalsRoot: r.withdrawalsRoot }, proof)) {
+    throw new Error("the warm-up fraud proof did not hold");
+  }
+  return Math.round(performance.now() - t0);
+}
+
+/** A rollup's newest batch as we last checked it: the next index, where its inbox ended, the state root it claimed, and the ledger after it. */
+type Tip = { next: number; end: number; root: string; ledger: QledgerLedger; acc: Uint8Array | string };
 
 export interface WatcherConfig {
   rollups: string[];
@@ -114,7 +150,9 @@ export class Watcher {
   private hotRest = robustRest(new RestClient(NET.rest, { fetch: politeFetchNow as any }));
   private hotPlainRest = new RestClient(NET.rest, { fetch: politeFetchNow as any });
   /** Per rollup: the ledger and inbox accumulator after its newest batch, so the next batch can be checked alone. */
-  private tips = new Map<string, { next: number; end: number; ledger: QledgerLedger; acc: Uint8Array | string }>();
+  private tips = new Map<string, Tip>();
+  /** Read-ahead results already re-executed on a tip, so a landing batch is a comparison only. */
+  private precomputed = new Map<string, { tip: Tip; result: ReturnType<typeof executeQledger>; ledger: QledgerLedger }>();
   private entryFlight = new Map<string, Promise<QledgerEntry[]>>();
   private prefetchTimer = new Map<string, ReturnType<typeof setTimeout>>();
   private lastOk = new Map<string, number>(); // per rollup: when it was last fully verified
@@ -123,7 +161,7 @@ export class Watcher {
   private sent = new Set<string>();
   private provenance = new Map<string, Provenance>(); // by tx hash
   /** Per rollup: the ledger after its longest prefix of finalised batches, and their verdicts. */
-  private checkpoints = new Map<string, { upto: number; end: number; ledger: QledgerLedger; acc: Uint8Array | string; verdicts: BatchVerdict[] }>();
+  private checkpoints = new Map<string, { upto: number; end: number; root: string; ledger: QledgerLedger; acc: Uint8Array | string; verdicts: BatchVerdict[] }>();
   /** Pool state of batches that can no longer change (released, or final and never confirmed). */
   private poolCache = new Map<string, any>(); // attestations/challenges sent this process, to avoid repeats while txs land
   private log: (m: string) => void;
@@ -167,29 +205,43 @@ export class Watcher {
    * jumping reads), re-execute it on the cached tip and, if it is wrong, challenge at once. Runs
    * beside any round in progress; the full check (feed, attestations) follows through nudge.
    */
-  async hotCheck(rollupId: string, index: number): Promise<void> {
+  async hotCheck(rollupId: string, index: number, sub?: SubmittedBatch): Promise<void> {
     const t0 = Date.now();
     const tip = this.tips.get(rollupId);
     try {
       if (!tip || tip.next !== index) return; // not the next batch (first sight, or a resubmission): the full check handles it
-      const b = await this.hotRest.getBatch(rollupId, index);
+      // the batch as decoded from its own transaction, trusted only if it builds on our tip;
+      // otherwise (or with no decoded copy) read the chain's record
+      let b: any;
+      let source = "decoded from its transaction";
+      if (sub && sub.rollupId === rollupId && sub.batchIndex === index) {
+        const v = batchViewFromSubmission(sub, tip.end);
+        if (tip.root && hex(v.prevStateRoot) === tip.root) b = v;
+      }
+      if (!b) {
+        b = await this.hotRest.getBatch(rollupId, index);
+        source = "read from the chain";
+      }
       const tBatch = Date.now() - t0;
       if (b.status !== "submitted") return;
       const env = { chainId: NET.chainId, rollupId };
       const entries = await this.entries(rollupId, b.inboxStart, b.inboxEnd, tip.acc, true);
-      const ledger = tip.ledger.clone();
-      const result = executeQledger(env, ledger, entries);
+      const pre = this.precomputed.get(`${rollupId}:${b.inboxStart}:${b.inboxEnd}`);
+      let ledger: QledgerLedger;
+      let result: ReturnType<typeof executeQledger>;
+      if (pre && pre.tip === tip) ({ ledger, result } = { ledger: pre.ledger.clone(), result: pre.result });
+      else { ledger = tip.ledger.clone(); result = executeQledger(env, ledger, entries); }
       const stateOk = hex(result.stateRoot) === hex(b.stateRoot);
       const wdOk = root32(bytesToHex(result.withdrawalsRoot)) === root32(b.withdrawalsRoot);
       const ms = Date.now() - t0;
-      const split = `batch read ${tBatch} ms, entries ${b.inboxStart}..${b.inboxEnd}`;
+      const split = `batch ${source} in ${tBatch} ms, entries ${b.inboxStart}..${b.inboxEnd}${pre && pre.tip === tip ? ", re-executed ahead" : ""}`;
       if (stateOk && wdOk) {
         const acc = qledgerAccumulate({ chainId: NET.chainId, rollupId, from: b.inboxStart, accFrom: tip.acc, entries });
-        if (this.tips.get(rollupId) === tip) this.tips.set(rollupId, { next: index + 1, end: b.inboxEnd, ledger, acc });
+        if (this.tips.get(rollupId) === tip) this.tips.set(rollupId, { next: index + 1, end: b.inboxEnd, root: hex(b.stateRoot), ledger, acc });
         this.log(`[${rollupId}] hot path: batch ${index} matches, checked in ${ms} ms (${split})`);
         return;
       }
-      this.log(`[${rollupId}] hot path: batch ${index} is WRONG, found in ${ms} ms`);
+      this.log(`[${rollupId}] hot path: batch ${index} is WRONG, found in ${ms} ms (${split})`);
       if (this.cfg.mode === "challenge") {
         const tx = await this.challenge(rollupId, index, tip.ledger, tip.acc, entries, b);
         this.log(`[${rollupId}] hot path: challenge ${tx ?? "not sent"} ${Date.now() - t0} ms after the announcement`);
@@ -215,7 +267,14 @@ export class Watcher {
       if (!tip || seq <= tip.end || seq - tip.end > 200) return;
       // ranges are (from, to]: the batch after our tip starts where the tip's inbox ended
       this.entries(rollupId, tip.end, seq, tip.acc, true)
-        .then((e) => this.log(`[${rollupId}] hot path: read ahead inbox ${tip.end + 1}..${seq} (${e.length} entries) before any batch`))
+        .then((e) => {
+          // re-execute now, so when a batch for exactly this range lands the check is a comparison
+          const ledger = tip.ledger.clone();
+          const result = executeQledger({ chainId: NET.chainId, rollupId }, ledger, e);
+          this.precomputed.set(`${rollupId}:${tip.end}:${seq}`, { tip, result, ledger });
+          if (this.precomputed.size > 64) this.precomputed.delete(this.precomputed.keys().next().value!);
+          this.log(`[${rollupId}] hot path: read ahead and re-executed inbox ${tip.end + 1}..${seq} (${e.length} entries) before any batch`);
+        })
         .catch((e) => this.log(`[${rollupId}] hot path: read-ahead failed: ${e?.shortMessage ?? e?.message ?? e}`));
     }, 400));
   }
@@ -330,6 +389,7 @@ export class Watcher {
     // extend the checkpoint while batches are final and match; anything after is re-checked every round
     let prefixFinal = true;
     let lastEnd = cp ? cp.end : 0; // the inbox sequence our ledger has consumed up to
+    let lastRoot = cp ? cp.root : ""; // the state root the newest batch claimed (the next batch's prev_state_root)
 
     for (let i = cp ? cp.upto : 0; ; i++) {
       let b;
@@ -338,7 +398,7 @@ export class Watcher {
       } catch (e) {
         if (isRestNotFound(e)) {
           // the end of the batch list: remember the tip so the hot path can check the next batch alone
-          if (i >= (this.tips.get(rollupId)?.next ?? 0)) this.tips.set(rollupId, { next: i, end: lastEnd, ledger: ledger.clone(), acc });
+          if (i >= (this.tips.get(rollupId)?.next ?? 0)) this.tips.set(rollupId, { next: i, end: lastEnd, root: lastRoot, ledger: ledger.clone(), acc });
           break;
         }
         throw e; // anything else fails the round loudly; never check only part of a rollup
@@ -361,6 +421,7 @@ export class Watcher {
       const accFrom = acc;
       acc = qledgerAccumulate({ chainId: NET.chainId, rollupId, from: b.inboxStart, accFrom: acc, entries });
       lastEnd = b.inboxEnd;
+      lastRoot = hex(b.stateRoot);
 
       if (stateOk && wdOk) {
         const ws = result.withdrawals as QledgerWithdrawal[];
@@ -381,7 +442,7 @@ export class Watcher {
           toAttest.push({ index: i, facts: { stateRoot: hex(b.stateRoot), withdrawalsRoot: root32(b.withdrawalsRoot), exitRoot: tree.root } });
         }
         if (prefixFinal && b.status === "finalized") {
-          this.checkpoints.set(rollupId, { upto: i + 1, end: lastEnd, ledger: ledger.clone(), acc, verdicts: verdicts.map((v) => ({ ...v })) });
+          this.checkpoints.set(rollupId, { upto: i + 1, end: lastEnd, root: lastRoot, ledger: ledger.clone(), acc, verdicts: verdicts.map((v) => ({ ...v })) });
         } else {
           prefixFinal = false;
         }

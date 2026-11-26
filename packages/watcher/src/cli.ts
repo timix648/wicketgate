@@ -3,12 +3,13 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Address } from "viem";
 import { account, DEPLOYMENTS_FILE, type Role } from "@wicketgate/core/env";
-import { Watcher, type Mode } from "./watcher.js";
+import { Watcher, warmUpFraudPath, type Mode } from "./watcher.js";
 import { NET } from "@wicketgate/core/env";
 import { warmTransport } from "@wicketgate/core/chain";
+import { submittedBatchesFromTx, type SubmittedBatch } from "@wicketgate/core/batch-msg";
 
 /** Subscribe to the chain's batch_submitted events over its RPC websocket, reconnecting with backoff. */
-function subscribeBatches(onBatch: (rollupId: string, index: number) => void, onPosted: (rollupId: string, seq: number) => void) {
+function subscribeBatches(onBatch: (rollupId: string, index: number, sub?: SubmittedBatch) => void, onPosted: (rollupId: string, seq: number) => void) {
   const url = (process.env.QORE_RPC_WS ?? `${NET.rpc.replace(/^http/, "ws")}/websocket`);
   let backoff = 2000;
   const connect = () => {
@@ -21,10 +22,17 @@ function subscribeBatches(onBatch: (rollupId: string, index: number) => void, on
     };
     ws.onmessage = (m) => {
       try {
-        const ev = JSON.parse(String(m.data)).result?.events ?? {};
+        const result = JSON.parse(String(m.data)).result;
+        const ev = result?.events ?? {};
+        // the submitting transaction itself rides along: decode its batches so the watcher need not fetch them
+        const txr = result?.data?.value?.TxResult;
+        const subs = txr && Number(txr.result?.code ?? 0) === 0 && typeof txr.tx === "string" ? submittedBatchesFromTx(txr.tx) : [];
         const ids: string[] = ev["batch_submitted.rollup_id"] ?? [];
         const idx: string[] = ev["batch_submitted.batch_index"] ?? [];
-        ids.forEach((id, k) => onBatch(id, Number(idx[k] ?? NaN)));
+        ids.forEach((id, k) => {
+          const n = Number(idx[k] ?? NaN);
+          onBatch(id, n, subs.find((x) => x.rollupId === id && x.batchIndex === n));
+        });
         const posted: string[] = ev["rdk_data_posted.rollup_id"] ?? [];
         const seqs: string[] = ev["rdk_data_posted.sequence"] ?? [];
         posted.forEach((id, k) => { const n = Number(seqs[k]); if (Number.isInteger(n)) onPosted(id, n); });
@@ -71,7 +79,10 @@ async function main() {
   } catch {}
   if (mode !== "observe") me = await account(arg("as", "W1") as string);
   // a challenge race is decided in seconds: have the RPC connection open before any batch lands
-  if (mode === "challenge") await warmTransport().catch(() => undefined);
+  if (mode === "challenge") {
+    await warmTransport().catch(() => undefined);
+    try { console.log(`${new Date().toISOString()} fraud path warmed up in ${warmUpFraudPath()} ms`); } catch (e: any) { console.log(`fraud path warm-up skipped: ${e?.message ?? e}`); }
+  }
   const reader = (arg("reader", "rdk") as "rdk" | "independent");
   if (reader !== "rdk" && reader !== "independent") throw new Error("--reader must be rdk or independent");
   const w = new Watcher({ rollups, mode, me, pool: lanesDir ? undefined : pool, ...(lanesDir ? { pools } : {}), feedDir, reader });
@@ -80,9 +91,9 @@ async function main() {
   // instead of at its turn in the round; polling stays as the fallback if the socket drops
   if (!process.argv.includes("--once") && !process.argv.includes("--no-fast-path")) {
     const watch = new Set(rollups);
-    subscribeBatches((rollupId, index) => {
+    subscribeBatches((rollupId, index, sub) => {
       if (!(watch.has("all") || watch.has(rollupId))) return;
-      if (Number.isInteger(index)) void w.hotCheck(rollupId, index); // re-executes just this batch, beside any round
+      if (Number.isInteger(index)) void w.hotCheck(rollupId, index, sub); // re-executes just this batch, beside any round
       else w.nudge(rollupId);
     }, (rollupId, seq) => {
       if (watch.has("all") || watch.has(rollupId)) w.prefetch(rollupId, seq); // read the inbox ahead of the batch

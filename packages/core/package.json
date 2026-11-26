@@ -19,6 +19,7 @@
     "@qorechain/qoreseal": "0.1.0",
     "@qorechain/rdk": "0.9.0",
     "@qorechain/sdk": "0.14.0",
+    "cosmjs-types": "0.11.0",
     "viem": "2.21.54"
   },
   "scripts": {

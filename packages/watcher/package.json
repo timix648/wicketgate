@@ -17,5 +17,8 @@
     "@qorechain/sdk": "0.14.0",
     "viem": "2.21.54",
     "@qorechain/mcp": "0.1.0"
+  },
+  "devDependencies": {
+    "cosmjs-types": "0.11.0"
   }
 }
