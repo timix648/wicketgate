@@ -50,6 +50,7 @@ export function Exits() {
   return (
     <>
       <div className="page-head">
+        <div className="eyebrow">Exits</div>
         <h1>Instant exits</h1>
         <p>
           Each exit was paid before its batch finalised, by Wicketgate&apos;s pool or a permissionless LaneHub lane (the wallet routes each one to the cheapest that can pay), against a batch staked watchers had re-executed and attested with ML-DSA-87. When the batch
