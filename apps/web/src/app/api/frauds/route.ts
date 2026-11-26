@@ -1,0 +1,57 @@
+// GET /api/frauds: every fraud proof QoreChain has upheld, on every rollup (the chain's own
+// rdk_fraud_upheld events), with the challenger named when it is one of Wicketgate's watchers.
+// Read server-side (the chain's REST sends no CORS headers), politely, and cached for 10 minutes.
+import { NET } from "../../../lib/config";
+import { guarded, json } from "../../../lib/server/http";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/** Wicketgate's watchers by their qor1 address. */
+const OURS: Record<string, string> = {
+  qor1ua2dl0nuf3qxr5yfhr3x9ah5cdh9vw7qczvdj5: "W1",
+  qor1v5npuskzymj2xsjk7hc5ft3w5c7mtwhyzv8fwp: "W2",
+  qor1axgklr83mx8y0aluc5vgqrpw7uktwq7cu5nnhp: "W5",
+};
+const OUR_ROLLUP = "wicketgate-pay";
+let cache: { at: number; body: unknown } | undefined;
+
+async function get(url: string) {
+  for (let i = 0; i < 4; i++) {
+    const r = await fetch(url, { cache: "no-store" });
+    if (r.ok) return r.json();
+    await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
+  }
+  throw new Error(`the chain did not answer ${url}`);
+}
+
+export async function GET() {
+  return guarded(async () => {
+    if (cache && Date.now() - cache.at < 10 * 60_000) return json(cache.body);
+    const rollups = ((await get(`${NET.rest}/qorechain/rdk/v1/rollups`)) as any).rollups as any[];
+    const rows: any[] = [];
+    for (const ro of rollups) {
+      const q = encodeURIComponent(`rdk_fraud_upheld.rollup_id='${ro.rollup_id}'`);
+      const r: any = await get(`${NET.rest}/cosmos/tx/v1beta1/txs?query=${q}&limit=100`);
+      for (const t of r.tx_responses ?? []) for (const e of t.events ?? []) {
+        if (e.type !== "rdk_fraud_upheld") continue;
+        const a = Object.fromEntries(e.attributes.map((x: any) => [x.key, x.value]));
+        rows.push({ time: t.timestamp, rollupId: a.rollup_id, batch: Number(a.batch_index), challenger: a.challenger, ours: OURS[a.challenger] ?? null, submitter: a.submitter, creator: ro.creator, slashedUqor: String(a.slashed ?? "").replace(/uqor$/, ""), rewardUqor: String(a.challenger_reward ?? "").replace(/uqor$/, ""), tx: t.txhash });
+      }
+      await new Promise((res) => setTimeout(res, 250));
+    }
+    rows.sort((x, y) => (x.time < y.time ? 1 : -1));
+    const others = rows.filter((x) => x.rollupId !== OUR_ROLLUP);
+    const body = {
+      checkedAt: new Date().toISOString(),
+      rollupsScanned: rollups.length,
+      total: rows.length,
+      byWicketgate: rows.filter((x) => x.ours).length,
+      onOtherTeamsRollups: { total: others.length, byWicketgate: others.filter((x) => x.ours).length, rollups: [...new Set(others.filter((x) => x.ours).map((x) => x.rollupId))] },
+      rewardsToWicketgateUqor: rows.filter((x) => x.ours).reduce((s, x) => s + BigInt(x.rewardUqor || 0), 0n).toString(),
+      rows,
+    };
+    cache = { at: Date.now(), body };
+    return json(body);
+  });
+}

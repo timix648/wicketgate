@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { FRAUD_DEMO, QDAY, REDTEAM, SOURCES, STRESS, WITHDRAWALS_ROOT_LIE, hashesIn, sourceUrl, withoutHashes, type Attempt } from "../lib/proof";
 import { NET } from "../lib/config";
+import { FraudLedger } from "./FraudLedger";
 import { num } from "../lib/format";
 import { Hash, Pill } from "../components/ui";
 
@@ -327,13 +328,14 @@ export function Fraud() {
     <>
       <Crumb>Fraud caught</Crumb>
       <div className="page-head" style={{ paddingTop: 8 }}>
-        <h1>Two lying batches, both caught in seconds</h1>
+        <h1>Who catches fraud on QoreChain</h1>
         <p>
-          An optimistic rollup is only safe if someone re-executes every batch and challenges a wrong one inside the window. We submitted two wrong
-          batches on purpose from a second bonded submitter. No watcher attested them, so the pool would not pay against them, and a watcher&apos;s fraud
+          An optimistic rollup is only safe if someone re-executes every batch and challenges a wrong one inside the window. Below, every fraud proof the
+          chain has ever upheld, on every rollup, and whose watcher sent it; then our own two demos: we submitted two wrong batches on purpose from a second bonded submitter. No watcher attested them, so the pool would not pay against them, and a watcher&apos;s fraud
           proof had the chain reject each batch and slash the liar&apos;s 1,000 QOR bond.
         </p>
       </div>
+      <FraudLedger />
       <Sources src={SOURCES.fraud} />
       <div className="grid stats">
         <Figure href={src} label="Wrong state root, bad batch to fraud proof" value={caught ?? "–"} unit={`s (${blocks} blocks)`} />
