@@ -31,7 +31,8 @@ async function fetchWithRetry(url: string, init: Record<string, any>, queued: bo
     if (queued || attempt > 1) await slot();
     let res: Response | undefined;
     try {
-      res = await fetch(url, { ...init, headers });
+      // a request that hangs must not stall a watcher: give each attempt 20 s
+      res = await fetch(url, { signal: AbortSignal.timeout(20_000), ...init, headers });
     } catch (e) {
       if (attempt >= MAX_TRIES) throw e; // network error: retry a few times, then give up loudly
     }

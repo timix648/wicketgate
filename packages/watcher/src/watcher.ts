@@ -212,6 +212,11 @@ export class Watcher {
   async hotCheck(rollupId: string, index: number, sub?: SubmittedBatch): Promise<void> {
     const t0 = Date.now();
     const tip = this.tips.get(rollupId);
+    // never wait silently: if this check has not finished in 15 s, say so and hand the batch to the full check
+    const watchdog = setTimeout(() => {
+      this.log(`[${rollupId}] hot path: batch ${index} not finished after 15 s; the full check takes it now`);
+      this.nudge(rollupId);
+    }, 15_000);
     try {
       if (!tip || tip.next !== index) return; // not the next batch (first sight, or a resubmission): the full check handles it
       // the batch as decoded from its own transaction, trusted only if it builds on our tip;
@@ -259,6 +264,7 @@ export class Watcher {
     } catch (e: any) {
       this.log(`[${rollupId}] hot path failed (the full check follows): ${e?.shortMessage ?? e?.message ?? e}`);
     } finally {
+      clearTimeout(watchdog);
       this.nudge(rollupId);
     }
   }
@@ -402,8 +408,13 @@ export class Watcher {
     let lastRoot = cp ? cp.root : ""; // the state root the newest batch claimed (the next batch's prev_state_root)
     // the index the chain gives the next submission: one past the newest batch that was not rejected,
     // because the chain reuses a rejected batch's index for the resubmission
-    let nextIndex = cp ? cp.upto : 0;
-    let trailingRejected = false; // the newest batches were rejected: the chain rolled back to nextIndex
+    let trailingRejected = false; // the newest batches were rejected: the chain rolled back
+    // The tip the hot path checks the next batch against: the state after the newest batch that checks
+    // out. A wrong batch still in its window freezes it there, because that batch is about to be rejected
+    // and the chain will take the next submission at its index, from that state. A wrong batch that
+    // already finalised is followed, since the chain builds on it.
+    let snap: Tip = { next: cp ? cp.upto : 0, end: cp ? cp.end : 0, root: cp ? cp.root : "", ledger: ledger.clone(), acc };
+    let frozen = false;
 
     for (let i = cp ? cp.upto : 0; ; i++) {
       let b;
@@ -414,7 +425,7 @@ export class Watcher {
           // the end of the batch list: remember the tip so the hot path can check the next batch alone
           const cur = this.tips.get(rollupId);
           // move forward only, unless the chain shows a rollback (a stale round must not undo the hot path)
-          if (!cur || nextIndex >= cur.next || trailingRejected) this.tips.set(rollupId, { next: nextIndex, end: lastEnd, root: lastRoot, ledger: ledger.clone(), acc });
+          if (!cur || snap.next >= cur.next || trailingRejected || frozen) this.tips.set(rollupId, snap);
           break;
         }
         throw e; // anything else fails the round loudly; never check only part of a rollup
@@ -439,7 +450,6 @@ export class Watcher {
       acc = qledgerAccumulate({ chainId: NET.chainId, rollupId, from: b.inboxStart, accFrom: acc, entries });
       lastEnd = b.inboxEnd;
       lastRoot = hex(b.stateRoot);
-      nextIndex = i + 1;
       trailingRejected = false;
 
       if (stateOk && wdOk) {
@@ -457,6 +467,7 @@ export class Watcher {
         // Only batches still in their challenge window: once a batch is final its withdrawals can be
         // paid by the chain directly, and confirming it would let an already-paid withdrawal be
         // advanced a second time.
+        if (!frozen) snap = { next: i + 1, end: b.inboxEnd, root: hex(b.stateRoot), ledger: ledger.clone(), acc };
         if (b.status === "submitted") {
           toAttest.push({ index: i, facts: { stateRoot: hex(b.stateRoot), withdrawalsRoot: root32(b.withdrawalsRoot), exitRoot: tree.root } });
         }
@@ -468,6 +479,8 @@ export class Watcher {
       } else {
         ledger = parent; // never build on a wrong batch
         prefixFinal = false;
+        if (b.status === "submitted") frozen = true;
+        else if (!frozen) snap = { next: i + 1, end: b.inboxEnd, root: hex(b.stateRoot), ledger: parent.clone(), acc };
         const reason = !stateOk ? "state root differs from re-execution" : "withdrawals root differs from re-execution";
         const v: BatchVerdict = { ...base, verdict: "mismatch", reason, challengeTx: null };
         if (b.status === "submitted" && this.cfg.mode === "challenge") {
