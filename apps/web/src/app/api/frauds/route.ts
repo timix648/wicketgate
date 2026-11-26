@@ -13,7 +13,9 @@ const OURS: Record<string, string> = {
   qor1v5npuskzymj2xsjk7hc5ft3w5c7mtwhyzv8fwp: "W2",
   qor1axgklr83mx8y0aluc5vgqrpw7uktwq7cu5nnhp: "W5",
 };
-const OUR_ROLLUP = "wicketgate-pay";
+// Rollups the Wicketgate team runs: wicketgate-pay, and quill-ledger-1, a test rollup we created from
+// fresh accounts to time a fraud race. Neither counts as "another team's rollup".
+const OUR_ROLLUPS = new Set(["wicketgate-pay", "quill-ledger-1"]);
 let cache: { at: number; body: unknown } | undefined;
 
 async function get(url: string) {
@@ -41,7 +43,7 @@ export async function GET() {
       await new Promise((res) => setTimeout(res, 250));
     }
     rows.sort((x, y) => (x.time < y.time ? 1 : -1));
-    const others = rows.filter((x) => x.rollupId !== OUR_ROLLUP);
+    const others = rows.filter((x) => !OUR_ROLLUPS.has(x.rollupId));
     const body = {
       checkedAt: new Date().toISOString(),
       rollupsScanned: rollups.length,

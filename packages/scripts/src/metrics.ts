@@ -163,7 +163,7 @@ async function main() {
       classicalSignatureChecksInContracts: 0,
     },
     verification: {
-      rollupsWatched: feeds.length, rollupsWeDoNotRun: feeds.filter((f) => !["wicketgate-pay"].includes(f.rollupId)).length,
+      rollupsWatched: feeds.length, rollupsWeDoNotRun: feeds.filter((f) => !["wicketgate-pay", "quill-ledger-1"].includes(f.rollupId)).length,
       batchesReExecuted: allBatches.length, matches: allBatches.filter((b) => b.verdict === "match").length,
       mismatchesInStoredHistory: allBatches.filter((b) => b.verdict === "mismatch").length,
       replacedSubmissionsKept: replaced.length, inboxEntriesReplayed: feeds.reduce((s, f) => s + Number(f.inbox?.consumed ?? 0), 0),
