@@ -30,8 +30,19 @@ function subscribeBatches(onBatch: (rollupId: string, index: number) => void, on
         posted.forEach((id, k) => { const n = Number(seqs[k]); if (Number.isInteger(n)) onPosted(id, n); });
       } catch {}
     };
-    ws.onclose = () => { setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 60_000); };
-    ws.onerror = () => ws.close();
+    // reconnect exactly once per socket, however it ends. (Calling close() from onerror while the
+    // socket is still connecting fires onerror again and recursed until the stack overflowed.)
+    let done = false;
+    const retry = () => {
+      if (done) return;
+      done = true;
+      ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+      try { ws.close(); } catch {}
+      setTimeout(connect, backoff);
+      backoff = Math.min(backoff * 2, 60_000);
+    };
+    ws.onclose = retry;
+    ws.onerror = retry;
   };
   connect();
 }
