@@ -4,7 +4,7 @@
 //   attest    - also signs ML-DSA-87 attestations for matching batches and sends them to ExitPool
 //   challenge - also sends a fraud proof for any wrong batch that is still in its window
 // It also releases its locked stake once a confirmed batch can take no more advances.
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   RestClient,
@@ -339,7 +339,8 @@ export class Watcher {
         this.urgent.delete(rollupId);
         const t0 = Date.now();
         try {
-          await this.checkRollup(rollupId);
+          const feed = await this.checkRollup(rollupId);
+          this.upsertIndex({ rollupId, updatedAt: feed.updatedAt, batches: feed.batches.length, file: `${rollupId}.json` });
           this.log(`[${rollupId}] fast path: checked ${((Date.now() - t0) / 1000).toFixed(1)} s after the chain announced a batch`);
         } catch (e: any) {
           this.log(`[${rollupId}] fast path failed (the next round retries): ${e?.shortMessage ?? e?.message ?? e}`);
@@ -377,7 +378,9 @@ export class Watcher {
       }
       try {
         const feed = await this.checkRollup(rollupId);
-        index.push({ rollupId, updatedAt: feed.updatedAt, batches: feed.batches.length, file: `${rollupId}.json` });
+        const entry = { rollupId, updatedAt: feed.updatedAt, batches: feed.batches.length, file: `${rollupId}.json` };
+        index.push(entry);
+        this.upsertIndex(entry); // the site reads the index: keep it fresh rollup by rollup, not once a round
         this.lastOk.set(rollupId, Date.now());
         if (this.blind.delete(rollupId)) await alert(`recovered:${rollupId}`, `${rollupId} is being verified again.`);
       } catch (e: any) {
@@ -400,6 +403,15 @@ export class Watcher {
       }
     }
     writeFileSync(join(this.cfg.feedDir, "index.json"), JSON.stringify({ version: 1, watcher: this.cfg.me?.evm ?? null, reader: this.cfg.reader ?? "rdk", rollups: index }, null, 2));
+  }
+
+  /** Replace one rollup's entry in the feed index (index.json), keeping every other entry. */
+  private upsertIndex(entry: { rollupId: string; updatedAt: string; batches: number; file: string }) {
+    const path = join(this.cfg.feedDir, "index.json");
+    let rollups: any[] = [];
+    try { rollups = JSON.parse(readFileSync(path, "utf8")).rollups ?? []; } catch {}
+    rollups = [...rollups.filter((x) => x.rollupId !== entry.rollupId), entry].sort((a, b) => String(a.rollupId).localeCompare(String(b.rollupId)));
+    writeFileSync(path, JSON.stringify({ version: 1, watcher: this.cfg.me?.evm ?? null, reader: this.cfg.reader ?? "rdk", rollups }, null, 2));
   }
 
   private async entries(rollupId: string, from: number, to: number, accFrom: Uint8Array | string, hot = false): Promise<QledgerEntry[]> {

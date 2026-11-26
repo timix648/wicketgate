@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { fetchLanes, LANE_HUB, qor, yieldOf } from "../lib/lanes";
+import { fetchLanesCached, LANE_HUB, qor, yieldOf } from "../lib/lanes";
 import { usePool, useEvents } from "../lib/queries";
 import { CONTRACTS } from "../lib/config";
 import deployments from "../../../../deployments/diana.json";
@@ -9,7 +9,7 @@ import { REPO_URL } from "../lib/config";
 import { ErrorBox, Hash, Loading, Pill, Stat } from "../components/ui";
 
 export function Lanes() {
-  const q = useQuery({ queryKey: ["lanes"], queryFn: fetchLanes, refetchInterval: 60_000 });
+  const q = useQuery({ queryKey: ["lanes"], queryFn: fetchLanesCached, refetchInterval: 60_000 });
   const rows = q.data ?? [];
   const rollups = new Set(rows.map((r) => r.rollupId)).size;
   const liquidity = rows.reduce((s, r) => s + r.liquidityWei, 0n);

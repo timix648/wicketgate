@@ -30,6 +30,6 @@ test("pool: liquidity history is read from chain events, and a deposit explains 
   await page.getByRole("dialog").getByText("QoreX", { exact: true }).click();
   await page.getByLabel("QOR to deposit").fill("1");
   await page.getByRole("button", { name: "Deposit", exact: true }).click();
-  await expect(page.locator(".banner.warn")).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator(".banner.warn")).toContainText("QoreX cannot send EVM transactions yet");
+  await expect(page.locator(".banner.warn:not(.notice)")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".banner.warn:not(.notice)")).toContainText("QoreX cannot send EVM transactions yet");
 });

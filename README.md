@@ -62,6 +62,7 @@ Accounts (all hold ML-DSA-87 keys registered with proof of possession):
 | ADMIN_B: pool admin | `qor1qmjh62n42g60awt47qry7ah5f0rm5eulstekac` | `0x06e57D2A755234fEb975f0064f76f44Bc7Ba679F` |
 | W1, W2: watchers (RDK reader) | `qor1ua2dl0nuf3qxr5yfhr3x9ah5cdh9vw7qczvdj5`, `qor1v5npuskzymj2xsjk7hc5ft3w5c7mtwhyzv8fwp` | `0xe754DfBe7C4C4061D089B8e262f6F4C36e563bC0`, `0x65261E42C226E4A34256F5f144aE2Ea63Db5BaE4` |
 | W5: watcher (independent reader) | `qor1axgklr83mx8y0aluc5vgqrpw7uktwq7cu5nnhp` | `0xe9916f8cf1D98E47f7FCC518800C2Ef72cb703D8` |
+| DAB0S: watcher run by @da-b0s on his own server (independent reader, 50 QOR staked) | `qor1ratyegj6gxuvdaqjzh7f7x2ufs5f5rgmpu79vw` | `0x1F564CA25a41b8c6F41215Fc9f195c4c289a0d1B` |
 | W3: the Q-Day Drill account | `qor14jp0letppu2dp8h528juwyj5h6gkfnygclxrhf` | `0xAC82Ffe5610f14d09eF451E5c71254Be9164cc88` |
 | KEEPER | `qor1jm8qhyh4s6kevmz5ug9rrw79lfpjxn5wmhmu76` | `0x96Ce0B92f586AD966C54E20a31BBC5FA43234E8e` |
 | LANE_A, LANE_B: the team-run test lane provider | `qor1qajdyn7yn6sfpjeqv4sn4r6ad6xzv4jqa5f3f8`, `qor12hulq8cq4etq0r5m8u8j0u3zezw0ulhcc9njkx` | `0x0764d24FC49eA090Cb2065613a8F5d6E8C265640`, `0x55f9F01f00AE56078E9B3F0F27F222C89CfE7Ef8` |

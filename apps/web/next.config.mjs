@@ -14,6 +14,8 @@ const nextConfig = {
   outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
   webpack: (config) => {
     config.resolve.alias = { ...config.resolve.alias, ...Object.fromEntries(UNUSED_OPTIONAL_MODULES.map((m) => [m, false])) };
+    // the shared packages are TypeScript ESM and import siblings as "./x.js": let that mean x.ts
+    config.resolve.extensionAlias = { ...config.resolve.extensionAlias, ".js": [".ts", ".tsx", ".js"] };
     // WalletConnect's logger and storage reach for these server-only optionals.
     config.externals.push("pino-pretty", "lokijs", "encoding");
     return config;

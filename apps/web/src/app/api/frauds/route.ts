@@ -12,6 +12,7 @@ const OURS: Record<string, string> = {
   qor1ua2dl0nuf3qxr5yfhr3x9ah5cdh9vw7qczvdj5: "W1",
   qor1v5npuskzymj2xsjk7hc5ft3w5c7mtwhyzv8fwp: "W2",
   qor1axgklr83mx8y0aluc5vgqrpw7uktwq7cu5nnhp: "W5",
+  qor1ratyegj6gxuvdaqjzh7f7x2ufs5f5rgmpu79vw: "DAB0S", // run by da-b0s on his own server
 };
 // Rollups the Wicketgate team runs: wicketgate-pay, and quill-ledger-1, a test rollup we created from
 // fresh accounts to time a fraud race. Neither counts as "another team's rollup".

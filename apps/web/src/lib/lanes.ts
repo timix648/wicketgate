@@ -46,27 +46,41 @@ export interface LaneRow {
  * A contract's events since `fromBlock`, fetched in 10,000-block windows: the public RPC refuses a
  * wider eth_getLogs range, so one request from the hub's deploy block stops working within a day.
  */
-async function eventsSince(address: Address, abi: Abi, eventName: string, fromBlock: bigint): Promise<any[]> {
+// Events are append-only, so each scan is kept and only blocks after it are read next time: on the
+// server (GET /api/lanes) a page load after the first reads a few new windows, not the whole history.
+const scanned = new Map<string, { to: bigint; logs: any[] }>();
+
+/**
+ * Events of `eventNames` emitted by any of `addresses` since `fromBlock`, in one getLogs call per
+ * 10,000-block window for all of them together (the public RPC refuses wider ranges).
+ */
+async function eventsOf(addresses: Address[], abi: Abi, eventNames: string[], fromBlock: bigint): Promise<any[]> {
+  const key = `${addresses.map((a) => a.toLowerCase()).sort().join(",")}|${eventNames.join(",")}`;
   const head = await client.getBlockNumber();
+  const prev = scanned.get(key);
+  const from = prev ? prev.to + 1n : fromBlock;
   const windows: [bigint, bigint][] = [];
-  for (let f = fromBlock; f <= head; f += LOG_RANGE) windows.push([f, f + LOG_RANGE - 1n < head ? f + LOG_RANGE - 1n : head]);
+  for (let f = from; f <= head; f += LOG_RANGE) windows.push([f, f + LOG_RANGE - 1n < head ? f + LOG_RANGE - 1n : head]);
+  const events = abi.filter((x: any) => x.type === "event" && eventNames.includes(x.name)) as any[];
   const out: any[][] = new Array(windows.length);
   let next = 0;
   const worker = async () => {
     while (next < windows.length) {
       const i = next++;
-      out[i] = (await client.getContractEvents({ address, abi, eventName, fromBlock: windows[i][0], toBlock: windows[i][1] } as any)) as any[];
+      out[i] = (await client.getLogs({ address: addresses, events, fromBlock: windows[i][0], toBlock: windows[i][1] } as any)) as any[];
     }
   };
   await Promise.all(Array.from({ length: Math.min(6, windows.length) }, worker));
-  return out.flat();
+  const logs = [...(prev?.logs ?? []), ...out.flat()];
+  scanned.set(key, { to: head, logs });
+  return logs;
 }
 
 export async function fetchLanes(): Promise<LaneRow[]> {
   const read = <T>(functionName: string, args: unknown[] = [], address: Address = LANE_HUB.address, abi: Abi = hubAbi) =>
     client.readContract({ address, abi, functionName, args }) as Promise<T>;
   // rollup ids are only in the LaneOpened events (the hub stores keys)
-  const opened = await eventsSince(LANE_HUB.address, hubAbi, "LaneOpened", LANE_HUB.deployBlock);
+  const opened = await eventsOf([LANE_HUB.address], hubAbi, ["LaneOpened"], LANE_HUB.deployBlock);
   const idOf = new Map<string, string>(), txOf = new Map<string, Hex>();
   for (const e of opened as any[]) {
     idOf.set(e.args.rollupKey, e.args.rollupId);
@@ -78,20 +92,22 @@ export async function fetchLanes(): Promise<LaneRow[]> {
     client.readContract({ address: CONTRACTS.pool, abi: poolAbi, functionName: "adminA" }),
     client.readContract({ address: CONTRACTS.pool, abi: poolAbi, functionName: "adminB" }),
   ])).map((a) => String(a).toLowerCase());
+  const all = (await Promise.all(keys.map(async (key) => (await read<any[]>("lanesOf", [key])).map((l) => ({ key, l }))))).flat();
+  // every lane's confirmations and exits in one scan over all pools
+  const poolEvents = all.length ? await eventsOf(all.map(({ l }) => l.pool as Address), poolAbi, ["BatchConfirmed", "InstantExit"], LANE_HUB.deployBlock) : [];
+  const evOf = (pool: string, name: string) => poolEvents.filter((e) => e.eventName === name && String(e.address).toLowerCase() === pool.toLowerCase());
   const rows: LaneRow[] = [];
-  for (const key of keys) {
-    const lanes = await read<any[]>("lanesOf", [key]);
-    for (const l of lanes) {
+  await Promise.all(all.map(async ({ key, l }) => {
+    {
       const rollupId = idOf.get(key) ?? key;
-      const [liquidityWei, lane, confirmed, exits, assets, shares] = await Promise.all([
+      const confirmed = evOf(l.pool, "BatchConfirmed"), exits = evOf(l.pool, "InstantExit");
+      const [liquidityWei, lane, assets, shares, outstandingWei] = await Promise.all([
         client.getBalance({ address: l.pool }),
         read<any[]>("lanes", [keccak256(toHex(rollupId))], l.pool, poolAbi),
-        eventsSince(l.pool, poolAbi, "BatchConfirmed", LANE_HUB.deployBlock),
-        eventsSince(l.pool, poolAbi, "InstantExit", LANE_HUB.deployBlock),
         read<bigint>("totalAssets", [], l.pool, poolAbi),
         read<bigint>("totalShares", [], l.pool, poolAbi),
+        read<bigint>("outstandingWei", [], l.pool, poolAbi),
       ]);
-      const outstandingWei = await read<bigint>("outstandingWei", [], l.pool, poolAbi);
       const feesWei = (exits as any[]).reduce((t, e) => t + BigInt(e.args.feeWei ?? 0n), 0n);
       const y = yieldOf(feesWei, liquidityWei, assets, shares, Number(l.openedAt));
       rows.push({
@@ -102,9 +118,22 @@ export async function fetchLanes(): Promise<LaneRow[]> {
         isWicketgateAdmin: ours.includes(String(l.adminA).toLowerCase()) || ours.includes(String(l.adminB).toLowerCase()),
       });
     }
-  }
+  }));
   return rows.sort((a, b) => a.openedAt - b.openedAt);
 }
+
+const BIG = ["liquidityWei", "lockPerWatcherWei", "feesWei", "lpFeesWei", "outstandingWei"] as const;
+
+/** For the browser: the lanes from the server's cached GET /api/lanes (bigints travel as strings). */
+export async function fetchLanesCached(): Promise<LaneRow[]> {
+  const r = await fetch("/api/lanes");
+  if (!r.ok) throw new Error(`lanes: HTTP ${r.status}`);
+  const body = await r.json();
+  return (body.lanes as any[]).map((x) => { const o = { ...x }; for (const k of BIG) o[k] = BigInt(o[k]); return o as LaneRow; });
+}
+
+/** For the server route: the same rows with bigints as strings. */
+export const lanesToJson = (rows: LaneRow[]) => rows.map((x) => { const o: any = { ...x }; for (const k of BIG) o[k] = String(o[k]); return o; });
 
 export const qor = (wei: bigint) => Number(formatEther(wei)).toLocaleString(undefined, { maximumFractionDigits: 3 });
 
