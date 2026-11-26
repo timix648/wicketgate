@@ -114,6 +114,9 @@ importers:
       '@qorechain/sdk':
         specifier: 0.14.0
         version: 0.14.0(bufferutil@4.2.0)(utf-8-validate@5.0.10)(viem@2.21.54(bufferutil@4.2.0)(typescript@5.6.3)(utf-8-validate@5.0.10)(zod@3.25.76))
+      cosmjs-types:
+        specifier: 0.11.0
+        version: 0.11.0
       viem:
         specifier: 2.21.54
         version: 2.21.54(bufferutil@4.2.0)(typescript@5.6.3)(utf-8-validate@5.0.10)(zod@3.25.76)
@@ -201,6 +204,10 @@ importers:
       viem:
         specifier: 2.21.54
         version: 2.21.54(bufferutil@4.2.0)(typescript@5.6.3)(utf-8-validate@5.0.10)(zod@3.25.76)
+    devDependencies:
+      cosmjs-types:
+        specifier: 0.11.0
+        version: 0.11.0
 
 packages:
 
