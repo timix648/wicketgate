@@ -16,6 +16,7 @@
     "@qorechain/qorex-rainbowkit": "0.1.0",
     "@qorechain/qorex-types": "0.1.0",
     "@qorechain/rdk": "0.9.0",
+    "@qorechain/sdk": "0.14.0",
     "@rainbow-me/rainbowkit": "2.2.11",
     "@tanstack/react-query": "5.62.0",
     "@upstash/redis": "1.41.0",

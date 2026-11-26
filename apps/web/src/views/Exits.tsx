@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useBatchKeyMap, useEvents, useMetrics } from "../lib/queries";
+import { useBatchKeyMap, useEvents, useLaneEvents, useMetrics } from "../lib/queries";
 import { deriveExits, type LiveExit } from "../lib/events";
 import { POOLS, MAIN_POOLS } from "../lib/config";
 
@@ -28,7 +28,8 @@ export function Exits() {
   const metrics = useMetrics();
   const keys = useBatchKeyMap();
 
-  const exits = events.data ? deriveExits(events.data) : [];
+  const laneEvents = useLaneEvents();
+  const exits = events.data ? [...deriveExits(events.data), ...(laneEvents.data ? deriveExits(laneEvents.data) : [])].sort((a, b) => (b.time ?? 0) - (a.time ?? 0)) : [];
   const toMoney = (x: LiveExit) => {
     const b = keys.get(x.batchKey.toLowerCase());
     return b && x.time ? x.time - b.submittedTime : undefined;

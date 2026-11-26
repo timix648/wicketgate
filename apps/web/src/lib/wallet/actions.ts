@@ -261,3 +261,87 @@ export async function forwardOverIbc(input: { dest: IbcDestination; amountUqor: 
   if (res.code !== 0) throw new WalletError(`The chain refused the transfer (code ${res.code}, transaction ${res.txHash})`);
   return { ...res, receiver, destination: d };
 }
+
+// ------------------------------------------------------------- exit straight into a token (QoreChain AMM)
+
+export interface TokenRoute { symbol: string; denom: string; decimals: number; hops: { poolId: string; denomIn: string; denomOut: string }[] }
+
+const erc20Abi = [
+  { type: "function", name: "symbol", stateMutability: "view", inputs: [], outputs: [{ type: "string" }] },
+  { type: "function", name: "decimals", stateMutability: "view", inputs: [], outputs: [{ type: "uint8" }] },
+] as const;
+
+async function quote(poolId: string, denomIn: string, amountIn: bigint, denomOut: string, tries = 3): Promise<bigint | undefined> {
+  for (let i = 0; i < tries; i++) {
+    const q = await quoteOnce(poolId, denomIn, amountIn, denomOut);
+    if (q !== undefined) return q;
+    await new Promise((r) => setTimeout(r, 800 * (i + 1)));
+  }
+  return undefined;
+}
+
+async function quoteOnce(poolId: string, denomIn: string, amountIn: bigint, denomOut: string): Promise<bigint | undefined> {
+  const r = await fetch(`/api/amm/quote/exact_in?pool_id=${poolId}&denom_in=${encodeURIComponent(denomIn)}&amount_in=${amountIn}&denom_out=${encodeURIComponent(denomOut)}`);
+  if (!r.ok) return undefined;
+  const b = await r.json();
+  const out = BigInt(b.amount_out ?? 0);
+  return out > 0n ? out : undefined;
+}
+
+/**
+ * Every token a QOR payout can become through QoreChain's native AMM: each token paired with QOR,
+ * directly or, when its direct pool cannot take the trade, through fUSD. Read from the chain, so
+ * new pools appear on their own.
+ */
+export async function swapRoutes(amountUqor: bigint): Promise<(TokenRoute & { amountOut: bigint })[]> {
+  const pools = ((await (await fetch("/api/amm/pools")).json()).pools ?? []) as any[];
+  const other = (p: any, d: string) => (p.token_a === d ? p.token_b : p.token_b === d ? p.token_a : undefined);
+  const meta = new Map<string, { symbol: string; decimals: number }>();
+  const info = async (denom: string) => {
+    if (meta.has(denom)) return meta.get(denom)!;
+    const addr = denom.replace(/^erc20:/, "") as Address;
+    const [symbol, decimals] = await Promise.all([client.readContract({ address: addr, abi: erc20Abi, functionName: "symbol" }), client.readContract({ address: addr, abi: erc20Abi, functionName: "decimals" })]).catch(() => [denom.slice(0, 12), 0] as const);
+    const m = { symbol: String(symbol), decimals: Number(decimals) };
+    meta.set(denom, m);
+    return m;
+  };
+  const out: (TokenRoute & { amountOut: bigint })[] = [];
+  const direct = pools.filter((p) => p.status === "active" && other(p, "uqor"));
+  let usd: { poolId: string; denom: string } | undefined;
+  for (const p of direct) if ((await info(other(p, "uqor"))).symbol === "fUSD") usd = { poolId: String(p.id), denom: other(p, "uqor") };
+  const tokens = new Set<string>(pools.flatMap((p) => [p.token_a, p.token_b]).filter((d) => d && d !== "uqor"));
+  for (const denom of tokens) {
+    const m = await info(denom);
+    const dp = direct.find((p) => other(p, "uqor") === denom);
+    const q1 = dp ? await quote(String(dp.id), "uqor", amountUqor, denom) : undefined;
+    if (dp && q1) { out.push({ ...m, denom, hops: [{ poolId: String(dp.id), denomIn: "uqor", denomOut: denom }], amountOut: q1 }); continue; }
+    if (!usd || denom === usd.denom) continue;
+    const via = pools.find((p) => p.status === "active" && other(p, usd!.denom) === denom);
+    if (!via) continue;
+    const a = await quote(usd.poolId, "uqor", amountUqor, usd.denom);
+    const b = a ? await quote(String(via.id), usd.denom, (a * 97n) / 100n, denom) : undefined;
+    if (b) out.push({ ...m, denom, hops: [{ poolId: usd.poolId, denomIn: "uqor", denomOut: usd.denom }, { poolId: String(via.id), denomIn: usd.denom, denomOut: denom }], amountOut: b });
+  }
+  return out.sort((x, y) => x.symbol.localeCompare(y.symbol));
+}
+
+/** Swap a paid exit's QOR into a token in one QoreX signature, with a 3% minimum-output guard on every hop. */
+export async function swapPaidExit(route: TokenRoute, amountUqor: bigint) {
+  const n = native();
+  if (!hasCapability(n, "signAndBroadcast")) throw new WalletError("This QoreX version cannot sign QoreChain transactions for sites yet; update QoreX");
+  const { qorechainTypes } = await import("@qorechain/sdk");
+  const key = await n.getKey(NET.chainId);
+  const messages = [];
+  let amountIn = amountUqor;
+  for (const h of route.hops) {
+    const q = await quote(h.poolId, h.denomIn, amountIn, h.denomOut);
+    if (!q) throw new WalletError(`The AMM would not quote pool ${h.poolId} right now`);
+    const minOut = (q * 97n) / 100n;
+    const value = qorechainTypes.amm.MsgSwapExactIn.encode({ sender: key.bech32Address, poolId: h.poolId, tokenIn: { denom: h.denomIn, amount: amountIn.toString() }, denomOut: h.denomOut, minOut: minOut.toString() }).finish();
+    messages.push({ typeUrl: "/qorechain.amm.v1.MsgSwapExactIn", value });
+    amountIn = minOut;
+  }
+  const res = await n.signAndBroadcast({ chainId: NET.chainId, messages, gasLimit: 400_000 * messages.length });
+  if (res.code !== 0) throw new WalletError(`The chain refused the swap (code ${res.code}, transaction ${res.txHash})`);
+  return { ...res, minOut: amountIn };
+}

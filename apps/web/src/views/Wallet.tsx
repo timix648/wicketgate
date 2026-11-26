@@ -14,6 +14,8 @@ import {
   deposit,
   routeExit,
   forwardOverIbc,
+  swapRoutes,
+  swapPaidExit,
   IBC_DESTINATIONS,
   type IbcDestination,
   exitStatus,
@@ -627,9 +629,48 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
         </Step>
       </ol>
       {paid && <ForwardOverIbc exit={exit} />}
+      {paid && <SwapIntoToken exit={exit} />}
       <p className="small muted" style={{ margin: "10px 0 0" }}>
         Exit address <Hash value={exit.exitAddr} /> · <Link href={`/track/${exit.exitAddr}`}>track it</Link>
       </p>
+    </div>
+  );
+}
+
+/** Once an exit is paid: turn the QOR into any token QoreChain's native AMM trades against it, in one signature. */
+function SwapIntoToken({ exit }: { exit: ExitRecord }) {
+  const [amount, setAmount] = useState(qorFromUqor(((BigInt(exit.amountUqor) * 99n) / 100n).toString()));
+  const uqor = parseQor(amount);
+  const routes = useQuery({ queryKey: ["swap-routes", uqor?.toString()], queryFn: () => swapRoutes(uqor!), enabled: !!uqor && uqor > 0n, staleTime: 30_000 });
+  const [pick, setPick] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<{ ok: boolean; text: ReactNode }>();
+  const chosen = routes.data?.find((r) => r.denom === pick) ?? routes.data?.[0];
+  const fmt = (v: bigint, d: number) => (Number(v) / 10 ** d).toLocaleString(undefined, { maximumFractionDigits: Math.min(8, d) });
+  const go = async () => {
+    if (!chosen || !uqor) return;
+    setBusy(true); setOut(undefined);
+    try {
+      const r = await swapPaidExit(chosen, uqor);
+      setOut({ ok: true, text: <>Swapped into {chosen.symbol} (at least {fmt(r.minOut, chosen.decimals)}): <Hash value={r.txHash.toUpperCase()} tx /></> });
+    } catch (e) {
+      setOut({ ok: false, text: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+      <div className="small"><strong>Or swap it into a token</strong> (QoreChain&apos;s native AMM; one signature, at most 3% below the quote on each hop)</div>
+      <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <input value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="QOR to swap" style={{ width: 110 }} />
+        <span className="small muted">QOR into</span>
+        <select value={chosen?.denom ?? ""} onChange={(e) => setPick(e.target.value)} aria-label="Token">
+          {(routes.data ?? []).map((r) => <option key={r.denom} value={r.denom}>{r.symbol}: ≈ {fmt(r.amountOut, r.decimals)}{r.hops.length > 1 ? " (via fUSD)" : ""}</option>)}
+        </select>
+        <button className="btn" disabled={busy || !chosen} onClick={go}>{busy ? "Swapping…" : chosen ? `Swap into ${chosen.symbol}` : routes.isLoading ? "Reading pools…" : "No route"}</button>
+      </div>
+      {out && <div className={`banner ${out.ok ? "ok" : "warn"}`} style={{ marginTop: 8 }}><div className="small">{out.text}</div></div>}
     </div>
   );
 }

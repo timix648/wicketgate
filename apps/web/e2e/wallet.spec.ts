@@ -164,5 +164,25 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   expect(t.token?.amount).toBe("1500000");
   expect(t.sender).toBe(addresses.native);
   expect(t.receiver).toMatch(/^osmo1[02-9ac-hj-np-z]{38}$/);
-});
 
+  // ---- 7. or swap it into a token through QoreChain's native AMM (rejected in the mock: nothing is broadcast)
+  const select = page.getByLabel("Token");
+  await expect(select.locator("option").first()).toBeAttached({ timeout: 60_000 });
+  const fusd = await select.locator("option", { hasText: /^fUSD/ }).getAttribute("value");
+  await select.selectOption(fusd!);
+  await page.evaluate(() => { const m = (window as any).__qorexMock; m.clearRequests(); m.rejectNext(); });
+  await page.getByRole("button", { name: "Swap into fUSD" }).click();
+  await expect.poll(async () => (await page.evaluate(() => (window as any).__qorexMock.requests)).some((c: any) => c.method === "native:signAndBroadcast"), { timeout: 60_000 }).toBe(true);
+  const swapCalls = await page.evaluate(() => (window as any).__qorexMock.requests);
+  const sw = swapCalls.find((c: any) => c.method === "native:signAndBroadcast");
+  const swReq = typeof sw.params === "string" ? JSON.parse(sw.params) : sw.params;
+  expect(swReq.messages).toHaveLength(1);
+  expect(swReq.messages[0].typeUrl).toBe("/qorechain.amm.v1.MsgSwapExactIn");
+  const { qorechainTypes } = await import("@qorechain/sdk");
+  const swRaw = typeof swReq.messages[0].value === "string" ? Buffer.from(swReq.messages[0].value, "base64") : Uint8Array.from(Object.values(swReq.messages[0].value) as number[]);
+  const m = qorechainTypes.amm.MsgSwapExactIn.decode(swRaw);
+  expect(m.sender).toBe(addresses.native);
+  expect(m.tokenIn?.denom).toBe("uqor");
+  expect(m.denomOut).toBe(fusd);
+  expect(BigInt(m.minOut)).toBeGreaterThan(0n);
+});

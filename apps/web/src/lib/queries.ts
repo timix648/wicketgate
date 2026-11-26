@@ -1,3 +1,4 @@
+import { POOLS } from "./config";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keccak256, toHex } from "viem";
 import { deriveLanes, fetchEvents, type EventLog } from "./events";
@@ -48,6 +49,17 @@ export function useEvents() {
     queryFn: () => fetchEvents(qc.getQueryData<EventLog>(["events"])),
     refetchInterval: 30_000,
     staleTime: 20_000,
+  });
+}
+
+/** LaneHub lanes' events (exits paid by lanes), loaded only where they are shown: every page shares useEvents for the main pools. */
+export function useLaneEvents() {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: ["lane-events"],
+    queryFn: () => fetchEvents(qc.getQueryData<EventLog>(["lane-events"]), POOLS.filter((p) => p.kind === "lane")),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
   });
 }
 

@@ -4,7 +4,7 @@ import { parseEventLogs, type Abi, type Address, type Hex, type Log } from "viem
 import poolAbiJson from "@wicketgate/core/abi/ExitPool.json";
 import registryAbiJson from "@wicketgate/core/abi/WatcherRegistry.json";
 import { client } from "./chain";
-import { CONTRACTS, LOG_RANGE, NET, POOLS, poolOf } from "./config";
+import { CONTRACTS, LOG_RANGE, MAIN_POOLS, NET, poolOf, type PoolDeployment } from "./config";
 
 const abi = [...(poolAbiJson as Abi), ...(registryAbiJson as Abi)] as Abi;
 
@@ -26,9 +26,9 @@ export interface EventLog {
 }
 
 /** One 10,000-block (or smaller) query per chunk, for every pool deployment whose range covers it. */
-async function getLogsRange(from: bigint, to: bigint): Promise<ChainEvent[]> {
+async function getLogsRange(from: bigint, to: bigint, pools: PoolDeployment[] = MAIN_POOLS): Promise<ChainEvent[]> {
   const chunks: [bigint, bigint, Address[]][] = [];
-  for (const p of POOLS) {
+  for (const p of pools) {
     const start = p.fromBlock > from ? p.fromBlock : from;
     for (let f = start; f <= to; f += LOG_RANGE) chunks.push([f, f + LOG_RANGE - 1n < to ? f + LOG_RANGE - 1n : to, [p.pool, p.registry]]);
   }
@@ -79,11 +79,11 @@ async function blockTimes(blocks: bigint[], known: Record<string, number>) {
 }
 
 /** Full scan the first time, then only the blocks after `prev.toBlock`. */
-export async function fetchEvents(prev?: EventLog): Promise<EventLog> {
+export async function fetchEvents(prev?: EventLog, pools: PoolDeployment[] = MAIN_POOLS): Promise<EventLog> {
   const head = await client.getBlockNumber();
-  const from = prev ? prev.toBlock + 1n : POOLS.reduce((m, p) => (p.fromBlock < m ? p.fromBlock : m), POOLS[0].fromBlock);
+  const from = prev ? prev.toBlock + 1n : pools.reduce((m, p) => (p.fromBlock < m ? p.fromBlock : m), pools[0].fromBlock);
   if (prev && from > head) return prev;
-  const fresh = await getLogsRange(from, head);
+  const fresh = await getLogsRange(from, head, pools);
   const events = [...(prev?.events ?? []), ...fresh].sort((a, b) => (a.block === b.block ? a.logIndex - b.logIndex : a.block < b.block ? -1 : 1));
   const times = await blockTimes(fresh.map((e) => e.block), prev?.blockTimes ?? {});
   return { events, toBlock: head, blockTimes: times };
