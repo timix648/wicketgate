@@ -94,7 +94,7 @@ Each line has its transactions in [PROOF.md](PROOF.md); the dates are the chain'
 | **20 exits, 100 QOR, in 57 seconds, from one batch; the 21st refused by the stake cap** | Stress run: the pool paid until the 100 QOR its two confirming watchers had locked behind the batch was used up, then refused the next exit with `CoverExceeded` ([docs/STRESS.md](docs/STRESS.md)) |
 | **247 QOR paid out instantly, 0 QOR lost** | Every advance whose batch has finalised was repaid by the chain (76 of 76, including exits from other teams' rollups); **0 defaults**; liquidity providers lost nothing and earned the fees |
 | **91 post-quantum attestations verified on chain, from 3 watchers** | Each one is an ML-DSA-87 signature checked by the `pqcVerify` precompile inside `ExitPool`; **0** classical signature checks in our contracts |
-| **1,677 of 1,678 batches match their re-execution, across 11 rollups** | 10 of those rollups were created by other accounts (8,878 inbox entries replayed); our watchers found them without being told. The 1 that does not match is `wicketgate-pay` batch 12, submitted by an account that is not ours: our watchers flag its withdrawals root as wrong. It finalised before they could challenge it; we have reported the cause privately to QoreChain and will publish the details after their fix |
+| **1,677 of 1,678 batches match their re-execution, across 11 rollups** | 10 of those rollups were created by other accounts (8,878 inbox entries replayed); our watchers found them without being told. The one that does not is `wicketgate-pay` batch 12, from 19 Nov: [the one batch that got through](#the-one-batch-that-got-through), and why it cannot happen the same way again |
 | **Instant exits from 4 rollups with 4 different creators** | The organiser's test rollup, our own, vigil-1 and vigil-pay-1. The latest, from vigil-pay-1, took 36 seconds end to end: posted, batched by that rollup's own operator, re-executed and attested by our watchers, paid ([PROOF.md](PROOF.md)) |
 | **12 of the 16 fraud proofs QoreChain has ever upheld were ours** | 10 of them on other teams' rollups, across 8 rollups; the chain paid our watchers 6,000 QOR in challenger rewards ([/fraud](https://wicketgate-psi.vercel.app/fraud)) |
 | **Our fraud demo: the wrong batch caught in 5 seconds** | The fraud proof landed 4 blocks after the bad batch; the submitter's 1,000 QOR bond was slashed |
@@ -103,7 +103,17 @@ Each line has its transactions in [PROOF.md](PROOF.md); the dates are the chain'
 | **18 of 18 attacks refused, on the live contracts** | Forged and replayed ML-DSA-87 signatures, invented and redirected withdrawals, double exits, early slashing, stolen liquidity: each replayed against the pool's real state at the block of a real exit, each refused by the check meant for it ([docs/REDTEAM.md](docs/REDTEAM.md)) |
 | **The Q-Day Drill: 0 successful attacks, 99.86% of value kept** | Our drill account W3 was handed to the organisers' attack bot for all of 18 November; it sent nothing but our one proof and never opened a window. Watched every minute for 236 hours so far, 0 transactions not ours ([docs/drill/DRILL.md](docs/drill/DRILL.md)) |
 
-The full breakdown, every exit and its transaction is in [docs/METRICS.md](docs/METRICS.md). Re-run both yourself, no key needed: `cd packages/scripts && npx tsx src/metrics.ts && npx tsx src/redteam.ts`.
+The full breakdown, every exit and its transaction is in [docs/METRICS.md](docs/METRICS.md).
+
+### The one batch that got through
+
+On 19 November an outside account finalised a wrong batch on our own rollup (`wicketgate-pay` batch 12; 13 QOR withdrawn against it). No watcher was slow: the post behind it was wrapped in an authz `MsgExec`, which QoreChain's reference rollup reader (`@qorechain/rdk` 0.9.0) could not see, so **every watcher built on that reader, on every team, was blind to the rollup** for the hour the batch was open. Ours stalled on it; nobody could challenge.
+
+What changed, the same day and since:
+
+- We traced the cause and reported it to QoreChain, then patched our reader to unwrap wrapped posts and to check the withdrawals root as well as the state root. Hours later an identical withdrawals-root lie, batch 15, was challenged in **16 seconds** ([PROOF.md](PROOF.md)).
+- We added a third watcher, **W5, on a second reader written from scratch** that finds each post by the hash the chain committed to, wherever it sits; it is fuzzed against random wrappers ([docs/FUZZ.md](docs/FUZZ.md)). One reader bug can no longer blind every watcher, and the pool needs two watchers to agree.
+- Since then, no wrong batch on any rollup we watch has finalised: batch 12 is still the only mismatch in all 1,678 batches, and **12 of the 16 fraud proofs QoreChain has ever upheld were sent by our watchers**, W5's included. Re-run both yourself, no key needed: `cd packages/scripts && npx tsx src/metrics.ts && npx tsx src/redteam.ts`.
 
 
 ### Q-Day, simulated on chain
