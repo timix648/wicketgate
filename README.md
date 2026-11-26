@@ -55,8 +55,7 @@ Each line has its transactions in [PROOF.md](PROOF.md); the dates are the chain'
 | 20 Nov | Pool v3.1 (paid keepers, utilisation fee, caps, equivocation slashing, pause); the exit relay; the wallet's full path through the web app |
 | 21 Nov | **A staged fraud on another team's rollup (`ledgerpump`) challenged 12 s after posting, before that team's own watchtower** |
 | 22 Nov | A second, independent reader no transaction wrapper can blind; **exit requests sealed in the browser with ML-KEM-1024**, paid end to end |
-| 23 Nov | **Permissionless lanes** (LaneHub) for four rollups from four teams; cheapest-lane routing; exit to another chain from the wallet; **AI-managed liquidity** (AgentVault) and the Wicketgate MCP server; fixes sent upstream to QoreChain's own toolkit |
-| 24 Nov | Stress run 2: 48 routed exits in six batches, all paid, median 79 s from posting to payment |
+| 23 Nov | **Permissionless lanes** (LaneHub) for four rollups from four teams; cheapest-lane routing; exit to another chain from the wallet; **AI-managed liquidity** (AgentVault) and the Wicketgate MCP server; fixes sent upstream to QoreChain's own toolkit; stress run 2: 48 routed exits in six batches, all paid, median 79 s from posting to payment |
 | 26 Nov | **A wrong batch on another team's rollup (`sdiqt-1`) challenged by W5, our independent-reader watcher, 7 s after posting**; bond slashed, 500 QOR to W5 |
 
 ### Wicketgate in numbers (19 Nov 2026, recomputed from the chain by `pnpm metrics`)
