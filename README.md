@@ -535,7 +535,7 @@ Real problems we met while building, and their fixes:
 ## Limits and honest notes
 
 - **Testnet only.** The `pqcVerify` and `pqcKeyStatus` precompiles are inactive on QoreChain mainnet, so the contracts fail closed there.
-- **Not audited.** Tests, invariants, live probes and the QoreScan inventory, but no external audit.
+- **Audited by QCAI, QoreChain's AI auditor, not by a human firm.** Stage 1 (26 Nov): ExitPool 72/100 and AgentVault 65/100, both QUANTUM-SAFE; LaneHub 75/100 (Ethereum mode). Every finding is answered in [docs/AUDIT.md](docs/AUDIT.md) with the reports in [docs/audit/](docs/audit/); stage 2 re-runs QCAI after that review. Plus tests, invariants, fuzzers, live probes and the QoreScan inventory.
 - **Toy economics.** Stake per watcher, the fee curve (0.3% rising to at most 3%), the caps, the keeper fee and the quorum of 2 are chosen to show the flows, not tuned for real value.
 - **The pool cannot read rollup state.** The EVM cannot see `x/rdk`, so the pool learns a batch was wrong only when an advanced exit address is not funded in time. The submitter is still slashed by the chain's fraud proof.
 - **Withdrawals to 32-byte addresses** cannot be exited instantly; they take the normal path.
@@ -569,7 +569,7 @@ Notes for the QoreChain team, from two weeks of building on v3.2.8:
 - Team: @timix648 and @da-b0s. How AI was used is in [AI_USAGE.md](AI_USAGE.md).
 - Built on the QoreChain kits listed above, [viem](https://viem.sh), [Foundry](https://getfoundry.sh) with [forge-std](https://github.com/foundry-rs/forge-std), and cosmjs.
 - QoreChain's own [`@qorechain/mcp`](https://www.npmjs.com/package/@qorechain/mcp) server, extended with Wicketgate's tools (with the [Model Context Protocol SDK](https://www.npmjs.com/package/@modelcontextprotocol/sdk) and [zod](https://zod.dev)); [`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal) for sealed exit requests and sealed alerts, in the browser and on the server; [`@qorechain/pqc`](https://www.npmjs.com/package/@qorechain/pqc) for ML-DSA-87 alert signatures.
-- QoreChain's own QCAI auditor for the contract audits in [docs/QCAI.md](docs/QCAI.md).
+- QoreChain's own QCAI auditor for the contract audits in [docs/AUDIT.md](docs/AUDIT.md).
 - [SDIQT](https://sdiqt.xyz)'s public API, shown for information only on `sdiqt-1` batch pages (never used for a verdict or payout).
 - IBC transfers relayed by the QoreChain testnet's relayer.
 
