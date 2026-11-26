@@ -15,7 +15,7 @@ It uses the **independent reader** by default. That reader recovers each post by
 ## Steps (about 15 minutes)
 
 ```bash
-git clone https://github.com/timix648/wicketgate && cd wicketgate
+git clone -b silent git@github.com:timix648/wicketgate-private.git wicketgate && cd wicketgate   # until 30 Nov; afterwards the public repo
 ./ops/watcher-kit/kit.sh build                 # build the image (2-3 min)
 ./ops/watcher-kit/kit.sh keygen DAB0S          # makes YOUR key here; prints your qor1 / 0x address
 #   -> send only the qor1 address to get test QOR. Never share ops/watcher-kit/keys/keys.env.
