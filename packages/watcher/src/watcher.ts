@@ -242,10 +242,16 @@ export class Watcher {
         return;
       }
       this.log(`[${rollupId}] hot path: batch ${index} is WRONG, found in ${ms} ms (${split})`);
+      const reason = !stateOk ? "state root differs from re-execution" : "withdrawals root differs from re-execution";
+      let tx: string | null = null;
       if (this.cfg.mode === "challenge") {
-        const tx = await this.challenge(rollupId, index, tip.ledger, tip.acc, entries, b);
+        tx = await this.challenge(rollupId, index, tip.ledger, tip.acc, entries, b);
         this.log(`[${rollupId}] hot path: challenge ${tx ?? "not sent"} ${Date.now() - t0} ms after the announcement`);
       }
+      // alert after the challenge, never before it; same key as the full check, so it is sent once
+      await alert(`mismatch:${rollupId}:${index}:submitted`,
+        `${rollupId} batch ${index} is WRONG (${reason}); found ${ms} ms after the chain announced it; ${tx ? (tx.startsWith("rejected-by") ? tx.replace("rejected-by", "rejected first by") : `challenged: ${tx}`) : "NOT challenged by this watcher"}.`,
+        join(this.cfg.feedDir, "alerts-sent.json"));
     } catch (e: any) {
       this.log(`[${rollupId}] hot path failed (the full check follows): ${e?.shortMessage ?? e?.message ?? e}`);
     } finally {

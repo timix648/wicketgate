@@ -54,8 +54,10 @@ export async function alert(key: string, text: string, persist?: string): Promis
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ chat_id: c.chat, text: `Wicketgate: ${text}` }),
     });
+    if (!res.ok) console.log(`${new Date().toISOString()} ALERT NOT DELIVERED (Telegram HTTP ${res.status}) ${key}`);
     return res.ok;
-  } catch {
+  } catch (e: any) {
+    console.log(`${new Date().toISOString()} ALERT NOT DELIVERED (${e?.message ?? e}) ${key}`);
     return false;
   }
 }
