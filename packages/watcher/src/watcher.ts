@@ -673,6 +673,7 @@ export class Watcher {
 
   private async challengeOnce(rollupId: string, index: number, parent: QledgerLedger, accFrom: Uint8Array | string, entries: QledgerEntry[], b: any, key: string) {
     const env = { chainId: NET.chainId, rollupId };
+    const t0 = Date.now();
     const { proof } = buildQledgerFraudProof(env, parent, accFrom, entries);
     const claim = {
       inboxStart: b.inboxStart, inboxEnd: b.inboxEnd, dataHash: b.dataHash,
@@ -684,7 +685,9 @@ export class Watcher {
     }
     let r;
     try {
-      r = await sendNative(this.cfg.me!, [challengeBatchMsg({ challenger: this.cfg.me!.cosmos, rollupId, batchIndex: index, proof })], { gas: 1_200_000 });
+      const tProof = Date.now() - t0;
+      r = await sendNative(this.cfg.me!, [challengeBatchMsg({ challenger: this.cfg.me!.cosmos, rollupId, batchIndex: index, proof })], { gas: 1_200_000, log: (m) => this.log(`[${rollupId}] ${m}`) });
+      this.log(`[${rollupId}] batch ${index}: fraud proof built and checked in ${tProof} ms, challenge sent and included ${Date.now() - t0 - tProof} ms later`);
     } catch (e: any) {
       // another watcher got there first: the batch is already rejected
       if (/is rejected|already finalized|already rejected/i.test(String(e?.message))) {

@@ -61,18 +61,27 @@ export async function warmTransport(): Promise<void> {
 }
 
 /** Sign and broadcast native messages from a unified account. Throws on a non-zero code. */
+// The next sequence this process expects for each account. The REST node can lag a block behind a
+// transaction the account just sent, so a fresh read alone can hand back a used sequence; in a fraud
+// race that costs a failed broadcast and a retry while another challenger lands first.
+const nextSeq = new Map<string, number>();
+
 export async function sendNative(
   acc: UnifiedAccount,
   messages: EncodeObject[],
-  opts: { gas?: number; classical?: boolean; memo?: string } = {},
+  opts: { gas?: number; classical?: boolean; memo?: string; log?: (m: string) => void } = {},
 ) {
   for (let attempt = 0; ; attempt++) {
     try {
       return await sendOnce(acc, messages, opts);
     } catch (e: any) {
-      // another process signing for the same account took the sequence: re-read it and retry
-      if (attempt < 4 && /sequence mismatch|incorrect account sequence/i.test(String(e?.message))) {
-        await new Promise((r) => setTimeout(r, 1500 + attempt * 1500));
+      const msg = String(e?.message);
+      if (attempt < 4 && /sequence mismatch|incorrect account sequence/i.test(msg)) {
+        // the chain says which sequence it wants: use it at once rather than re-reading after a pause
+        const expected = Number(msg.match(/expected (\d+)/i)?.[1]);
+        if (Number.isInteger(expected)) nextSeq.set(acc.cosmos, expected);
+        opts.log?.(`sequence clash for ${acc.cosmos} (attempt ${attempt + 1}); retrying${Number.isInteger(expected) ? ` at once with ${expected}` : ""}`);
+        if (!Number.isInteger(expected) || attempt > 0) await new Promise((r) => setTimeout(r, 1500 + attempt * 1500));
         continue;
       }
       throw e;
@@ -81,8 +90,9 @@ export async function sendNative(
 }
 
 async function sendOnce(acc: UnifiedAccount, messages: EncodeObject[], opts: { gas?: number; classical?: boolean; memo?: string }) {
-  const seq = await accountSeq(acc.cosmos);
-  if (!seq) throw new Error(`${acc.cosmos} does not exist on chain yet: fund it first`);
+  const read = await accountSeq(acc.cosmos);
+  if (!read) throw new Error(`${acc.cosmos} does not exist on chain yet: fund it first`);
+  const seq = { ...read, sequence: Math.max(read.sequence, nextSeq.get(acc.cosmos) ?? 0) };
   const gas = opts.gas ?? 600_000;
   // The SDK registry predates the v3.2.8 rollup messages; the RDK's registry knows all of them.
   const rdk = messages.some((m) => m.typeUrl.startsWith("/qorechain.rdk."));
@@ -99,6 +109,7 @@ async function sendOnce(acc: UnifiedAccount, messages: EncodeObject[], opts: { g
     messages,
     memo: opts.memo,
   });
+  nextSeq.set(acc.cosmos, seq.sequence + 1); // the sequence was consumed, whatever the result
   if (res.code !== 0) throw new Error(`tx ${res.transactionHash} failed (code ${res.code}): ${res.rawLog ?? ""}`);
   return res;
 }
