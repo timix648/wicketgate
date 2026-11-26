@@ -13,7 +13,7 @@ The watchers build each batch's exit tree and proofs in TypeScript (`packages/co
 | Tampered or repeated exits refused (amount + 1, wrong index, one proof bit flipped, a second payout) | **1,314, all refused** |
 
 ## 2. Inbox: the RDK-path reader (W1, W2) against the independent reader (W5)
-`packages/core/test/readers-fuzz.test.ts`: seeded random inbox histories (1 to 24 posts of 1 to 400 bytes), each post wrapped at random as a top-level post, an authz `MsgExec`, a nested `MsgExec`, a group proposal or an unknown wrapper field.
+`packages/core/test/readers-fuzz.test.ts`: seeded random inbox histories (1 to 24 posts of 1 to 400 bytes), each post wrapped at random as a top-level post, an authz `MsgExec`, a nested `MsgExec`, a group proposal executed at submission, a group proposal executed later (bytes in the submitting transaction, the event in a later group `MsgExec` or `MsgVote`) or an unknown wrapper field.
 
 | | |
 | --- | --- |

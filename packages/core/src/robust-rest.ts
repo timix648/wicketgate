@@ -17,6 +17,8 @@
 // planQledgerBatch, ...) then works through the wrapper with no other change.
 import { fetchQledgerEntries, type RestClient } from "@qorechain/rdk";
 
+import { executedProposalIds, proposalSubmitTx } from "./group-proposals.js";
+
 const POST_TYPE = "/qorechain.rdk.v1.MsgPostRollupData";
 
 /**
@@ -93,7 +95,24 @@ export function robustRest<T extends RestClient>(rest: T): T {
   let cache = node ? sharedCaches.get(node) : undefined;
   if (!cache) { cache = new Map<string, QueryCache>(); if (node) sharedCaches.set(node, cache); }
   const c = cache;
-  anyRest.searchTxs = (query: string, opts?: unknown) => incrementalSearch(c, orig, query, opts);
+  const submits = new Map<string, any>();
+  anyRest.searchTxs = async (query: string, opts?: unknown) => {
+    const txs = await incrementalSearch(c, orig, query, opts);
+    // a post made by a group proposal executed later: bring its bytes in from the submitting transaction
+    for (const tx of txs) {
+      if (tx.__groupLater || !(tx?.events ?? []).some((e: any) => e?.type === "rdk_data_posted")) continue;
+      for (const id of executedProposalIds(tx)) {
+        let sub = submits.get(id);
+        if (!sub) { sub = await proposalSubmitTx((q) => orig(q), id); if (sub) submits.set(id, sub); }
+        const found: any[] = [];
+        if (sub) collectPosts(sub?.tx?.body?.messages ?? [], found);
+        const messages = tx?.tx?.body?.messages;
+        if (Array.isArray(messages)) for (const p of found) if (!messages.includes(p)) messages.push(p);
+      }
+      tx.__groupLater = true;
+    }
+    return txs;
+  };
   anyRest.__robust = true;
   return rest;
 }

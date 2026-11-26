@@ -33,6 +33,8 @@ import {
 
 const POSTED = "rdk_data_posted";
 const DEPOSIT = "rdk_rollup_deposit";
+import { executedProposalIds, proposalSubmitTx } from "./group-proposals.js";
+
 const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const MAX_DEPTH = 32;
 const MAX_CANDIDATES = 20_000;
@@ -187,7 +189,15 @@ export async function fetchEntriesIndependent(rest: RestClient, input: EntriesIn
       const seq = BigInt(a.sequence ?? "0");
       if (seq <= from || seq > upto) continue;
       candidates ??= payloadCandidates(tx);
-      const payload = candidates.get(norm(a.data_hash ?? ""));
+      let payload = candidates.get(norm(a.data_hash ?? ""));
+      if (!payload) {
+        // a group proposal executed later: the bytes are in the transaction that submitted it
+        for (const id of executedProposalIds(tx)) {
+          const sub = await proposalSubmitTx((q) => search(rest, q), id);
+          if (sub) payloadCandidates(sub, candidates);
+        }
+        payload = candidates.get(norm(a.data_hash ?? ""));
+      }
       if (!payload) {
         throw new Error(`independent reader: the payload of inbox entry ${seq} (data hash ${a.data_hash}) is not anywhere in transaction ${tx?.txhash}`);
       }
