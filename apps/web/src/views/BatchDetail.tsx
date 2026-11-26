@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { batchState } from "../lib/feed";
+import { ReplayInBrowser } from "./ReplayInBrowser";
 import { useOnChainBatch, useRollup } from "../lib/queries";
 import { dateTime, ago, qorFromUqor, qorFromWei } from "../lib/format";
 import { BatchPill, ErrorBox, Hash, Loading, Pill, WatcherRef } from "../components/ui";
@@ -46,6 +47,8 @@ export function BatchDetail() {
           Submitted {dateTime(b.submittedTime * 1000)} ({ago(b.submittedTime * 1000)}), covering inbox posts {b.inboxStart} to {b.inboxEnd}.
         </p>
       </div>
+
+      <ReplayInBrowser rollupId={rollupId} index={b.index} />
 
       {b.verdict !== "match" ? (
         <div className="banner bad">
