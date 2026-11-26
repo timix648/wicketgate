@@ -23,6 +23,24 @@
       "pool": "0x94347d2ad5863325B1b7E1EA7F438d1507FE5e43",
       "registry": "0x5935383277f430D13598781bAFb83cb6fDF2858D",
       "deployBlock": 10628348
+    },
+    {
+      "rollupId": "rdk-v328-e2e-mwd5v89d",
+      "pool": "0x784A0BB75790C1e9650f49F5DabDca9Ba2316E3F",
+      "registry": "0x6f516259F20E82A9D3ed6f22a5E5F4587F6c449c",
+      "deployBlock": 10786246
+    },
+    {
+      "rollupId": "sealed-scouts-1",
+      "pool": "0x2695081432155DFC91C185A51CEC9E60BCf0b440",
+      "registry": "0x0204C86EDdaD71e4fFba78Cdf55ec88029fd3ed0",
+      "deployBlock": 10786311
+    },
+    {
+      "rollupId": "tree-rings",
+      "pool": "0x13b7b7516D3604C5C3d7B762A633ae823158e1B8",
+      "registry": "0xf422D3fB06a65413cD6ed9cb19F6a15F32C1b28e",
+      "deployBlock": 10786398
     }
   ]
 }
