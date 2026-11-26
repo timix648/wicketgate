@@ -90,7 +90,7 @@ export function FraudLedger() {
                 sub={`caught by us, on ${d.onOtherTeamsRollups.rollups.length} rollups`}
                 source={src}
               />
-              <Stat label="Paid to our watchers by the chain" value={qor(d.rewardsToWicketgateUqor)} unit="QOR" sub="half of each slashed bond" source={src} />
+              <Stat label="Paid to our watchers by the chain" value={qor(d.onOtherTeamsRollups.rewardsToWicketgateUqor ?? d.rewardsToWicketgateUqor)} unit="QOR" sub="half of each slashed bond, on other teams' rollups" source={src} />
             </div>
             <div className="table-wrap" style={{ marginTop: 10 }}>
               <table>

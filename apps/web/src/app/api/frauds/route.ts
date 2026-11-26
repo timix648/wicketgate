@@ -64,7 +64,11 @@ export async function GET() {
       rollupsScanned: rollups.length,
       total: rows.length,
       byWicketgate: rows.filter((x) => x.ours).length,
-      onOtherTeamsRollups: { total: others.length, byWicketgate: others.filter((x) => x.ours).length, rollups: [...new Set(others.filter((x) => x.ours).map((x) => x.rollupId))] },
+      onOtherTeamsRollups: {
+        total: others.length, byWicketgate: others.filter((x) => x.ours).length, rollups: [...new Set(others.filter((x) => x.ours).map((x) => x.rollupId))],
+        // what other teams' forgers paid our watchers; rewards on rollups we run are our own money coming back
+        rewardsToWicketgateUqor: others.filter((x) => x.ours).reduce((s, x) => s + BigInt(x.rewardUqor || 0), 0n).toString(),
+      },
       rewardsToWicketgateUqor: rows.filter((x) => x.ours).reduce((s, x) => s + BigInt(x.rewardUqor || 0), 0n).toString(),
       rows,
     };
