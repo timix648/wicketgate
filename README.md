@@ -27,7 +27,7 @@ Any rollup can pay withdrawals early by trusting a few watchtowers. Wicketgate i
 - **Cheapest-lane routing:** a 1 QOR exit quoted 0.083 QOR at the main pool and 0.003 QOR at a lane; it was routed, sealed and paid from the lane.
 - **AI-managed liquidity:** `AgentVault` `0x3d66b87a…`, an agent that rebalances 20 QOR by fee yield and risk, each move ML-DSA-87 signed and verified on chain. Plus an MCP server that gives any AI assistant QoreChain's own MCP tools and Wicketgate's ([docs/AGENT.md](docs/AGENT.md)).
 - **Exit to another chain** from the wallet in one QoreX signature (Osmosis, Injective, Cosmos Hub).
-- **Who catches fraud on QoreChain:** of the **16 fraud proofs the chain has ever upheld** (its own `rdk_fraud_upheld` events, all 15 rollups), **12 were sent by Wicketgate's watchers**, and **10 of the 14 on other teams' rollups**, across 8 rollups: Vigil's, Veil's, SkyProof's, LedgerPump's, Sealed Scouts', SDIQT's and the organiser's. The chain paid our watchers **6,000 QOR** in challenger rewards. Nobody asked them to watch those rollups; they find every qledger-v1 rollup by themselves. Twice the wrong batch was the rollup team's own staged demo, and our watcher challenged before that team's watchtower (`ledgerpump`, 12 s; `sdiqt-1`, 7 s, by W5 on our independent reader). Live ledger: [/fraud](https://wicketgate-psi.vercel.app/fraud).
+- **Who catches fraud on QoreChain:** on other teams' rollups, **10 of the 14 fraud proofs the chain has ever upheld** (its own `rdk_fraud_upheld` events) **were sent by Wicketgate's watchers**, across 8 rollups: Vigil's, Veil's, SkyProof's, LedgerPump's, Sealed Scouts', SDIQT's and the organiser's, each earning a challenger reward. Our watchers also sent all 9 upheld on rollups we run, most of them forgeries we staged to time them (a staged forgery on our own rollup was rejected **3 seconds** after it landed: [how](#how-a-watcher-catches-a-lie-in-3-seconds)). Nobody asked them to watch those rollups; they find every qledger-v1 rollup by themselves. Twice the wrong batch was the rollup team's own staged demo, and our watcher challenged before that team's watchtower (`ledgerpump`, 12 s; `sdiqt-1`, 7 s, by W5 on our independent reader). Live ledger: [/fraud](https://wicketgate-psi.vercel.app/fraud).
 - **Fixes upstream in QoreChain's own toolkit:** [issue #2](https://github.com/qorechain/qorechain-rdk/issues/2) and [PR #3](https://github.com/qorechain/qorechain-rdk/pull/3), so every team's receipts keep verifying after the chain prunes batch records.
 
 **Check it in 60 seconds, no key:** open [/lanes](https://wicketgate-psi.vercel.app/lanes) (every lane, its liquidity, fees and stake backing, read live from the chain), then [/watchers](https://wicketgate-psi.vercel.app/watchers) and [/exits](https://wicketgate-psi.vercel.app/exits); or run `cd packages/scripts && npx tsx src/metrics.ts && npx tsx src/redteam.ts`.
@@ -96,14 +96,15 @@ Each line has its transactions in [PROOF.md](PROOF.md); the dates are the chain'
 | **91 post-quantum attestations verified on chain, from 3 watchers** | Each one is an ML-DSA-87 signature checked by the `pqcVerify` precompile inside `ExitPool`; **0** classical signature checks in our contracts |
 | **1,677 of 1,678 batches match their re-execution, across 11 rollups** | 10 of those rollups were created by other accounts (8,878 inbox entries replayed); our watchers found them without being told. The one that does not is `wicketgate-pay` batch 12, from 19 Nov: [the one batch that got through](#the-one-batch-that-got-through), and why it cannot happen the same way again |
 | **Instant exits from 4 rollups with 4 different creators** | The organiser's test rollup, our own, vigil-1 and vigil-pay-1. The latest, from vigil-pay-1, took 36 seconds end to end: posted, batched by that rollup's own operator, re-executed and attested by our watchers, paid ([PROOF.md](PROOF.md)) |
-| **12 of the 16 fraud proofs QoreChain has ever upheld were ours** | 10 of them on other teams' rollups, across 8 rollups; the chain paid our watchers 6,000 QOR in challenger rewards ([/fraud](https://wicketgate-psi.vercel.app/fraud)) |
+| **A forged batch rejected 3 seconds after it landed, on our own rollup** | 26 Nov: a staged forgery on `wicketgate-pay` (batch 39) was found 0 ms after the chain announced it and rejected 2 blocks later; six timed races on a test rollup gave the same 2 blocks / 3 s ([how](#how-a-watcher-catches-a-lie-in-3-seconds)) |
+| **10 of the 14 fraud proofs QoreChain has upheld on other teams' rollups were ours** | Across 8 rollups, found without being told; all 9 upheld on rollups we run were ours too, most of them staged to time the watchers ([/fraud](https://wicketgate-psi.vercel.app/fraud)) |
 | **Our fraud demo: the wrong batch caught in 5 seconds** | The fraud proof landed 4 blocks after the bad batch; the submitter's 1,000 QOR bond was slashed |
 | **A fabricated withdrawal caught in 16 seconds** | A second submitter published a batch with an honest state root and a withdrawals root listing a withdrawal that never happened; our watcher W1 challenged it 16 seconds later and the chain rejected it and slashed the 1,000 QOR bond ([PROOF.md](PROOF.md)) |
 | **Q-Day, simulated: the classical pool lost 10 QOR, Wicketgate lost 0** | A watcher's secp256k1 key was broken from its on-chain public key in 49 s. With it, the attacker drained an `ecrecover` twin of our pool, while Wicketgate refused the same key on chain ([below](#q-day-simulated-on-chain)) |
 | **18 of 18 attacks refused, on the live contracts** | Forged and replayed ML-DSA-87 signatures, invented and redirected withdrawals, double exits, early slashing, stolen liquidity: each replayed against the pool's real state at the block of a real exit, each refused by the check meant for it ([docs/REDTEAM.md](docs/REDTEAM.md)) |
 | **The Q-Day Drill: 0 successful attacks, 99.86% of value kept** | Our drill account W3 was handed to the organisers' attack bot for all of 18 November; it sent nothing but our one proof and never opened a window. Watched every minute for 236 hours so far, 0 transactions not ours ([docs/drill/DRILL.md](docs/drill/DRILL.md)) |
 
-The full breakdown, every exit and its transaction is in [docs/METRICS.md](docs/METRICS.md).
+The full breakdown, every exit and its transaction is in [docs/METRICS.md](docs/METRICS.md). Re-run both yourself, no key needed: `cd packages/scripts && npx tsx src/metrics.ts && npx tsx src/redteam.ts`.
 
 ### The one batch that got through
 
@@ -113,7 +114,29 @@ What changed, the same day and since:
 
 - We traced the cause and reported it to QoreChain, then patched our reader to unwrap wrapped posts and to check the withdrawals root as well as the state root. Hours later an identical withdrawals-root lie, batch 15, was challenged in **16 seconds** ([PROOF.md](PROOF.md)).
 - We added a third watcher, **W5, on a second reader written from scratch** that finds each post by the hash the chain committed to, wherever it sits; it is fuzzed against random wrappers ([docs/FUZZ.md](docs/FUZZ.md)). One reader bug can no longer blind every watcher, and the pool needs two watchers to agree.
-- Since then, no wrong batch on any rollup we watch has finalised: batch 12 is still the only mismatch in all 1,678 batches, and **12 of the 16 fraud proofs QoreChain has ever upheld were sent by our watchers**, W5's included. Re-run both yourself, no key needed: `cd packages/scripts && npx tsx src/metrics.ts && npx tsx src/redteam.ts`.
+- Since then, no wrong batch on any rollup we watch has finalised: batch 12 is still the only mismatch in all 1,678 batches, and **10 of the 14 fraud proofs QoreChain has upheld on other teams' rollups were sent by our watchers**, W5's included.
+- **On 26 November we staged the same kind of attack on `wicketgate-pay` again** (batch 39, its state root forged): W5 found it 0 ms after the chain announced it, and the chain rejected it **2 blocks, 3 seconds** after it landed ([how](#how-a-watcher-catches-a-lie-in-3-seconds), [PROOF.md](PROOF.md)).
+
+### How a watcher catches a lie in 3 seconds
+
+A fraud race is won in seconds: the first valid fraud proof to land takes the forger's bond. Since 26 November each watcher runs a hot path that needs no API call at all, so a rate limit on the shared public endpoints cannot slow it:
+
+1. **The inbox before the batch.** The chain's websocket delivers every post to a rollup's inbox. The watcher takes the entry from the transaction itself, keeps it only if it reproduces the chain's own inbox accumulator, and re-executes it at once.
+2. **The batch from its own transaction.** When a batch lands, the websocket delivers the transaction that submitted it. The watcher decodes the batch from it, trusts it only if it builds on the state it already checked, and compares it with the result from step 1: about 1 ms.
+3. **The challenge at once.** If the batch is wrong, the fraud proof (built and checked with the RDK, warmed at start) is signed from a sequence the watcher keeps itself and broadcast. If it is right, the watcher moves on.
+
+A backup challenger can rebuild the proof from the chain on its own if no watcher has acted within a set time; it has never been needed.
+
+| Race (26 Nov) | Rollup | Forgery | Rejected after |
+| --- | --- | --- | --- |
+| 1 | `quill-ledger-1` (a test rollup we run) | state root | 3 blocks, 4 s |
+| 2 and 4 | `quill-ledger-1` | state root, at an index the chain reuses after a rejection | 2 blocks, 3 s |
+| 3 | `quill-ledger-1` | withdrawals root, at the same reused index | 153 s: exposed a gap (challenges were remembered by index), fixed within the hour |
+| 5 | `quill-ledger-1` | a second, different forgery at that same index | 2 blocks, 3 s |
+| 6 | `quill-ledger-1` | an honest batch (judged correct in 0 ms), then a fabricated withdrawals root | 2 blocks, 3 s |
+| **7** | **`wicketgate-pay`** | **state root, batch 39** | **2 blocks, 3 s** |
+
+Most of the 3 seconds is the chain itself: about 2 s for the forged batch's block to be committed and announced, then one block for the challenge. Every race and its transactions are in [PROOF.md](PROOF.md). `quill-ledger-1` is a rollup our team created from fresh accounts for these tests, and it counts as ours in every number. Code: `hotCheck` in [packages/watcher/src/watcher.ts](packages/watcher/src/watcher.ts), [packages/core/src/batch-msg.ts](packages/core/src/batch-msg.ts), [packages/core/src/ws-entries.ts](packages/core/src/ws-entries.ts); simulated-chain tests in [packages/watcher/test/hot-path.test.ts](packages/watcher/test/hot-path.test.ts).
 
 
 ### Q-Day, simulated on chain
