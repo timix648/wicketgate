@@ -6,7 +6,10 @@ services:
     restart: unless-stopped
     user: "${WG_UID}:${WG_GID}"
     working_dir: /app/packages/watcher
-    command: ["npx", "tsx", "src/cli.ts", "--mode", "challenge", "--reader", "${WG_READER:-independent}", "--as", "${WG_NAME}", "--rollup", "all", "--interval", "10", "--feed", "/feed"]
+    environment:
+      # the hot path needs no API; keep the background rounds gentle on the shared public endpoints
+      WICKETGATE_MIN_GAP_MS: "250"
+    command: ["npx", "tsx", "src/cli.ts", "--mode", "challenge", "--reader", "${WG_READER:-independent}", "--as", "${WG_NAME}", "--rollup", "all", "--interval", "30", "--feed", "/feed"]
     volumes:
       - ./keys:/keys
       - ./state:/state
@@ -19,4 +22,4 @@ services:
       # healthy while the feed has been written in the last 10 minutes
       test: ["CMD-SHELL", "find /feed -name 'wicketgate-pay.json' -mmin -10 | grep -q ."]
       interval: 2m
-      start_period: 15m
+      start_period: 60m

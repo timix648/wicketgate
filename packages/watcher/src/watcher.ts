@@ -212,7 +212,9 @@ export class Watcher {
     // other rollup's first check, and with it the hot path, back for half an hour after a restart
     const size = (id: string) => { try { return statSync(join(this.cfg.feedDir, `${id}.json`)).size; } catch { return 0; } };
     const sizes = new Map(ids.map((id) => [id, size(id)]));
-    return ids.sort((x, y) => sizes.get(x)! - sizes.get(y)! || x.localeCompare(y));
+    // our own rollup always first: a fresh watcher (no feed files yet) must not wait behind a huge one
+    const rank = (id: string) => (id === "wicketgate-pay" ? -1 : sizes.get(id)!);
+    return ids.sort((x, y) => rank(x) - rank(y) || x.localeCompare(y));
   }
 
   /** Rollups announced by the chain's websocket (a batch was just submitted): checked before anything else. */

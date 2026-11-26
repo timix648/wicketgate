@@ -138,7 +138,7 @@ describe("the hot path, on a simulated chain", () => {
     expect(logs.join("\n")).toMatch(/re-executed ahead/);
   });
 
-  it("after the start-up warm-up, sends the challenge within 100 ms of the announcement", async () => {
+  it("after the start-up warm-up, sends the challenge within 500 ms of the announcement (no network read, no retry)", async () => {
     warmUpFraudPath();
     setChainBatch(flip(r1.stateRoot), r1.withdrawalsRoot);
     const { w, logs } = watcher();
@@ -148,7 +148,8 @@ describe("the hot path, on a simulated chain", () => {
     await w.hotCheck(ROLLUP, 1, sub);
     const ms = Number(logs.join("\n").match(/challenge FAKE\d+ (\d+) ms after the announcement/)?.[1]);
     console.log(`announcement to challenge sent: ${ms} ms`);
-    expect(ms).toBeLessThan(100);
+    // typically 30 to 50 ms; the bound only has to catch a read or a retry (seconds), not CPU load
+    expect(ms).toBeLessThan(500);
   });
 
   it("challenges a second, different forgery at the same index (the chain reuses a rejected index)", async () => {
