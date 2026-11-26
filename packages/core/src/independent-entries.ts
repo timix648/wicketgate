@@ -106,10 +106,15 @@ export function payloadCandidates(node: unknown, out = new Map<string, Uint8Arra
  * readers share no code above the HTTP client: each query is fetched in full once, then only from
  * the last height seen (inclusive, deduplicated by hash), following pages past the RDK's 5,000 cap.
  */
-const searches = new WeakMap<object, Map<string, { txs: any[]; seen: Set<string>; next: number; at: number }>>();
+// keyed by node URL as well as query, so a watcher's queue-jumping client (its hot path) shares what
+// the ordinary client already read instead of searching the whole history again
+type SearchCache = Map<string, { txs: any[]; seen: Set<string>; next: number; at: number }>;
+const searches = new Map<string, SearchCache>();
+const searchesByClient = new WeakMap<object, SearchCache>(); // clients with no URL (test fakes)
 async function search(rest: RestClient, query: string): Promise<any[]> {
-  let m = searches.get(rest);
-  if (!m) { m = new Map(); searches.set(rest, m); }
+  const node = (rest as any).base as string | undefined;
+  let m = node ? searches.get(node) : searchesByClient.get(rest);
+  if (!m) { m = new Map(); if (node) searches.set(node, m); else searchesByClient.set(rest, m); }
   let c = m.get(query);
   if (!c) { c = { txs: [], seen: new Set(), next: 0, at: 0 }; m.set(query, c); }
   if (Date.now() - c.at < 2_000) return c.txs;

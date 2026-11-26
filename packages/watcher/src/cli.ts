@@ -5,9 +5,10 @@ import type { Address } from "viem";
 import { account, DEPLOYMENTS_FILE, type Role } from "@wicketgate/core/env";
 import { Watcher, type Mode } from "./watcher.js";
 import { NET } from "@wicketgate/core/env";
+import { warmTransport } from "@wicketgate/core/chain";
 
 /** Subscribe to the chain's batch_submitted events over its RPC websocket, reconnecting with backoff. */
-function subscribeBatches(onBatch: (rollupId: string) => void) {
+function subscribeBatches(onBatch: (rollupId: string, index: number) => void, onPosted: (rollupId: string, seq: number) => void) {
   const url = (process.env.QORE_RPC_WS ?? `${NET.rpc.replace(/^http/, "ws")}/websocket`);
   let backoff = 2000;
   const connect = () => {
@@ -15,12 +16,18 @@ function subscribeBatches(onBatch: (rollupId: string) => void) {
     ws.onopen = () => {
       backoff = 2000;
       ws.send(JSON.stringify({ jsonrpc: "2.0", method: "subscribe", id: 1, params: { query: "tm.event='Tx' AND batch_submitted.rollup_id EXISTS" } }));
+      ws.send(JSON.stringify({ jsonrpc: "2.0", method: "subscribe", id: 2, params: { query: "tm.event='Tx' AND rdk_data_posted.rollup_id EXISTS" } }));
       console.log(`${new Date().toISOString()} fast path: subscribed to batch_submitted on ${url}`);
     };
     ws.onmessage = (m) => {
       try {
-        const ids: string[] = JSON.parse(String(m.data)).result?.events?.["batch_submitted.rollup_id"] ?? [];
-        for (const id of new Set(ids)) onBatch(id);
+        const ev = JSON.parse(String(m.data)).result?.events ?? {};
+        const ids: string[] = ev["batch_submitted.rollup_id"] ?? [];
+        const idx: string[] = ev["batch_submitted.batch_index"] ?? [];
+        ids.forEach((id, k) => onBatch(id, Number(idx[k] ?? NaN)));
+        const posted: string[] = ev["rdk_data_posted.rollup_id"] ?? [];
+        const seqs: string[] = ev["rdk_data_posted.sequence"] ?? [];
+        posted.forEach((id, k) => { const n = Number(seqs[k]); if (Number.isInteger(n)) onPosted(id, n); });
       } catch {}
     };
     ws.onclose = () => { setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 60_000); };
@@ -52,6 +59,8 @@ async function main() {
     pool ??= JSON.parse(readFileSync(DEPLOYMENTS_FILE, "utf8")).pool;
   } catch {}
   if (mode !== "observe") me = await account(arg("as", "W1") as string);
+  // a challenge race is decided in seconds: have the RPC connection open before any batch lands
+  if (mode === "challenge") await warmTransport().catch(() => undefined);
   const reader = (arg("reader", "rdk") as "rdk" | "independent");
   if (reader !== "rdk" && reader !== "independent") throw new Error("--reader must be rdk or independent");
   const w = new Watcher({ rollups, mode, me, pool: lanesDir ? undefined : pool, ...(lanesDir ? { pools } : {}), feedDir, reader });
@@ -60,7 +69,13 @@ async function main() {
   // instead of at its turn in the round; polling stays as the fallback if the socket drops
   if (!process.argv.includes("--once") && !process.argv.includes("--no-fast-path")) {
     const watch = new Set(rollups);
-    subscribeBatches((rollupId) => { if (watch.has("all") || watch.has(rollupId)) w.nudge(rollupId); });
+    subscribeBatches((rollupId, index) => {
+      if (!(watch.has("all") || watch.has(rollupId))) return;
+      if (Number.isInteger(index)) void w.hotCheck(rollupId, index); // re-executes just this batch, beside any round
+      else w.nudge(rollupId);
+    }, (rollupId, seq) => {
+      if (watch.has("all") || watch.has(rollupId)) w.prefetch(rollupId, seq); // read the inbox ahead of the batch
+    });
   }
   for (;;) {
     // a watcher must outlive any network error: log it and try again next round

@@ -13,10 +13,22 @@ async function slot() {
 }
 
 export async function politeFetch(url: string, init: Record<string, any> = {}): Promise<Response> {
+  return fetchWithRetry(url, init, true);
+}
+
+/**
+ * The same, but jumping the queue: for the few reads of a watcher's hot path (a batch was just
+ * submitted and a fraud race is decided in seconds). Still retries 429s and 5xx with backoff.
+ */
+export async function politeFetchNow(url: string, init: Record<string, any> = {}): Promise<Response> {
+  return fetchWithRetry(url, init, false);
+}
+
+async function fetchWithRetry(url: string, init: Record<string, any>, queued: boolean): Promise<Response> {
   const headers = { "User-Agent": "wicketgate/0.2", ...(init.headers ?? {}) };
   let wait = 1000;
   for (let attempt = 1; ; attempt++) {
-    await slot();
+    if (queued || attempt > 1) await slot();
     let res: Response | undefined;
     try {
       res = await fetch(url, { ...init, headers });

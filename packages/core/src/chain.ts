@@ -10,7 +10,7 @@ import {
 } from "@qorechain/sdk";
 type EncodeObject = { typeUrl: string; value: unknown };
 import { NET } from "./env.js";
-import { politeFetch } from "./polite.js";
+import { politeFetch, politeFetchNow } from "./polite.js";
 
 const UA = { "User-Agent": "wicketgate-scripts/0.1" };
 
@@ -37,7 +37,10 @@ export async function pqcStatus(address: string): Promise<{ registered: boolean;
 }
 
 export async function accountSeq(address: string): Promise<{ accountNumber: number; sequence: number } | undefined> {
-  const { status, body } = await restGet<any>(`/cosmos/auth/v1beta1/accounts/${address}`);
+  // read just before signing, so it jumps the request queue: a challenge should not wait behind a round's reads
+  const r = await politeFetchNow(`${NET.rest}/cosmos/auth/v1beta1/accounts/${address}`, { headers: UA });
+  const status = r.status;
+  const body = (await r.json().catch(() => ({}))) as any;
   if (status === 404) return undefined; // the account does not exist yet
   if (status !== 200) throw new Error(`account ${address} unreadable (HTTP ${status})`);
   const a = body?.account?.base_account ?? body?.account;
@@ -46,10 +49,15 @@ export async function accountSeq(address: string): Promise<{ accountNumber: numb
 
 export const qor = (uqor: bigint) => `${(Number(uqor) / 1e6).toFixed(6)} QOR`;
 
-let transport: StargateClient | undefined;
+let transport: Promise<StargateClient> | undefined;
 async function getTransport() {
-  transport ??= await StargateClient.connect(NET.rpc);
+  transport ??= StargateClient.connect(NET.rpc).catch((e) => { transport = undefined; throw e; });
   return transport;
+}
+
+/** Open the RPC connection ahead of time (a watcher in challenge mode), so a challenge does not pay for it. */
+export async function warmTransport(): Promise<void> {
+  await getTransport();
 }
 
 /** Sign and broadcast native messages from a unified account. Throws on a non-zero code. */
