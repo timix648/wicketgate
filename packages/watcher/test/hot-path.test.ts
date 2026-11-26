@@ -150,6 +150,16 @@ describe("the hot path, on a simulated chain", () => {
     expect(ms).toBeLessThan(100);
   });
 
+  it("challenges a second, different forgery at the same index (the chain reuses a rejected index)", async () => {
+    const { w } = watcher();
+    setChainBatch(flip(r1.stateRoot), r1.withdrawalsRoot);
+    await w.hotCheck(ROLLUP, 1, submittedBatchesFromTx(submissionTx({ stateRoot: flip(r1.stateRoot) }))[0]);
+    const fake = flip(r1.withdrawalsRoot);
+    setChainBatch(r1.stateRoot, fake);
+    await w.hotCheck(ROLLUP, 1, submittedBatchesFromTx(submissionTx({ withdrawalsRoot: fake }))[0]);
+    expect(sent).toHaveLength(2);
+  });
+
   it("sends one challenge when the websocket delivers the same batch twice at once", async () => {
     setChainBatch(flip(r1.stateRoot), r1.withdrawalsRoot);
     const { w } = watcher();

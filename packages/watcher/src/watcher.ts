@@ -76,6 +76,10 @@ export function warmUpFraudPath(): number {
   return Math.round(performance.now() - t0);
 }
 
+/** A short tag for what a batch claims, so a repeat forgery at a reused index is a new event. */
+const claimTag = (b: { stateRoot: string; withdrawalsRoot?: string }) =>
+  keccak256(toHex(`${b.stateRoot}|${b.withdrawalsRoot ?? ""}`)).slice(2, 14);
+
 /** A rollup's newest batch as we last checked it: the next index, where its inbox ended, the state root it claimed, and the ledger after it. */
 type Tip = { next: number; end: number; root: string; ledger: QledgerLedger; acc: Uint8Array | string };
 
@@ -249,7 +253,7 @@ export class Watcher {
         this.log(`[${rollupId}] hot path: challenge ${tx ?? "not sent"} ${Date.now() - t0} ms after the announcement`);
       }
       // alert after the challenge, never before it; same key as the full check, so it is sent once
-      await alert(`mismatch:${rollupId}:${index}:submitted`,
+      await alert(`mismatch:${rollupId}:${index}:submitted:${claimTag(b)}`,
         `${rollupId} batch ${index} is WRONG (${reason}); found ${ms} ms after the chain announced it; ${tx ? (tx.startsWith("rejected-by") ? tx.replace("rejected-by", "rejected first by") : `challenged: ${tx}`) : "NOT challenged by this watcher"}.`,
         join(this.cfg.feedDir, "alerts-sent.json"));
     } catch (e: any) {
@@ -474,7 +478,7 @@ export class Watcher {
         const where = b.status === "submitted"
           ? (v.challengeTx ? `challenged: ${v.challengeTx}` : "still in its window and NOT challenged: send a fraud proof now")
           : `already ${b.status}: its window has closed`;
-        await alert(`mismatch:${rollupId}:${i}:${b.status}`, `${rollupId} batch ${i} is WRONG (${reason}); ${where}.`, join(this.cfg.feedDir, "alerts-sent.json"));
+        await alert(`mismatch:${rollupId}:${i}:${b.status}${b.status === "submitted" ? `:${claimTag(b)}` : ""}`, `${rollupId} batch ${i} is WRONG (${reason}); ${where}.`, join(this.cfg.feedDir, "alerts-sent.json"));
       }
     }
 
@@ -674,7 +678,9 @@ export class Watcher {
   }
 
   private async challenge(rollupId: string, index: number, parent: QledgerLedger, accFrom: Uint8Array | string, entries: QledgerEntry[], b: any) {
-    const key = `c:${rollupId}:${index}`;
+    // the chain reuses a rejected batch's index for the next submission, so a challenge is remembered
+    // by what the batch claims, not by its index alone: a repeat forgery at that index is challenged again
+    const key = `c:${rollupId}:${index}:${hex(b.stateRoot)}:${b.withdrawalsRoot ? hex(b.withdrawalsRoot) : "-"}:${b.dataHash ? hex(b.dataHash) : "-"}`;
     if (this.sent.has(key) || this.inFlight.has(key)) return "sent";
     this.inFlight.add(key);
     try {
