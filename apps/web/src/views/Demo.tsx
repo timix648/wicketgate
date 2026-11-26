@@ -1,0 +1,75 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { NET } from "../lib/config";
+
+type Steps = Record<string, any>;
+const short = (h: string) => `${h.slice(0, 10)}…${h.slice(-6)}`;
+const txLink = (h: string) => (h.startsWith("0x") ? undefined : `${NET.explorer}/tx/${h}`);
+
+export function Demo() {
+  const [id, setId] = useState<string>();
+  const [data, setData] = useState<{ status: string; steps: Steps; error?: string | null; createdAt?: number }>();
+  const [err, setErr] = useState<string>();
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!id) return;
+    const t = setInterval(async () => {
+      setTick((x) => x + 1);
+      const r = await fetch(`/api/demo/${id}`);
+      if (r.ok) setData(await r.json());
+    }, 1500);
+    return () => clearInterval(t);
+  }, [id]);
+  const start = async () => {
+    setErr(undefined); setData(undefined);
+    const r = await fetch("/api/demo", { method: "POST" });
+    const b = await r.json();
+    if (!r.ok) return setErr(b.error ?? `HTTP ${r.status}`);
+    setId(b.id);
+  };
+  const s = data?.steps ?? {};
+  const t0 = s.posted?.at;
+  const since = (at?: number) => (t0 && at ? `${Math.max(0, at - t0)} s` : "");
+  const running = id && data?.status !== "paid" && data?.status !== "failed";
+  const elapsed = t0 ? Math.max(0, Math.floor(Date.now() / 1000) - t0) : 0;
+  void tick;
+  const step = (done: boolean, title: string, detail?: React.ReactNode, at?: number) => (
+    <li className={done ? "done" : running ? "now" : "wait"} style={{ marginBottom: 10 }}>
+      <div className="row" style={{ gap: 8 }}><strong>{done ? "✓" : "…"} {title}</strong><span className="spacer" /><span className="small mono">{done ? since(at) : ""}</span></div>
+      {detail && <div className="small muted">{detail}</div>}
+    </li>
+  );
+  return (
+    <>
+      <div className="page-head">
+        <h1>Try a live instant exit</h1>
+        <p>
+          One click, no wallet. A demo account makes a real 0.5 QOR withdrawal from the <code>wicketgate-pay</code> rollup on QoreChain testnet. You watch
+          it routed to the cheapest pool, batched, re-executed and confirmed by staked watchers with ML-DSA-87 signatures the chain verifies, and paid
+          before the batch can finalise. The normal way waits out the rollup&apos;s <strong>3,600 s</strong> challenge window (7 days on a default rollup).
+        </p>
+      </div>
+      <div className="card">
+        <div className="row" style={{ gap: 12 }}>
+          <button className="btn" onClick={start} disabled={!!running}>{running ? "Running…" : id ? "Run another" : "Start a live instant exit"}</button>
+          {t0 && <span className="mono">{data?.status === "paid" ? `paid ${s.paid?.secondsFromPosted ?? elapsed} s after posting` : `${elapsed} s since posting`}</span>}
+          <span className="spacer" />
+          {t0 && <span className="small muted">the normal way: 3,600 s</span>}
+        </div>
+        {err && <div className="banner warn" style={{ marginTop: 10 }}><div className="small">{err}</div></div>}
+        {id && (
+          <ol style={{ listStyle: "none", padding: 0, marginTop: 16 }}>
+            {step(!!s.routed, "Routed to the cheapest pool that can pay", s.routed && <>{s.routed.label}, fee {s.routed.feeQor} QOR (of {s.routed.options?.length} pools: {s.routed.options?.map((o: any) => `${o.label} ${o.feeQor}`).join(", ")})</>)}
+            {step(!!s.posted, "Withdrawal signed and posted to the rollup inbox", s.posted && <>0.5 QOR to an exit address of that pool · <a href={txLink(s.posted.tx)} target="_blank" rel="noreferrer" className="mono">{short(s.posted.tx)}</a></>, s.posted?.at)}
+            {step(!!s.batched, "Batched by the rollup's operator", s.batched && <>batch {s.batched.index} · re-executed by our watchers: {s.batched.verdict}</>, s.batched?.at)}
+            {step(!!s.attested, "Confirmed by staked watchers (ML-DSA-87, verified on chain)", s.attested && <>{s.attested.watchers?.length} watchers: {s.attested.watchers?.map((w: string) => short(w)).join(", ")}</>, s.attested?.at)}
+            {step(!!s.paid, "Paid, before the batch can finalise", s.paid && <>from the {s.paid.label} · <span className="mono">{short(s.paid.tx)}</span> (EVM)</>, s.paid?.at)}
+          </ol>
+        )}
+        {data?.status === "failed" && <div className="banner bad"><div className="small">Not paid instantly: {data.error}. The withdrawal is still collected after the window; nothing is lost.</div></div>}
+        <p className="small muted" style={{ marginBottom: 0 }}>Limited to one run per visitor every 10 minutes. Every past exit is on <a href="/exits">/exits</a>.</p>
+      </div>
+    </>
+  );
+}

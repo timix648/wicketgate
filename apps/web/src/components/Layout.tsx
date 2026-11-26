@@ -40,6 +40,7 @@ function Logo() {
 
 const NAV: [string, string][] = [
   ["/", "Overview"],
+  ["/demo", "Try it"],
   ["/r", "Rollups"],
   ["/watchers", "Watchers"],
   ["/exits", "Instant exits"],

@@ -3,7 +3,7 @@
 import "server-only";
 import { Redis } from "@upstash/redis";
 
-export type QueueKind = "relay" | "exit" | "alert";
+export type QueueKind = "relay" | "exit" | "alert" | "demo";
 
 export interface QueueItem {
   id: string;
