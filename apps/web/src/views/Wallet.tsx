@@ -782,9 +782,16 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
         </Step>
       </ol>
       {exit.sealedText && <div style={{ marginTop: 10 }}><SealedBadge exit={exit} /></div>}
-      {paid && <ForwardOverIbc exit={exit} />}
-      {paid && <SwapIntoToken exit={exit} />}
-      {paid && <PayQorexRequest />}
+      {paid && (
+        <div className="moves">
+          <div className="eyebrow">Use the money</div>
+          <div className="moves-grid">
+            <ForwardOverIbc exit={exit} />
+            <SwapIntoToken exit={exit} />
+            <PayQorexRequest />
+          </div>
+        </div>
+      )}
       <p className="small muted" style={{ margin: "10px 0 0" }}>
         {exit.poolLabel ? <>From the {exit.poolLabel} · </> : null}Exit address <Hash value={exit.exitAddr} /> (saved in this browser) · <Link href={`/track/${exit.exitAddr}`}>track it</Link>
       </p>
@@ -812,15 +819,23 @@ function PayQorexRequest() {
     }
   };
   return (
-    <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
-      <div className="small"><strong>Or pay a QoreX payment request with it</strong> (paste a QoreX pay link; one signature)</div>
-      <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://link.qore.network/pay?..." aria-label="QoreX pay link" style={{ width: "100%", marginTop: 8 }} />
+    <div className="move">
+      <h4>Pay a QoreX request</h4>
+      <p className="small muted">Paste a QoreX pay link; one signature.</p>
+      <input className="input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://link.qore.network/pay?..." aria-label="QoreX pay link" style={{ width: "100%" }} />
       {problem && <div className="small" style={{ color: "var(--bad)", marginTop: 6 }}>{problem}</div>}
       {req && (
-        <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-          <span className="small">Pay <strong>{qorFromUqor(req.amountUqor.toString())} QOR</strong> to {req.handle ? <strong>@{req.handle} </strong> : null}<span className="mono">{req.to}</span>{req.note ? <> for &quot;{req.note}&quot;</> : null}</span>
-          <button className="btn" disabled={busy} onClick={go}>{busy ? "Paying…" : "Pay this request"}</button>
-        </div>
+        <>
+          <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+            <span className="small">Pay <strong>{qorFromUqor(req.amountUqor.toString())} QOR</strong> to {req.handle ? <strong>@{req.handle} </strong> : null}<span className="mono">{req.to}</span>{req.note ? <> for &quot;{req.note}&quot;</> : null}</span>
+            <Pill tone="ok" title="The public key in the link hashes to the receiving address, so the link cannot name someone else's key">Recipient key verified ✓</Pill>
+            <button className="btn" disabled={busy} onClick={go}>{busy ? "Paying…" : "Pay this request"}</button>
+          </div>
+          <p className="small muted" style={{ margin: "6px 0 0" }}>
+            The key in this link belongs to the receiving address. The amount&apos;s signature is checked by QoreX when paid there; QoreX hasn&apos;t
+            published its signed format for other wallets yet, so this page cannot check it. Make sure the amount is the one you expect.
+          </p>
+        </>
       )}
       {out && <div className={`banner ${out.ok ? "ok" : "warn"}`} style={{ marginTop: 8 }}><div className="small">{out.text}</div></div>}
     </div>
@@ -850,12 +865,13 @@ function SwapIntoToken({ exit }: { exit: ExitRecord }) {
     }
   };
   return (
-    <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
-      <div className="small"><strong>Or swap it into a token</strong> (QoreChain&apos;s native AMM; one signature, at most 3% below the quote on each hop)</div>
-      <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-        <input value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="QOR to swap" style={{ width: 110 }} />
+    <div className="move">
+      <h4>Swap it into a token</h4>
+      <p className="small muted">QoreChain&apos;s native AMM; one signature, at most 3% below the quote on each hop.</p>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <input className="input" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="QOR to swap" style={{ flex: "0 1 110px" }} />
         <span className="small muted">QOR into</span>
-        <select value={chosen?.denom ?? ""} onChange={(e) => setPick(e.target.value)} aria-label="Token">
+        <select className="input" value={chosen?.denom ?? ""} onChange={(e) => setPick(e.target.value)} aria-label="Token" style={{ flex: "1 1 160px" }}>
           {(routes.data ?? []).map((r) => <option key={r.denom} value={r.denom}>{r.symbol}: ≈ {fmt(r.amountOut, r.decimals)}{r.hops.length > 1 ? " (via fUSD)" : ""}</option>)}
         </select>
         <button className="btn" disabled={busy || !chosen} onClick={go}>{busy ? "Swapping…" : chosen ? `Swap into ${chosen.symbol}` : routes.isLoading ? "Reading pools…" : "No route"}</button>
@@ -886,13 +902,14 @@ function ForwardOverIbc({ exit }: { exit: ExitRecord }) {
     }
   };
   return (
-    <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
-      <div className="small"><strong>Take it straight to another chain</strong> (IBC to any of the 10 networks connected to QoreChain, to your own address there; one signature)</div>
-      <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-        <select value={dest} onChange={(e) => setDest(e.target.value as IbcDestination)} aria-label="Destination chain">
+    <div className="move">
+      <h4>Send it to another chain</h4>
+      <p className="small muted">IBC to your own address on any of the 10 networks connected to QoreChain; one signature.</p>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <select className="input" value={dest} onChange={(e) => setDest(e.target.value as IbcDestination)} aria-label="Destination chain" style={{ flex: "1 1 160px" }}>
           {Object.entries(IBC_DESTINATIONS).map(([k, d]) => <option key={k} value={k}>{d.name}</option>)}
         </select>
-        <input value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Amount to send on, in QOR" style={{ width: 120 }} />
+        <input className="input" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Amount to send on, in QOR" style={{ flex: "0 1 110px" }} />
         <span className="small muted">QOR</span>
         <button className="btn" disabled={busy} onClick={go}>{busy ? "Sending…" : `Send to ${IBC_DESTINATIONS[dest].name}`}</button>
       </div>

@@ -24,6 +24,7 @@ export function Alerts() {
   return (
     <>
       <div className="page-head">
+        <div className="eyebrow">Network</div>
         <h1>Rollup alerts</h1>
         <p>
           Wicketgate&apos;s watchers re-execute every batch of every qledger-v1 rollup on QoreChain, whether or not it uses our exits. Subscribe a
@@ -34,8 +35,8 @@ export function Alerts() {
       </div>
       <div className="card">
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <input placeholder="rollup id, e.g. my-rollup-1" value={rollupId} onChange={(e) => setRollupId(e.target.value)} aria-label="Rollup id" style={{ minWidth: 220 }} />
-          <input placeholder="https://your-service.example/wicketgate" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Webhook URL" style={{ minWidth: 340 }} />
+          <input className="input" placeholder="rollup id, e.g. my-rollup-1" value={rollupId} onChange={(e) => setRollupId(e.target.value)} aria-label="Rollup id" style={{ flex: "1 1 200px" }} />
+          <input className="input" placeholder="https://your-service.example/wicketgate" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Webhook URL" style={{ flex: "2 1 260px" }} />
           <button className="btn" disabled={busy || !rollupId || !url} onClick={go}>{busy ? "Subscribing…" : "Subscribe"}</button>
         </div>
         {out && <div className={`banner ${out.ok ? "ok" : "warn"}`} style={{ marginTop: 10 }}><div className="small mono">{out.text}</div></div>}

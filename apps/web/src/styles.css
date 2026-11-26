@@ -384,3 +384,24 @@ a.btn { height: 38px; padding: 0 16px; border-radius: 8px; display: inline-flex;
 .error-box { overflow-wrap: anywhere; }
 /* long hashes in running text wrap instead of widening the page */
 p, li, dd { overflow-wrap: anywhere; }
+
+/* ---------- 26 Nov pages ---------- */
+/* "Use the money": the three things to do with a paid exit, side by side, stacked on phones */
+.moves { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.moves-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 8px; }
+.move { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.move h4 { margin: 0; font-size: 13.5px; }
+.move p { margin: 0; }
+.move .btn { align-self: flex-start; }
+
+/* Try it: a live counter beside the start button */
+.demo-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.demo-clock .time { font: 600 32px/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.demo-clock .time.paid { color: var(--accent); }
+.demo-clock .time small { font: 500 14px var(--sans); color: var(--muted); margin-left: 4px; }
+
+/* plain fields left without a class still look like the rest */
+main input:not([type]):not(.input), main input[type="text"]:not(.input), main select:not(.input) {
+  height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 14px var(--sans); max-width: 100%;
+}
+.banner .mono { overflow-wrap: anywhere; }

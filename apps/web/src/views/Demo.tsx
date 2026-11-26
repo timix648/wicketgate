@@ -34,15 +34,28 @@ export function Demo() {
   const running = id && data?.status !== "paid" && data?.status !== "failed";
   const elapsed = t0 ? Math.max(0, Math.floor(Date.now() / 1000) - t0) : 0;
   void tick;
-  const step = (done: boolean, title: string, detail?: React.ReactNode, at?: number) => (
-    <li className={done ? "done" : running ? "now" : "wait"} style={{ marginBottom: 10 }}>
-      <div className="row" style={{ gap: 8 }}><strong>{done ? "✓" : "…"} {title}</strong><span className="spacer" /><span className="small mono">{done ? since(at) : ""}</span></div>
-      {detail && <div className="small muted">{detail}</div>}
-    </li>
-  );
+  // the first step not yet done is the one in progress
+  let current = false;
+  const step = (done: boolean, title: string, detail?: React.ReactNode, at?: number) => {
+    const state = done ? "done" : running && !current ? ((current = true), "now") : "wait";
+    return (
+      <li className={`step ${state}`}>
+        <span className="dot" aria-hidden="true" />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <span className="step-title">{title}</span>
+            <span className="spacer" />
+            <span className="small mono muted">{done ? since(at) : ""}</span>
+          </div>
+          {detail && <div className="small muted">{detail}</div>}
+        </div>
+      </li>
+    );
+  };
   return (
     <>
       <div className="page-head">
+        <div className="eyebrow">Exits</div>
         <h1>Try a live instant exit</h1>
         <p>
           One click, no wallet. A demo account makes a real 0.5 QOR withdrawal from the <code>wicketgate-pay</code> rollup on QoreChain testnet. You watch
@@ -51,15 +64,18 @@ export function Demo() {
         </p>
       </div>
       <div className="card">
-        <div className="row" style={{ gap: 12 }}>
+        <div className="demo-head">
           <button className="btn" onClick={start} disabled={!!running}>{running ? "Running…" : id ? "Run another" : "Start a live instant exit"}</button>
-          {t0 && <span className="mono">{data?.status === "paid" ? `paid ${s.paid?.secondsFromPosted ?? elapsed} s after posting` : `${elapsed} s since posting`}</span>}
-          <span className="spacer" />
-          {t0 && <span className="small muted">the normal way: 3,600 s</span>}
+          {t0 && (
+            <div className="demo-clock" aria-live="polite">
+              <div className={`time${data?.status === "paid" ? " paid" : ""}`}>{data?.status === "paid" ? s.paid?.secondsFromPosted ?? elapsed : elapsed}<small>s</small></div>
+              <div className="small muted">{data?.status === "paid" ? "from posting to paid" : "since posting"} · the normal way: 3,600 s</div>
+            </div>
+          )}
         </div>
         {err && <div className="banner warn" style={{ marginTop: 10 }}><div className="small">{err}</div></div>}
         {id && (
-          <ol style={{ listStyle: "none", padding: 0, marginTop: 16 }}>
+          <ol className="timeline" style={{ marginTop: 16 }}>
             {step(!!s.routed, "Routed to the cheapest pool that can pay", s.routed && <>{s.routed.label}, fee {s.routed.feeQor} QOR (of {s.routed.options?.length} pools: {s.routed.options?.map((o: any) => `${o.label} ${o.feeQor}`).join(", ")})</>)}
             {step(!!s.posted, "Withdrawal signed and posted to the rollup inbox", s.posted && <>0.5 QOR to an exit address of that pool · <a href={txLink(s.posted.tx)} target="_blank" rel="noreferrer" className="mono">{short(s.posted.tx)}</a></>, s.posted?.at)}
             {step(!!s.batched, "Batched by the rollup's operator", s.batched && <>batch {s.batched.index} · re-executed by our watchers: {s.batched.verdict}</>, s.batched?.at)}

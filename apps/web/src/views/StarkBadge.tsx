@@ -8,7 +8,7 @@ export function StarkBadge({ rollupId, index }: { rollupId: string; index: numbe
   const b = q.data?.batches?.[String(index)];
   if (rollupId !== "sdiqt-1" || !b?.proven) return null;
   return (
-    <div className="card" style={{ marginTop: 12 }}>
+    <div className="card section">
       <div className="small">
         <strong>Also STARK-proven, according to SDIQT.</strong> The SDIQT team reports a hash-based STARK validity proof for this batch ({b.validity}); check it with their
         browser verifier at <a href="https://sdiqt.xyz" target="_blank" rel="noreferrer">sdiqt.xyz</a>. Shown for information only: Wicketgate&apos;s verdict above comes from our
