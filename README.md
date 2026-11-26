@@ -34,6 +34,31 @@ Any rollup can pay withdrawals early by trusting a few watchtowers. Wicketgate i
 
 **Check it in 60 seconds, no key:** open [/lanes](https://wicketgate-psi.vercel.app/lanes) (every lane, its liquidity, fees and stake backing, read live from the chain), then [/watchers](https://wicketgate-psi.vercel.app/watchers) and [/exits](https://wicketgate-psi.vercel.app/exits); or run `cd packages/scripts && npx tsx src/metrics.ts && npx tsx src/redteam.ts`.
 
+### Judge guide: three minutes, no wallet, no key
+
+1. **[/exits](https://wicketgate-psi.vercel.app/exits):** every instant exit, read live from the chain. 77 so far, a median of about 60 s from batch to money, every one repaid by the chain, none defaulted; each row names the pool or lane that paid it.
+2. **[/lanes](https://wicketgate-psi.vercel.app/lanes):** the permissionless lanes. Who runs each, its liquidity, fees, what its liquidity providers earned, and the advances still out, each backed 1:1 by slashable watcher stake.
+3. **[/watchers](https://wicketgate-psi.vercel.app/watchers):** the staked watchers, their ML-DSA-87 attestations, and the two independent reader implementations they run.
+4. **The fraud catches:** search the chain for `rdk_fraud_upheld` and you will find our watchers as the challenger on two other teams' rollups, `ledgerpump` (21 Nov) and `sdiqt-1` (26 Nov), each time before the rollup team's own watchtower.
+5. **Run it yourself:** `cd packages/scripts && npx tsx src/metrics.ts && npx tsx src/redteam.ts` recomputes the numbers and replays 18 attacks against the live contracts.
+
+### How Wicketgate came together
+
+Each line has its transactions in [PROOF.md](PROOF.md); the dates are the chain's and the repository's own.
+
+| Date (2026) | What went live on diana |
+| --- | --- |
+| **16 Nov** | ExitPool and the staked watcher registry; watchers re-execute rollup batches and attest with ML-DSA-87; **the first instant exit is paid before finality**; our own rollup `wicketgate-pay`; the stake cap refuses an over-sized exit; a fraud proof slashes a bond; an instant exit carried on to Osmosis over IBC |
+| 17 Nov | Watchers verify a rollup we do not run; sealed security reports (ML-KEM-1024) |
+| 18 Nov | Instant exit from another team's rollup; red team: 18 of 18 attacks refused; Q-Day simulated on chain; the Q-Day Drill with 0 successful attacks; stress run of 20 exits from one batch |
+| 19 Nov | A forged withdrawals root caught in 16 s; an instant exit from `vigil-pay-1` in 36 s end to end |
+| 20 Nov | Pool v3.1 (paid keepers, utilisation fee, caps, equivocation slashing, pause); the exit relay; the wallet's full path through the web app |
+| 21 Nov | **A staged fraud on another team's rollup (`ledgerpump`) challenged 12 s after posting, before that team's own watchtower** |
+| 22 Nov | A second, independent reader no transaction wrapper can blind; **exit requests sealed in the browser with ML-KEM-1024**, paid end to end |
+| 23 Nov | **Permissionless lanes** (LaneHub) for four rollups from four teams; cheapest-lane routing; exit to another chain from the wallet; **AI-managed liquidity** (AgentVault) and the Wicketgate MCP server; fixes sent upstream to QoreChain's own toolkit |
+| 24 Nov | Stress run 2: 48 routed exits in six batches, all paid, median 79 s from posting to payment |
+| 26 Nov | **A wrong batch on another team's rollup (`sdiqt-1`) challenged by W5, our independent-reader watcher, 7 s after posting**; bond slashed, 500 QOR to W5 |
+
 ### Wicketgate in numbers (19 Nov 2026, recomputed from the chain by `pnpm metrics`)
 
 | | |
