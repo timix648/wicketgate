@@ -16,6 +16,8 @@ import {
   forwardOverIbc,
   swapRoutes,
   swapPaidExit,
+  parsePayLink,
+  payQorexRequest,
   IBC_DESTINATIONS,
   type IbcDestination,
   exitStatus,
@@ -630,9 +632,45 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
       </ol>
       {paid && <ForwardOverIbc exit={exit} />}
       {paid && <SwapIntoToken exit={exit} />}
+      {paid && <PayQorexRequest />}
       <p className="small muted" style={{ margin: "10px 0 0" }}>
         Exit address <Hash value={exit.exitAddr} /> · <Link href={`/track/${exit.exitAddr}`}>track it</Link>
       </p>
+    </div>
+  );
+}
+
+/** Once an exit is paid: pay someone's QoreX payment request (pay link) with it, in one signature. */
+function PayQorexRequest() {
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<{ ok: boolean; text: ReactNode }>();
+  let req: ReturnType<typeof parsePayLink> | undefined, problem: string | undefined;
+  if (link.trim()) { try { req = parsePayLink(link); } catch (e) { problem = errText(e) as string; } }
+  const go = async () => {
+    if (!req) return;
+    setBusy(true); setOut(undefined);
+    try {
+      const r = await payQorexRequest(req);
+      setOut({ ok: true, text: <>Paid {qorFromUqor(req.amountUqor.toString())} QOR to {req.handle ? <strong>@{req.handle}</strong> : null} <span className="mono">{req.to}</span>: <Hash value={r.txHash.toUpperCase()} tx />. Their QoreX marks the request received.</> });
+    } catch (e) {
+      setOut({ ok: false, text: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+      <div className="small"><strong>Or pay a QoreX payment request with it</strong> (paste a QoreX pay link; one signature)</div>
+      <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://link.qore.network/pay?..." aria-label="QoreX pay link" style={{ width: "100%", marginTop: 8 }} />
+      {problem && <div className="small" style={{ color: "var(--bad)", marginTop: 6 }}>{problem}</div>}
+      {req && (
+        <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+          <span className="small">Pay <strong>{qorFromUqor(req.amountUqor.toString())} QOR</strong> to {req.handle ? <strong>@{req.handle} </strong> : null}<span className="mono">{req.to}</span>{req.note ? <> for &quot;{req.note}&quot;</> : null}</span>
+          <button className="btn" disabled={busy} onClick={go}>{busy ? "Paying…" : "Pay this request"}</button>
+        </div>
+      )}
+      {out && <div className={`banner ${out.ok ? "ok" : "warn"}`} style={{ marginTop: 8 }}><div className="small">{out.text}</div></div>}
     </div>
   );
 }
@@ -641,7 +679,7 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
 function SwapIntoToken({ exit }: { exit: ExitRecord }) {
   const [amount, setAmount] = useState(qorFromUqor(((BigInt(exit.amountUqor) * 99n) / 100n).toString()));
   const uqor = parseQor(amount);
-  const routes = useQuery({ queryKey: ["swap-routes", uqor?.toString()], queryFn: () => swapRoutes(uqor!), enabled: !!uqor && uqor > 0n, staleTime: 30_000 });
+  const routes = useQuery({ queryKey: ["swap-routes", uqor?.toString()], queryFn: () => swapRoutes(uqor!), enabled: !!uqor && uqor > 0n, staleTime: 30_000, retry: 5, retryDelay: (n) => Math.min(1500 * 2 ** n, 15_000) });
   const [pick, setPick] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [out, setOut] = useState<{ ok: boolean; text: ReactNode }>();

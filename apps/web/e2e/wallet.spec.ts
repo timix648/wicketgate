@@ -185,4 +185,27 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   expect(m.tokenIn?.denom).toBe("uqor");
   expect(m.denomOut).toBe(fusd);
   expect(BigInt(m.minOut)).toBeGreaterThan(0n);
+
+  // ---- 8. or pay a QoreX payment request (a real QoreX 1.2.5 pay link; rejected in the mock: nothing is sent)
+  const PAY_LINK = "https://link.qore.network/pay?v=1&net=qorechain-diana&to=qor1t55smehdg9mnr0qp7236qj2l7qapq427t7d403&h=0xgenzero&amt=1000000&d=uqor&id=pr_c5338823e2b93514fe3ae6053de5a67a&tag=qorex%3Areq%3A3de5a67a&n=Testing%20payment%20via%20link&pk=03bdd6f646a1cd764ad0c509b9650092bb2609e834a7aeb1faab967b30e53af70b&sig=9241564cfe3956e362097e3e45a680c0cd0269dc2b0e62d2daebb6c91170e0d55b8f2c7ca3658a8843cd144b49dc56471694bea366df5efc60c425cc6111fd93";
+  const payInput = page.getByLabel("QoreX pay link");
+  // a link whose recipient was swapped for another address is refused: its key no longer belongs to the recipient
+  await payInput.fill(PAY_LINK.replace("qor1t55smehdg9mnr0qp7236qj2l7qapq427t7d403", addresses.native));
+  await expect(page.getByText(/does not belong to its recipient/)).toBeVisible();
+  await payInput.fill(PAY_LINK);
+  await expect(page.getByText(/Pay 1 QOR to/)).toBeVisible();
+  await page.evaluate(() => { const m = (window as any).__qorexMock; m.clearRequests(); m.rejectNext(); });
+  await page.getByRole("button", { name: "Pay this request" }).click();
+  await expect.poll(async () => (await page.evaluate(() => (window as any).__qorexMock.requests)).some((c: any) => c.method === "native:signAndBroadcast"), { timeout: 30_000 }).toBe(true);
+  const payCalls = await page.evaluate(() => (window as any).__qorexMock.requests);
+  const pay = payCalls.find((c: any) => c.method === "native:signAndBroadcast");
+  const payReq = typeof pay.params === "string" ? JSON.parse(pay.params) : pay.params;
+  expect(payReq.memo).toBe("qorex:req:3de5a67a");
+  expect(payReq.messages[0].typeUrl).toBe("/cosmos.bank.v1beta1.MsgSend");
+  const { MsgSend } = await import("cosmjs-types/cosmos/bank/v1beta1/tx");
+  const payRaw = typeof payReq.messages[0].value === "string" ? Buffer.from(payReq.messages[0].value, "base64") : Uint8Array.from(Object.values(payReq.messages[0].value) as number[]);
+  const sent = MsgSend.decode(payRaw);
+  expect(sent.toAddress).toBe("qor1t55smehdg9mnr0qp7236qj2l7qapq427t7d403");
+  expect(sent.fromAddress).toBe(addresses.native);
+  expect(sent.amount).toEqual([{ denom: "uqor", amount: "1000000" }]);
 });

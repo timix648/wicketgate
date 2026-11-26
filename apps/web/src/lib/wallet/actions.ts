@@ -5,7 +5,7 @@
 //   the request is sealed to the operator's ML-KEM-1024 key first, so the relay only stores ciphertext.
 import { createRdkRegistry, depositToRollupMsg, encodeQledgerTx, hexToBech32, signQledgerTx } from "@qorechain/rdk";
 import { getQorexNative, hasCapability, QOREX_DOWNLOAD_URLS, type QorexSignAndBroadcastResult } from "@qorechain/qorex-types";
-import { hexToBytes, keccak256, toHex, type Abi, type Address, type Hex } from "viem";
+import { hexToBytes, keccak256, ripemd160, sha256, toHex, type Abi, type Address, type Hex } from "viem";
 import poolAbiJson from "@wicketgate/core/abi/ExitPool.json";
 import hubAbiJson from "@wicketgate/core/abi/LaneHub.json";
 import { LANE_HUB } from "../lanes";
@@ -301,7 +301,9 @@ async function quoteOnce(poolId: string, denomIn: string, amountIn: bigint, deno
  * new pools appear on their own.
  */
 export async function swapRoutes(amountUqor: bigint): Promise<(TokenRoute & { amountOut: bigint })[]> {
-  const pools = ((await (await fetch("/api/amm/pools")).json()).pools ?? []) as any[];
+  const pr = await fetch("/api/amm/pools");
+  if (!pr.ok) throw new WalletError(`Could not read the AMM pools (HTTP ${pr.status}); retrying`);
+  const pools = ((await pr.json()).pools ?? []) as any[];
   const other = (p: any, d: string) => (p.token_a === d ? p.token_b : p.token_b === d ? p.token_a : undefined);
   const meta = new Map<string, { symbol: string; decimals: number }>();
   const info = async (denom: string) => {
@@ -316,19 +318,23 @@ export async function swapRoutes(amountUqor: bigint): Promise<(TokenRoute & { am
   const direct = pools.filter((p) => p.status === "active" && other(p, "uqor"));
   let usd: { poolId: string; denom: string } | undefined;
   for (const p of direct) if ((await info(other(p, "uqor"))).symbol === "fUSD") usd = { poolId: String(p.id), denom: other(p, "uqor") };
-  const tokens = new Set<string>(pools.flatMap((p) => [p.token_a, p.token_b]).filter((d) => d && d !== "uqor"));
-  for (const denom of tokens) {
+  const tokens = [...new Set<string>(pools.flatMap((p) => [p.token_a, p.token_b]).filter((d) => d && d !== "uqor"))];
+  // every token at once: each route is a few quotes, and doing them one after another was slow
+  const routes = await Promise.all(tokens.map(async (denom) => {
     const m = await info(denom);
     const dp = direct.find((p) => other(p, "uqor") === denom);
     const q1 = dp ? await quote(String(dp.id), "uqor", amountUqor, denom) : undefined;
-    if (dp && q1) { out.push({ ...m, denom, hops: [{ poolId: String(dp.id), denomIn: "uqor", denomOut: denom }], amountOut: q1 }); continue; }
-    if (!usd || denom === usd.denom) continue;
+    if (dp && q1) return { ...m, denom, hops: [{ poolId: String(dp.id), denomIn: "uqor", denomOut: denom }], amountOut: q1 };
+    if (!usd || denom === usd.denom) return undefined;
     const via = pools.find((p) => p.status === "active" && other(p, usd!.denom) === denom);
-    if (!via) continue;
+    if (!via) return undefined;
     const a = await quote(usd.poolId, "uqor", amountUqor, usd.denom);
     const b = a ? await quote(String(via.id), usd.denom, (a * 97n) / 100n, denom) : undefined;
-    if (b) out.push({ ...m, denom, hops: [{ poolId: usd.poolId, denomIn: "uqor", denomOut: usd.denom }, { poolId: String(via.id), denomIn: usd.denom, denomOut: denom }], amountOut: b });
-  }
+    return b ? { ...m, denom, hops: [{ poolId: usd.poolId, denomIn: "uqor", denomOut: usd.denom }, { poolId: String(via.id), denomIn: usd.denom, denomOut: denom }], amountOut: b } : undefined;
+  }));
+  for (const r of routes) if (r) out.push(r);
+  // pools exist but no quote came back: a passing error on the way, so let the caller retry
+  if (!out.length && direct.length) throw new WalletError("The AMM did not quote any pool just now; retrying");
   return out.sort((x, y) => x.symbol.localeCompare(y.symbol));
 }
 
@@ -351,4 +357,46 @@ export async function swapPaidExit(route: TokenRoute, amountUqor: bigint) {
   const res = await n.signAndBroadcast({ chainId: NET.chainId, messages, gasLimit: 400_000 * messages.length });
   if (res.code !== 0) throw new WalletError(`The chain refused the swap (code ${res.code}, transaction ${res.txHash})`);
   return { ...res, minOut: amountIn };
+}
+
+// ------------------------------------------------------------- pay a QoreX payment request (pay link)
+
+export interface QorexPayRequest { to: string; handle?: string; amountUqor: bigint; tag: string; note?: string; id: string }
+
+/**
+ * Parse and check a QoreX pay link (link.qore.network/pay?...). It must be for this chain, in QOR,
+ * with a positive amount and a QoreX request tag, and the key it carries must be the payee's own
+ * (RIPEMD160(SHA256(pk)) = the "to" address), so a link pasted from elsewhere cannot quietly name
+ * someone else's key. Paying it is a plain transfer whose memo is the request's tag: that is how
+ * QoreX recognises the request as received (checked live, 26 Nov 2026).
+ */
+export function parsePayLink(link: string): QorexPayRequest {
+  let u: URL;
+  try { u = new URL(link.trim()); } catch { throw new WalletError("That is not a link"); }
+  if (u.hostname !== "link.qore.network" || u.pathname !== "/pay") throw new WalletError("Not a QoreX pay link (link.qore.network/pay)");
+  const p = u.searchParams;
+  if (p.get("v") !== "1") throw new WalletError("Unsupported pay link version");
+  if (p.get("net") !== NET.chainId) throw new WalletError(`This request is for ${p.get("net")}, not ${NET.chainId}`);
+  if (p.get("d") !== "uqor") throw new WalletError("Only QOR requests are supported");
+  const amt = p.get("amt") ?? "";
+  if (!/^[1-9][0-9]{0,20}$/.test(amt)) throw new WalletError("The request has no valid amount");
+  const to = p.get("to") ?? "", tag = p.get("tag") ?? "", pk = p.get("pk") ?? "";
+  if (!/^qor1[02-9ac-hj-np-z]{38}$/.test(to)) throw new WalletError("The request has no valid recipient");
+  if (!/^qorex:req:[0-9a-f]{8}$/.test(tag)) throw new WalletError("The request has no valid QoreX tag");
+  if (!/^0[23][0-9a-f]{64}$/.test(pk)) throw new WalletError("The request carries no valid public key");
+  const derived = hexToBech32(ripemd160(sha256(hexToBytes(`0x${pk}`))), "qor");
+  if (derived !== to) throw new WalletError("The key in this link does not belong to its recipient; do not pay it");
+  return { to, handle: p.get("h") ?? undefined, amountUqor: BigInt(amt), tag, note: p.get("n") ?? undefined, id: p.get("id") ?? "" };
+}
+
+/** Pay a QoreX request in one QoreX signature: a transfer of exactly the requested QOR, memo = the request's tag. */
+export async function payQorexRequest(req: QorexPayRequest) {
+  const n = native();
+  if (!hasCapability(n, "signAndBroadcast")) throw new WalletError("This QoreX version cannot sign QoreChain transactions for sites yet; update QoreX");
+  const key = await n.getKey(NET.chainId);
+  const { MsgSend } = await import("cosmjs-types/cosmos/bank/v1beta1/tx");
+  const value = MsgSend.encode(MsgSend.fromPartial({ fromAddress: key.bech32Address, toAddress: req.to, amount: [{ denom: "uqor", amount: req.amountUqor.toString() }] })).finish();
+  const res = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value }], memo: req.tag, gasLimit: 200_000 });
+  if (res.code !== 0) throw new WalletError(`The chain refused the payment (code ${res.code}, transaction ${res.txHash})`);
+  return res;
 }
