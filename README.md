@@ -40,6 +40,36 @@ Any rollup can pay withdrawals early by trusting a few watchtowers. Wicketgate i
 4. **The fraud catches:** search the chain for `rdk_fraud_upheld` and you will find our watchers as the challenger on two other teams' rollups, `ledgerpump` (21 Nov) and `sdiqt-1` (26 Nov), each time before the rollup team's own watchtower.
 5. **Run it yourself:** `cd packages/scripts && npx tsx src/metrics.ts && npx tsx src/redteam.ts` recomputes the numbers and replays 18 attacks against the live contracts.
 
+### Contracts and accounts on diana
+
+Everything runs on the `qorechain-diana` testnet (EVM chain id 9800). Contracts:
+
+| Contract | Address |
+| --- | --- |
+| ExitPool v3.1 (live) | `0x8ea2ae9d7182261398f62d9ee8be9648025805b4` |
+| WatcherRegistry v3.1 | `0x902ba28daae5d80f049f71d78637bcb52bf4e06e` |
+| LaneHub (permissionless lanes) | `0xca544af3304a19874299a02703c5c67b4b5fff9a` |
+| AgentVault (AI-managed liquidity) | `0x3d66b87ad3615121ceaa90db809d8c946236a8f1` |
+| Directory, MemoBoard | `0x253d03e0884116326db93bd122d4414ef2a0071b`, `0x175fd018656a831b297e35edfde098d695372543` |
+| ExitPool v2.1, WatcherRegistry v2.1 (retired; W3's drill stake stays here) | `0xc5350ba167a5ac3c3302859ab8b0c8f792ff8b9a`, `0x0d3e791d4b71f57ab95f501e60a8572b9cab20ad` |
+| Lane pools (one per rollup, each with its own registry) | listed in [deployments/lanes/](deployments/lanes/) and live at [/lanes](https://wicketgate-psi.vercel.app/lanes) |
+
+Accounts (all hold ML-DSA-87 keys registered with proof of possession):
+
+| Role | Native | EVM |
+| --- | --- | --- |
+| ADMIN_A: pool admin, operator of `wicketgate-pay`, exit-relay key | `qor16087dpc985wvk6hlsl2x8p0kyumz394q0lvm6k` | `0xD3CFE687053d1CCb6Aff87D46385f627362896a0` |
+| ADMIN_B: pool admin | `qor1qmjh62n42g60awt47qry7ah5f0rm5eulstekac` | `0x06e57D2A755234fEb975f0064f76f44Bc7Ba679F` |
+| W1, W2: watchers (RDK reader) | `qor1ua2dl0nuf3qxr5yfhr3x9ah5cdh9vw7qczvdj5`, `qor1v5npuskzymj2xsjk7hc5ft3w5c7mtwhyzv8fwp` | `0xe754DfBe7C4C4061D089B8e262f6F4C36e563bC0`, `0x65261E42C226E4A34256F5f144aE2Ea63Db5BaE4` |
+| W5: watcher (independent reader) | `qor1axgklr83mx8y0aluc5vgqrpw7uktwq7cu5nnhp` | `0xe9916f8cf1D98E47f7FCC518800C2Ef72cb703D8` |
+| W3: the Q-Day Drill account | `qor14jp0letppu2dp8h528juwyj5h6gkfnygclxrhf` | `0xAC82Ffe5610f14d09eF451E5c71254Be9164cc88` |
+| KEEPER | `qor1jm8qhyh4s6kevmz5ug9rrw79lfpjxn5wmhmu76` | `0x96Ce0B92f586AD966C54E20a31BBC5FA43234E8e` |
+| LANE_A, LANE_B: the team-run test lane provider | `qor1qajdyn7yn6sfpjeqv4sn4r6ad6xzv4jqa5f3f8`, `qor12hulq8cq4etq0r5m8u8j0u3zezw0ulhcc9njkx` | `0x0764d24FC49eA090Cb2065613a8F5d6E8C265640`, `0x55f9F01f00AE56078E9B3F0F27F222C89CfE7Ef8` |
+| AGENT, VAULT_OWNER: the liquidity agent and its vault's owner | `qor1mhku2ys9r6hhncntedm9jf38vyw49vd9ceu744`, `qor1xhqwahp2cp5dk0j57g55yfnfrf0rgpldw8f84q` | `0xDdEdc512051eaF79E26bCb76592627611d52b1A5`, `0x35C0eEdC2Ac068db3e54f2294226691a5e3407ED` |
+| DEMO: the one-click live exit | `qor1tajx6d8h8wn632vncpc3m0zrand460mgngqsg6` | `0x5f646d34f73BA7a8A993c0711DBc43EcdB5D3F68` |
+
+Our rollup is `wicketgate-pay`.
+
 ### How Wicketgate came together
 
 Each line has its transactions in [PROOF.md](PROOF.md); the dates are the chain's and the repository's own.
@@ -502,6 +532,9 @@ Notes for the QoreChain team, from two weeks of building on v3.2.8:
 
 - Team: @timix648 and @da-b0s. How AI was used is in [AI_USAGE.md](AI_USAGE.md).
 - Built on the QoreChain kits listed above, [viem](https://viem.sh), [Foundry](https://getfoundry.sh) with [forge-std](https://github.com/foundry-rs/forge-std), and cosmjs.
+- QoreChain's own [`@qorechain/mcp`](https://www.npmjs.com/package/@qorechain/mcp) server, extended with Wicketgate's tools (with the [Model Context Protocol SDK](https://www.npmjs.com/package/@modelcontextprotocol/sdk) and [zod](https://zod.dev)); [`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal) for sealed exit requests and sealed alerts, in the browser and on the server; [`@qorechain/pqc`](https://www.npmjs.com/package/@qorechain/pqc) for ML-DSA-87 alert signatures.
+- QoreChain's own QCAI auditor for the contract audits in [docs/QCAI.md](docs/QCAI.md).
+- [SDIQT](https://sdiqt.xyz)'s public API, shown for information only on `sdiqt-1` batch pages (never used for a verdict or payout).
 - IBC transfers relayed by the QoreChain testnet's relayer.
 
 ### Built with (web app, `apps/web`)
@@ -513,6 +546,9 @@ Notes for the QoreChain team, from two weeks of building on v3.2.8:
 | [`@qorechain/qorex-types`](https://www.npmjs.com/package/@qorechain/qorex-types) | `window.qorex.native.signAndBroadcast` for the deposit |
 | [`@qorechain/rdk`](https://www.npmjs.com/package/@qorechain/rdk) | The browser rollup key, signing transfers and withdrawals, checking relayed transactions, verifying settlement receipts |
 | [viem](https://viem.sh) | Contract reads and event scans on the EVM lane |
+| [`@qorechain/sdk`](https://www.npmjs.com/package/@qorechain/sdk) | Encoding QoreChain AMM swaps (`MsgSwapExactIn`) for exits into tokens |
+| [`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal) | Sealing each exit request in the browser to the operator's ML-KEM-1024 key |
+| [`cosmjs-types`](https://www.npmjs.com/package/cosmjs-types) | Encoding IBC transfers and QoreX pay-link payments |
 | [TanStack Query](https://tanstack.com/query) | Fetching and refreshing the feed and chain data |
 | [Upstash Redis](https://upstash.com) | Storage for the relay and exit-relay queues |
 | [Playwright](https://playwright.dev) and [`@qorechain/qorex-wallet-mock`](https://www.npmjs.com/package/@qorechain/qorex-wallet-mock) | The end-to-end tests in CI |
