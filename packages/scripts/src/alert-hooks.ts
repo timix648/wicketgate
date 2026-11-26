@@ -3,11 +3,11 @@
 // with W1's ML-DSA-87 key to each webhook subscribed to that rollup (POST /api/alerts on the app).
 // History present at the first run is marked as seen, so subscribers are not flooded with old cases.
 // Usage: npx tsx src/alert-hooks.ts [--as W1] [--interval 60]
-//        npx tsx src/alert-hooks.ts --replay <rollup>:<batch> --to <https-url>   (send one past case to a URL, for testing)
+//        npx tsx src/alert-hooks.ts --replay <rollup>:<batch> --to <url> [--seal-to <qor1…>]   (send one past case, for testing)
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { account, NET, STATE_DIR } from "@wicketgate/core/env";
-import { signAlert, type RollupAlert } from "@wicketgate/core/alerts";
+import { sealAlert, signAlert, type RollupAlert } from "@wicketgate/core/alerts";
 
 const args = process.argv.slice(2);
 const arg = (k: string, d?: string) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
@@ -35,10 +35,12 @@ function cases(watcher: string): { key: string; alert: RollupAlert }[] {
   return out;
 }
 
-async function post(url: string, alert: RollupAlert, signature: string) {
+async function post(url: string, alert: RollupAlert, signature: string, sealTo?: string) {
+  // sealed: only the subscriber's ML-KEM key opens it; the verdict header is left out so nothing leaks
+  const body = sealTo ? JSON.stringify({ sealed: await sealAlert(alert, signature, sealTo, NET.rest), watcher: alert.watcher }) : JSON.stringify({ alert, signature });
   for (let i = 0; i < 3; i++) {
     try {
-      const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-wicketgate-alert": alert.verdict }, body: JSON.stringify({ alert, signature }) });
+      const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...(sealTo ? { "x-wicketgate-alert": "sealed" } : { "x-wicketgate-alert": alert.verdict }) }, body });
       if (r.ok) return true;
     } catch {}
     await new Promise((res) => setTimeout(res, 2000 * (i + 1)));
@@ -55,7 +57,7 @@ async function main() {
     const c = cases(me.cosmos).find((x) => x.alert.rollupId === rollup && x.alert.batchIndex === Number(idx));
     if (!c) throw new Error(`no alert case for ${replay} in the feed`);
     const sig = signAlert(c.alert, me.pqc.secretKey);
-    log(`replay ${c.key} -> ${to}: ${(await post(to, c.alert, sig)) ? "delivered" : "FAILED"}`);
+    log(`replay ${c.key} -> ${to}${arg("seal-to") ? ` (sealed to ${arg("seal-to")})` : ""}: ${(await post(to, c.alert, sig, arg("seal-to"))) ? "delivered" : "FAILED"}`);
     return;
   }
   if (!RELAY || !TOKEN) throw new Error("WICKETGATE_RELAY_URL and WICKETGATE_RELAY_TOKEN are required (the app's operator API)");
@@ -64,14 +66,14 @@ async function main() {
   for (;;) {
     try {
       for (const c of cases(me.cosmos)) {
-        const subs = (await (await fetch(`${RELAY}/alerts?rollupId=${encodeURIComponent(c.alert.rollupId)}`, { headers: { authorization: `Bearer ${TOKEN}` } })).json()) as { id: string; url: string }[];
+        const subs = (await (await fetch(`${RELAY}/alerts?rollupId=${encodeURIComponent(c.alert.rollupId)}`, { headers: { authorization: `Bearer ${TOKEN}` } })).json()) as { id: string; url: string; sealTo?: string }[];
         const done = new Set(sent[c.key] ?? []);
         if (done.has("(history)")) continue;
         const todo = subs.filter((s) => !done.has(s.id));
         if (!todo.length) continue;
         const sig = signAlert(c.alert, me.pqc.secretKey);
         for (const s of todo) {
-          const ok = await post(s.url, c.alert, sig);
+          const ok = await post(s.url, c.alert, sig, s.sealTo);
           log(`${c.key} -> ${s.url}: ${ok ? "delivered" : "failed, will retry"}`);
           if (ok) sent[c.key] = [...(sent[c.key] ?? []), s.id];
         }

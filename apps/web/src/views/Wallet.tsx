@@ -688,7 +688,7 @@ function ForwardOverIbc({ exit }: { exit: ExitRecord }) {
       const uqor = parseQor(amount);
       if (!uqor || uqor <= 0n) throw new Error("Enter an amount");
       const r = await forwardOverIbc({ dest, amountUqor: uqor, evm: exit.beneficiary });
-      setOut({ ok: true, text: <>Sent to <span className="mono">{r.receiver}</span> on {r.destination.name} (<Hash value={r.txHash.toUpperCase()} tx />). The relayer usually delivers in under a minute: <a href={r.destination.explorer(r.receiver)} target="_blank" rel="noreferrer">check the balance there ↗</a>. If it is never delivered, it is refunded here after 15 minutes.</> });
+      setOut({ ok: true, text: <>Sent to <span className="mono">{r.receiver}</span> on {r.destination.name} (<Hash value={r.txHash.toUpperCase()} tx />). The relayer usually delivers in under a few minutes{r.destination.explorer ? <>: <a href={r.destination.explorer(r.receiver)} target="_blank" rel="noreferrer">check the balance there ↗</a></> : null}. If it is never delivered, it is refunded here after 15 minutes.</> });
     } catch (e) {
       setOut({ ok: false, text: errText(e) });
     } finally {
@@ -697,7 +697,7 @@ function ForwardOverIbc({ exit }: { exit: ExitRecord }) {
   };
   return (
     <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
-      <div className="small"><strong>Take it straight to another chain</strong> (IBC, to your own address there; one signature)</div>
+      <div className="small"><strong>Take it straight to another chain</strong> (IBC to any of the 10 networks connected to QoreChain, to your own address there; one signature)</div>
       <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
         <select value={dest} onChange={(e) => setDest(e.target.value as IbcDestination)} aria-label="Destination chain">
           {Object.entries(IBC_DESTINATIONS).map(([k, d]) => <option key={k} value={k}>{d.name}</option>)}

@@ -231,11 +231,18 @@ export async function routeExit(rollupId: string, amountUqor: bigint): Promise<{
 
 // ------------------------------------------------------------- exit straight to another chain (IBC)
 
-/** QoreChain testnet's open ICS-20 channels (checked live 23 Nov 2026: all STATE_OPEN). */
+/** QoreChain testnet's 10 open ICS-20 channels (checked live 26 Nov 2026, all STATE_OPEN, counterparty chain ids from their client states). */
 export const IBC_DESTINATIONS = {
   osmosis: { name: "Osmosis testnet", channel: "channel-1", prefix: "osmo", keyKind: "cosmos" as const, explorer: (a: string) => `https://lcd.osmotest5.osmosis.zone/cosmos/bank/v1beta1/balances/${a}` },
   injective: { name: "Injective testnet", channel: "channel-2", prefix: "inj", keyKind: "eth" as const, explorer: (a: string) => `https://testnet.sentry.lcd.injective.network/cosmos/bank/v1beta1/balances/${a}` },
-  cosmoshub: { name: "Cosmos Hub testnet", channel: "channel-0", prefix: "cosmos", keyKind: "cosmos" as const, explorer: (a: string) => `https://rest.provider-sentry-01.ics-testnet.polypore.xyz/cosmos/bank/v1beta1/balances/${a}` },
+  cosmoshub: { name: "Cosmos Hub testnet", channel: "channel-0", prefix: "cosmos", keyKind: "cosmos" as const, explorer: undefined as ((a: string) => string) | undefined },
+  akash: { name: "Akash sandbox", channel: "channel-3", prefix: "akash", keyKind: "cosmos" as const, explorer: undefined as ((a: string) => string) | undefined },
+  celestia: { name: "Celestia Mocha", channel: "channel-4", prefix: "celestia", keyKind: "cosmos" as const, explorer: undefined as ((a: string) => string) | undefined },
+  coreum: { name: "Coreum testnet", channel: "channel-5", prefix: "testcore", keyKind: "cosmos" as const, explorer: undefined as ((a: string) => string) | undefined },
+  dydx: { name: "dYdX testnet", channel: "channel-6", prefix: "dydx", keyKind: "cosmos" as const, explorer: undefined as ((a: string) => string) | undefined },
+  fetch: { name: "Fetch.ai Dorado", channel: "channel-7", prefix: "fetch", keyKind: "cosmos" as const, explorer: undefined as ((a: string) => string) | undefined },
+  allora: { name: "Allora testnet", channel: "channel-8", prefix: "allo", keyKind: "cosmos" as const, explorer: undefined as ((a: string) => string) | undefined },
+  ixo: { name: "ixo Pandora", channel: "channel-9", prefix: "ixo", keyKind: "cosmos" as const, explorer: undefined as ((a: string) => string) | undefined },
 };
 export type IbcDestination = keyof typeof IBC_DESTINATIONS;
 

@@ -11,6 +11,6 @@ export async function GET(req: Request) {
     const rollupId = new URL(req.url).searchParams.get("rollupId") ?? "";
     if (!ROLLUP_ID.test(rollupId)) return fail(400, "rollupId is required");
     const subs = await getStore().pending("alert", rollupId, 500);
-    return json(subs.map((s) => ({ id: s.id, url: s.url })));
+    return json(subs.map((s) => ({ id: s.id, url: s.url, ...(s.sealTo ? { sealTo: s.sealTo } : {}) })));
   });
 }

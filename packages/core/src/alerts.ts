@@ -44,3 +44,26 @@ export async function verifyAlert(a: RollupAlert, signatureB64: string, rest: st
   const ok = mldsa87.verify(pk, alertSignBytes(a), Uint8Array.from(Buffer.from(signatureB64, "base64")));
   return ok ? { valid: true } : { valid: false, reason: "the ML-DSA-87 signature does not match this alert and the watcher's on-chain key" };
 }
+
+// ---------------------------------------------------------------- sealed alerts (QoreSeal, ML-KEM-1024)
+
+export const SEALED_ALERT_PURPOSE = "wicketgate-alert";
+
+/**
+ * Seal an alert (and the watcher's signature over it) to a subscriber's ML-KEM-1024 key from the
+ * chain's KEM registry, so only that subscriber can read it. They open it with their key, then
+ * verify the signature with verifyAlert as for a plain alert.
+ */
+export async function sealAlert(alert: RollupAlert, signatureB64: string, sealTo: string, rest: string): Promise<string> {
+  const { seal, envelopeToText } = await import("@qorechain/qoreseal");
+  const { fetchMlkemPublicKey } = await import("@qorechain/qoreseal/network");
+  const pk = await fetchMlkemPublicKey({ rest, address: sealTo });
+  const env = seal({ chainId: alert.chainId, purpose: SEALED_ALERT_PURPOSE, mode: "mlkem", recipients: [{ mlkemPublicKey: pk }], plaintext: new TextEncoder().encode(JSON.stringify({ alert, signature: signatureB64 })) });
+  return envelopeToText(env);
+}
+
+export async function openSealedAlert(text: string, chainId: string, keys: { mlkemSecretKey: Uint8Array; mlkemPublicKey: Uint8Array } & Record<string, unknown>): Promise<{ alert: RollupAlert; signature: string }> {
+  const { open, envelopeFromText } = await import("@qorechain/qoreseal");
+  const plain = open({ chainId, purpose: SEALED_ALERT_PURPOSE, envelope: envelopeFromText(text), keys: keys as any });
+  return JSON.parse(new TextDecoder().decode(plain));
+}
