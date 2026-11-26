@@ -396,6 +396,10 @@ export class Watcher {
     let prefixFinal = true;
     let lastEnd = cp ? cp.end : 0; // the inbox sequence our ledger has consumed up to
     let lastRoot = cp ? cp.root : ""; // the state root the newest batch claimed (the next batch's prev_state_root)
+    // the index the chain gives the next submission: one past the newest batch that was not rejected,
+    // because the chain reuses a rejected batch's index for the resubmission
+    let nextIndex = cp ? cp.upto : 0;
+    let trailingRejected = false; // the newest batches were rejected: the chain rolled back to nextIndex
 
     for (let i = cp ? cp.upto : 0; ; i++) {
       let b;
@@ -404,7 +408,9 @@ export class Watcher {
       } catch (e) {
         if (isRestNotFound(e)) {
           // the end of the batch list: remember the tip so the hot path can check the next batch alone
-          if (i >= (this.tips.get(rollupId)?.next ?? 0)) this.tips.set(rollupId, { next: i, end: lastEnd, root: lastRoot, ledger: ledger.clone(), acc });
+          const cur = this.tips.get(rollupId);
+          // move forward only, unless the chain shows a rollback (a stale round must not undo the hot path)
+          if (!cur || nextIndex >= cur.next || trailingRejected) this.tips.set(rollupId, { next: nextIndex, end: lastEnd, root: lastRoot, ledger: ledger.clone(), acc });
           break;
         }
         throw e; // anything else fails the round loudly; never check only part of a rollup
@@ -416,6 +422,7 @@ export class Watcher {
       if (b.status === "rejected") {
         // not cached: the chain may reuse a rejected batch's index for a resubmission
         prefixFinal = false;
+        trailingRejected = true;
         verdicts.push({ ...base, verdict: "rejected-on-chain", reason: "rejected by a fraud proof; its inbox range was rolled back" });
         continue;
       }
@@ -428,6 +435,8 @@ export class Watcher {
       acc = qledgerAccumulate({ chainId: NET.chainId, rollupId, from: b.inboxStart, accFrom: acc, entries });
       lastEnd = b.inboxEnd;
       lastRoot = hex(b.stateRoot);
+      nextIndex = i + 1;
+      trailingRejected = false;
 
       if (stateOk && wdOk) {
         const ws = result.withdrawals as QledgerWithdrawal[];
