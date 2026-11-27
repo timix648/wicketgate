@@ -7,26 +7,25 @@ import { NET, REPO_URL, FEED_BASE } from "../lib/config";
 import { useIndex, usePool } from "../lib/queries";
 import { ago } from "../lib/format";
 
-type Theme = "system" | "light" | "dark";
+type Theme = "dark" | "light";
 
+/** Dark (the control room) unless the viewer picks light; the choice is remembered on this device. */
 function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>("system");
+  const [theme, setTheme] = useState<Theme>("dark");
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("wg-theme") as Theme | null;
-      if (saved) setTheme(saved);
+      if (localStorage.getItem("wg-theme") === "light") setTheme("light");
     } catch {}
   }, []);
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === "system") root.removeAttribute("data-theme");
-    else root.setAttribute("data-theme", theme);
+    if (theme === "dark") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", "light");
     try {
       localStorage.setItem("wg-theme", theme);
     } catch {}
   }, [theme]);
-  const next = () => setTheme((t) => (t === "system" ? "dark" : t === "dark" ? "light" : "system"));
-  return [theme, next];
+  return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
 }
 
 function Logo() {
@@ -177,8 +176,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="live-dot" /> feed {ago(latest)}
               </span>
             )}
-            <button className="icon-btn" onClick={nextTheme} title="Switch theme" aria-label={`Theme: ${theme}`}>
-              {theme === "system" ? "Auto" : theme === "dark" ? "Dark" : "Light"}
+            <button className="icon-btn" onClick={nextTheme} title={theme === "dark" ? "Switch to light" : "Switch to dark"} aria-label={`Theme: ${theme}`}>
+              {theme === "dark" ? "☾" : "☀"}
             </button>
             <Link href="/wallet" className={`btn btn-sm wallet-cta${isActive("/wallet", pathname) ? " active" : ""}`}>Wallet</Link>
             <button className="icon-btn menu-toggle" aria-expanded={mobileOpen} aria-label="Menu" onClick={() => setMobileOpen((v) => !v)}>

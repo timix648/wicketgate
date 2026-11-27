@@ -4,7 +4,7 @@
 // @qorechain/qorex-rainbowkit; testnet only.
 import type { ReactNode } from "react";
 import { WagmiProvider, createConfig, http } from "wagmi";
-import { RainbowKitProvider, connectorsForWallets, darkTheme, lightTheme } from "@rainbow-me/rainbowkit";
+import { RainbowKitProvider, connectorsForWallets, darkTheme } from "@rainbow-me/rainbowkit";
 import { qorechainTestnet, qorexWallet } from "@qorechain/qorex-rainbowkit";
 import "@rainbow-me/rainbowkit/styles.css";
 
@@ -28,7 +28,8 @@ export function WalletProviders({ children }: { children: ReactNode }) {
     <WagmiProvider config={config}>
       <RainbowKitProvider
         modalSize="compact"
-        theme={{ lightMode: lightTheme({ accentColor: "#2f6f5e", borderRadius: "small" }), darkMode: darkTheme({ accentColor: "#6fbfa6", accentColorForeground: "#121412", borderRadius: "small" }) }}
+        // the control-room palette; the connect dialog stays dark in either site theme
+        theme={darkTheme({ accentColor: "#c6f23c", accentColorForeground: "#0b0e05", borderRadius: "large", overlayBlur: "small" })}
       >
         {children}
       </RainbowKitProvider>

@@ -42,11 +42,11 @@ function Crumb({ children }: { children: ReactNode }) {
 // ------------------------------------------------------------- hub
 
 export function ProofIndex() {
-  const cards: { href: string; title: string; line: string; figure: string }[] = [
-    { href: "/qday", title: "Q-Day, simulated on chain", line: "A watcher's classical key cracked from public data; the classical twin of the pool drained, Wicketgate refused the same key.", figure: `${QDAY.crack.seconds} s to crack · ${QDAY.drain.stolenQor} QOR stolen from the twin · 0 from Wicketgate` },
-    { href: "/redteam", title: "Red team", line: "Every attack we could think of, replayed against the live pool at the block of a real exit.", figure: `${REDTEAM.passed} of ${REDTEAM.total} attacks refused · ${REDTEAM.controls.length} honest controls accepted` },
-    { href: "/stress", title: "Stress run", line: "Twenty exits from one batch until the watchers' stake was used up, then the next one refused.", figure: `${STRESS.exits} exits · ${STRESS.qorPaid} QOR in ${STRESS.secondsForAllExits} s · 21st refused` },
-    { href: "/fraud", title: "Fraud caught", line: "Two lying batches submitted on purpose, each caught by a watcher's fraud proof and the liar's bond slashed.", figure: `caught in ${secondsBetween(FRAUD_DEMO, 1, 2)} s and ${WITHDRAWALS_ROOT_LIE.seconds} s · 2,000 QOR slashed` },
+  const cards: { href: string; title: string; line: string; big: ReactNode; bigLabel: string; figure: string }[] = [
+    { href: "/qday", title: "Q-Day, simulated on chain", line: "A watcher's classical key cracked from public data; the classical twin of the pool drained, Wicketgate refused the same key.", big: <>{QDAY.crack.seconds}<small>s</small></>, bigLabel: "to crack a classical key", figure: `${QDAY.drain.stolenQor} QOR stolen from the twin · 0 from Wicketgate` },
+    { href: "/redteam", title: "Red team", line: "Every attack we could think of, replayed against the live pool at the block of a real exit.", big: <>{REDTEAM.passed}<small>/ {REDTEAM.total}</small></>, bigLabel: "attacks refused", figure: `${REDTEAM.controls.length} honest controls accepted` },
+    { href: "/stress", title: "Stress run", line: "Twenty exits from one batch until the watchers' stake was used up, then the next one refused.", big: <>{STRESS.secondsForAllExits}<small>s</small></>, bigLabel: `for ${STRESS.exits} exits`, figure: `${STRESS.qorPaid} QOR paid · the 21st refused` },
+    { href: "/fraud", title: "Fraud caught", line: "Two lying batches submitted on purpose, each caught by a watcher's fraud proof and the liar's bond slashed.", big: <>{secondsBetween(FRAUD_DEMO, 1, 2)}<small>s</small></>, bigLabel: "from lie to fraud proof", figure: `and ${WITHDRAWALS_ROOT_LIE.seconds} s for the second · 2,000 QOR slashed` },
   ];
   return (
     <>
@@ -55,12 +55,14 @@ export function ProofIndex() {
         <h1>Proof</h1>
         <p>Tests run on the live testnet contracts, each recorded with its transactions by the script that ran it. Nothing here is a mock-up.</p>
       </div>
-      <div className="grid two">
-        {cards.map((c) => (
-          <Link key={c.href} href={c.href} className="card">
-            <h3>{c.title}</h3>
-            <p className="small muted" style={{ marginTop: 0 }}>{c.line}</p>
-            <strong className="small">{c.figure}</strong>
+      <div className="grid two proof-cards">
+        {cards.map((c, i) => (
+          <Link key={c.href} href={c.href} className="card proof-card">
+            <div className="fig"><span><b>Fig. 0{i + 1}</b> — {c.title}</span><span className="rule" /><span aria-hidden="true">→</span></div>
+            <div className="big">{c.big}</div>
+            <div className="big-label">{c.bigLabel}</div>
+            <p className="small muted">{c.line}</p>
+            <div className="small mono faint">{c.figure}</div>
           </Link>
         ))}
       </div>
