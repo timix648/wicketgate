@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { FRAUD_DEMO, QDAY, REDTEAM, SOURCES, STRESS, WITHDRAWALS_ROOT_LIE, hashesIn, sourceUrl, withoutHashes, type Attempt } from "../lib/proof";
-import { NET } from "../lib/config";
+import { NET, repoFile } from "../lib/config";
 import { FraudLedger } from "./FraudLedger";
 import { num } from "../lib/format";
 import { Hash, Pill } from "../components/ui";
@@ -42,11 +42,13 @@ function Crumb({ children }: { children: ReactNode }) {
 // ------------------------------------------------------------- hub
 
 export function ProofIndex() {
-  const cards: { href: string; title: string; line: string; big: ReactNode; bigLabel: string; figure: string }[] = [
-    { href: "/qday", title: "Q-Day, simulated on chain", line: "A watcher's classical key cracked from public data; the classical twin of the pool drained, Wicketgate refused the same key.", big: <>{QDAY.crack.seconds}<small>s</small></>, bigLabel: "to crack a classical key", figure: `${QDAY.drain.stolenQor} QOR stolen from the twin · 0 from Wicketgate` },
+  const cards: { href: string; title: string; line: string; big: ReactNode; bigLabel: string; figure: string; external?: boolean }[] = [
+    { href: "/qday", title: "Q-Day on chain", line: "A watcher's classical key cracked from public data; the classical twin of the pool drained, Wicketgate refused the same key.", big: <>{QDAY.crack.seconds}<small>s</small></>, bigLabel: "to crack a classical key", figure: `${QDAY.drain.stolenQor} QOR stolen from the twin · 0 from Wicketgate` },
     { href: "/redteam", title: "Red team", line: "Every attack we could think of, replayed against the live pool at the block of a real exit.", big: <>{REDTEAM.passed}<small>/ {REDTEAM.total}</small></>, bigLabel: "attacks refused", figure: `${REDTEAM.controls.length} honest controls accepted` },
     { href: "/stress", title: "Stress run", line: "Twenty exits from one batch until the watchers' stake was used up, then the next one refused.", big: <>{STRESS.secondsForAllExits}<small>s</small></>, bigLabel: `for ${STRESS.exits} exits`, figure: `${STRESS.qorPaid} QOR paid · the 21st refused` },
-    { href: "/fraud", title: "Fraud caught", line: "Two lying batches submitted on purpose, each caught by a watcher's fraud proof and the liar's bond slashed.", big: <>{secondsBetween(FRAUD_DEMO, 1, 2)}<small>s</small></>, bigLabel: "from lie to fraud proof", figure: `and ${WITHDRAWALS_ROOT_LIE.seconds} s for the second · 2,000 QOR slashed` },
+    { href: "/fraud", title: "Fraud caught", line: "Three forged batches staged by QoreChain at its Workshop 4, each rejected by our watchers in the block after it landed.", big: <>1<small>block</small></>, bigLabel: "from forged batch to rejection", figure: `our first demo, 16 Nov: ${secondsBetween(FRAUD_DEMO, 1, 2)} s` },
+    { href: "/fraud", title: "Other teams' rollups", line: "Our watchers re-execute every qledger-v1 rollup on the chain, not only ours, and challenge any batch that does not re-execute.", big: <>13<small>/ 17</small></>, bigLabel: "fraud proofs sent by our watchers on other teams' rollups", figure: "across 9 rollups · 6,500 QOR in challenger rewards" },
+    { href: repoFile("docs/AUDIT.md"), external: true, title: "QCAI audit", line: "QoreChain's own AI auditor, run and paid for on chain, scored the contracts and rated ExitPool quantum-safe.", big: <>78<small>/ 100</small></>, bigLabel: "ExitPool, QUANTUM-SAFE (QCAI)", figure: "AgentVault 82 · LaneHub 75 · docs/AUDIT.md" },
   ];
   return (
     <>
@@ -56,15 +58,22 @@ export function ProofIndex() {
         <p>Tests run on the live testnet contracts, each recorded with its transactions by the script that ran it. Nothing here is a mock-up.</p>
       </div>
       <div className="grid two proof-cards">
-        {cards.map((c, i) => (
-          <Link key={c.href} href={c.href} className="card proof-card">
-            <div className="fig"><span><b>Fig. 0{i + 1}</b> — {c.title}</span><span className="rule" /><span aria-hidden="true">→</span></div>
-            <div className="big">{c.big}</div>
-            <div className="big-label">{c.bigLabel}</div>
-            <p className="small muted">{c.line}</p>
-            <div className="small mono faint">{c.figure}</div>
-          </Link>
-        ))}
+        {cards.map((c, i) => {
+          const body = (
+            <>
+              <div className="fig"><span><b>Fig. 0{i + 1}</b> — {c.title}</span><span className="rule" /><span aria-hidden="true">{c.external ? "↗" : "→"}</span></div>
+              <div className="big">{c.big}</div>
+              <div className="big-label">{c.bigLabel}</div>
+              <p className="small muted">{c.line}</p>
+              <div className="small mono faint">{c.figure}</div>
+            </>
+          );
+          return c.external ? (
+            <a key={c.title} href={c.href} target="_blank" rel="noreferrer" className="card proof-card">{body}</a>
+          ) : (
+            <Link key={c.title} href={c.href} className="card proof-card">{body}</Link>
+          );
+        })}
       </div>
     </>
   );
@@ -388,7 +397,8 @@ export function Fraud() {
         </div>
         <p className="small muted">
           Batch 12 of the same rollup, submitted by an account that is not ours, carries the same kind of wrong withdrawals root; it finalised before it
-          was challenged (<Link href="/r/wicketgate-pay/12">batch 12</Link>). The cause has been reported to QoreChain privately.
+          was challenged (<Link href="/r/wicketgate-pay/12">batch 12</Link>). It was posted inside a wrapper that blinded every watcher using the RDK&apos;s
+          reader; QoreChain fixed the reader in RDK 0.9.1 the same day, and our readers have handled every wrapper since.
         </p>
       </div>
     </>
