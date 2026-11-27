@@ -1,5 +1,6 @@
 "use client";
 
+import { More } from "../components/ui";
 import { useState } from "react";
 import { QledgerLedger, executeQledger } from "@qorechain/rdk";
 
@@ -57,12 +58,13 @@ export function ReplayInBrowser({ rollupId, index }: { rollupId: string; index: 
         <label className="small"><input type="checkbox" checked={flip} onChange={(e) => setFlip(e.target.checked)} /> flip one byte in this batch first</label>
         <button className="btn" disabled={busy} onClick={run}>{busy ? "Re-executing…" : `Replay batches 0 to ${index}`}</button>
       </div>
-      <p className="small muted" style={{ margin: "8px 0 0" }}>
-        Your browser rebuilds the rollup from its first batch with QoreChain&apos;s own <code>executeQledger</code>, exactly as our watchers do, and compares
+      <p className="small muted" style={{ margin: "8px 0 0" }}>Your browser re-runs the rollup itself and compares every root with the chain.</p>
+      <More>
+        <p>Your browser rebuilds the rollup from its first batch with QoreChain&apos;s own <code>executeQledger</code>, exactly as our watchers do, and compares
         every state and withdrawals root with what the submitter claimed on chain. The entries come through this site because QoreChain&apos;s REST does not
         allow browsers; they are checked against the chain&apos;s inbox accumulator before they reach you. To check without this site:{" "}
-        <code>npx tsx packages/watcher/src/cli.ts --mode observe --rollup {rollupId} --once</code>.
-      </p>
+        <code>npx tsx packages/watcher/src/cli.ts --mode observe --rollup {rollupId} --once</code>.</p>
+      </More>
       {err && <div className="banner warn" style={{ marginTop: 10 }}><div className="small">{err}</div></div>}
       {last && (
         <div className={`banner ${last.stateOk && last.wdOk ? "ok" : "bad"}`} style={{ marginTop: 10 }}>

@@ -6,7 +6,7 @@ import { usePool, useEvents } from "../lib/queries";
 import { CONTRACTS } from "../lib/config";
 import deployments from "../../../../deployments/diana.json";
 import { REPO_URL } from "../lib/config";
-import { ErrorBox, Hash, Loading, Pill, Stat } from "../components/ui";
+import { ErrorBox, Hash, Loading, Pill, Stat, More } from "../components/ui";
 
 export function Lanes() {
   const q = useQuery({ queryKey: ["lanes"], queryFn: fetchLanesCached, refetchInterval: 60_000 });
@@ -33,11 +33,12 @@ export function Lanes() {
       <div className="page-head">
         <div className="eyebrow">Network</div>
         <h1>Lanes</h1>
-        <p>
-          Anyone can open an instant-exit lane for any QoreChain rollup, without asking us. Each lane is a separate pool and watcher registry
+        <p>Anyone can open an exit lane for any rollup, without asking us. Lanes compete on fees.</p>
+        <More>
+          <p>Anyone can open an instant-exit lane for any QoreChain rollup, without asking us. Each lane is a separate pool and watcher registry
           running only the audited Wicketgate code, controlled by its opener&apos;s two ML-DSA-87 keys and holding its own liquidity, so a badly run
-          lane can only lose what was put into it. Lanes serving the same rollup compete on fees; the hub has no owner. Read live from the chain.
-        </p>
+          lane can only lose what was put into it. Lanes serving the same rollup compete on fees; the hub has no owner. Read live from the chain.</p>
+        </More>
       </div>
 
       <div className="grid stats">
@@ -50,23 +51,24 @@ export function Lanes() {
       <div className="section grid two">
         <div className="card">
           <h3>Who earns what</h3>
-          <p className="small" style={{ margin: 0 }}>
-            Every instant exit pays a fee: the lane&apos;s base fee, rising to 3% as its liquidity is used. <strong>60%</strong> stays in the pool, so
+          <p className="small" style={{ margin: 0 }}>Fee split: <strong>60%</strong> liquidity providers · <strong>30%</strong> watchers · <strong>10%</strong> whoever settles.</p>
+          <More label="Where the fee goes">
+            <p>Every instant exit pays a fee: the lane&apos;s base fee, rising to 3% as its liquidity is used. <strong>60%</strong> stays in the pool, so
             each liquidity provider&apos;s shares grow; <strong>30%</strong> goes to the watchers whose stake backed the batch; <strong>10%</strong> goes
-            to whoever settles the exit once the batch is final. A watcher who catches fraud also takes half the cheater&apos;s bond.
-          </p>
+            to whoever settles the exit once the batch is final. A watcher who catches fraud also takes half the cheater&apos;s bond.</p>
+          </More>
           <p className="small muted" style={{ marginBottom: 0 }}>
-            Yields are the providers&apos; 60%, annualised at the pace so far and shown once a lane is 3 days old: real figures from few exits, so
-            indicative only.
+            Yields are indicative: annualised from few exits, shown once a lane is 3 days old.
           </p>
         </div>
         <div className="card">
           <h3>What protects liquidity providers</h3>
-          <p className="small" style={{ margin: 0 }}>
-            A pool never advances more against a batch than the watcher stake it can lock behind it (it refuses with <code>CoverExceeded</code>), so
+          <p className="small" style={{ margin: 0 }}>Every QOR a pool advances is backed 1:1 by watcher stake that can be slashed.</p>
+          <More label="Why users are never exposed">
+            <p>A pool never advances more against a batch than the watcher stake it can lock behind it (it refuses with <code>CoverExceeded</code>), so
             every QOR advanced and not yet repaid is backed 1:1 by locked, slashable stake. If the chain never repays an advance, that stake is
-            slashed into the pool. Users are never exposed: a payout is locked to its beneficiary, and at worst the chain pays it later.
-          </p>
+            slashed into the pool. Users are never exposed: a payout is locked to its beneficiary, and at worst the chain pays it later.</p>
+          </More>
         </div>
       </div>
 

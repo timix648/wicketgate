@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { FEED_BASE, REPO_URL } from "../lib/config";
 import { ago } from "../lib/format";
-import { ErrorBox, Hash, Loading, Pill } from "../components/ui";
+import { ErrorBox, Hash, Loading, Pill, More } from "../components/ui";
 
 const ROLLUP = "wicketgate-pay";
 
@@ -188,11 +188,11 @@ export function Receipt() {
         </div>
       )}
 
-      <p className="small muted section">
-        The check runs on this site&apos;s server with <code>verifySettlementReceipt</code> from <code>@qorechain/rdk</code>, because QoreChain&apos;s
+      <More label="Check it without this site">
+        <p>The check runs on this site&apos;s server with <code>verifySettlementReceipt</code> from <code>@qorechain/rdk</code>, because QoreChain&apos;s
         public REST and RPC endpoints do not allow requests from web pages. To check without trusting this site, run it yourself from a clone of the{" "}
-        <a href={REPO_URL} target="_blank" rel="noreferrer">repository</a>: <code>cd packages/scripts &amp;&amp; npx tsx src/verify-receipt.ts &lt;receipt.json&gt;</code>.
-      </p>
+        <a href={REPO_URL} target="_blank" rel="noreferrer">repository</a>: <code>cd packages/scripts &amp;&amp; npx tsx src/verify-receipt.ts &lt;receipt.json&gt;</code>.</p>
+      </More>
     </>
   );
 }

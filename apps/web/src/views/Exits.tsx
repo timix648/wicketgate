@@ -7,7 +7,7 @@ import { POOLS, MAIN_POOLS } from "../lib/config";
 
 const EVENTS_SOURCE = { label: "InstantExit and Settled events: every exit below", href: "#every-exit" };
 import { ago, dateTime, duration, num, qorFromWei } from "../lib/format";
-import { ErrorBox, Hash, Loading, Pill, Stat } from "../components/ui";
+import { ErrorBox, Hash, Loading, Pill, Stat, More } from "../components/ui";
 
 const median = (xs: number[]) => {
   if (!xs.length) return undefined;
@@ -52,10 +52,11 @@ export function Exits() {
       <div className="page-head">
         <div className="eyebrow">Exits</div>
         <h1>Instant exits</h1>
-        <p>
-          Each exit was paid before its batch finalised, by Wicketgate&apos;s pool or a permissionless LaneHub lane (the wallet routes each one to the cheapest that can pay), against a batch staked watchers had re-executed and attested with ML-DSA-87. When the batch
-          finalises, the chain pays the withdrawal to the exit address and the pool sweeps it back. Read live from ExitPool events.
-        </p>
+        <p>Every exit the pools paid early, and whether the chain has paid them back yet.</p>
+        <More>
+          <p>Each exit was paid before its batch finalised, by Wicketgate&apos;s pool or a permissionless LaneHub lane (the wallet routes each one to the cheapest that can pay), against a batch staked watchers had re-executed and attested with ML-DSA-87. When the batch
+          finalises, the chain pays the withdrawal to the exit address and the pool sweeps it back. Read live from ExitPool events.</p>
+        </More>
       </div>
 
       {events.error ? (
@@ -132,10 +133,10 @@ export function Exits() {
                 </table>
               </div>
             )}
-            <p className="small muted">
-              Amount is the withdrawal; the beneficiary received it minus the fee (hover for the exact payout). Pool v3.1 adds a fixed 0.08 QOR execution fee per exit for the keeper who settles it; lanes set their own. EVM transaction hashes cannot be looked up on
-              explore.qore.network; read them with <code>eth_getTransactionReceipt</code> on the testnet EVM RPC.
-            </p>
+            <More label="About these figures">
+              <p>Amount is the withdrawal; the beneficiary received it minus the fee (hover for the exact payout). Pool v3.1 adds a fixed 0.08 QOR execution fee per exit for the keeper who settles it; lanes set their own. EVM transaction hashes cannot be looked up on
+              explore.qore.network; read them with <code>eth_getTransactionReceipt</code> on the testnet EVM RPC.</p>
+            </More>
           </div>
         </>
       )}

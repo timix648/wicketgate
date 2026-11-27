@@ -6,7 +6,7 @@ import { batchState } from "../lib/feed";
 import { useAllRollups, useRollup } from "../lib/queries";
 import { feedFile } from "../lib/config";
 import { ago, dateTime, duration, qorFromUqor } from "../lib/format";
-import { BatchPill, ErrorBox, Hash, Loading, Pill, Stat } from "../components/ui";
+import { BatchPill, ErrorBox, Hash, Loading, Pill, Stat, More } from "../components/ui";
 import { BatchStrip, StripLegend } from "../components/BatchStrip";
 import { RollupTable } from "../components/RollupTable";
 
@@ -17,10 +17,11 @@ export function RollupList() {
       <div className="page-head">
         <div className="eyebrow">Network</div>
         <h1>Rollups</h1>
-        <p>
-          Every <code>qledger-v1</code> rollup on the chain, found by the watcher without being told about it and rebuilt from main-chain data
-          alone. A rollup with an exit lane can be left through the pool in seconds.
-        </p>
+        <p>Every rollup on QoreChain, rebuilt and re-checked by our watchers.</p>
+        <More>
+          <p>Every <code>qledger-v1</code> rollup on the chain, found by the watcher without being told about it and rebuilt from main-chain data
+          alone. A rollup with an exit lane can be left through the pool in seconds.</p>
+        </More>
       </div>
       <div className="section-head"><span /><StripLegend /></div>
       {error ? (

@@ -56,8 +56,7 @@ export function Overview() {
             <span className="dim">not seven days.</span>
           </h1>
           <p className="lede">
-            Independent watchers re-execute every rollup batch and sign what they found with ML-DSA-87 post-quantum keys, stake behind it. A pool pays
-            your withdrawal from a confirmed batch at once; the chain repays the pool when the batch is final.
+            Watchers re-check every rollup batch and sign it with post-quantum keys. A pool pays you from a checked batch straight away.
           </p>
           <div className="hero-actions">
             <Link href="/wallet" className="btn">Withdraw instantly →</Link>
@@ -78,21 +77,21 @@ export function Overview() {
       <section className="cr-section">
         <Fig n="02" label="The way out" meta="batch on chain → money in hand, median" />
         <h2 className="fig-title">The same withdrawal, three ways.</h2>
-        <p className="fig-sub">Bars are on a log scale; at a linear one the instant exit would not show up at all.</p>
+        <p className="fig-sub">Log scale: on a normal one the instant exit would be invisible.</p>
         <Ways m={m} error={metrics.error} live={live.rows} />
       </section>
 
       <section className="cr-section">
         <Fig n="03" label="The machine" meta="what happens between the batch and the payout" />
         <h2 className="fig-title">Nobody is trusted. Everything is re-checked.</h2>
-        <p className="fig-sub">Five steps, every one on chain and every one counted live below.</p>
+        <p className="fig-sub">Five steps, all on chain, counted live.</p>
         <Machine
           steps={[
-            { title: "Batch posted", body: "A rollup posts a qledger-v1 batch to QoreChain. Its challenge window opens.", live: batches.length ? <>{batches.length}<small>batches, {rollups.length} rollups</small></> : undefined },
-            { title: "Re-executed", body: "Every watcher replays the batch from the chain's inbox and compares the state root.", live: batches.length ? <>{matching}<small>/ {batches.length} match</small></> : undefined },
-            { title: "Signed, post-quantum", body: "Two staked watchers sign it with ML-DSA-87; the contract checks each signature.", live: live.attested !== undefined ? <>{live.attested}<small>attestations</small></> : undefined },
-            { title: "Pool pays", body: "The pool advances the withdrawal at once, against the watchers' stake.", live: !live.loading ? <>{live.rows.length}<small>instant exits</small></> : undefined },
-            { title: "Chain repays", body: "When the batch is final the chain pays the exit address; the pool sweeps it back.", live: !live.loading ? <>{repaid}<small>/ {live.rows.length} repaid</small></> : undefined },
+            { title: "Batch posted", body: "A rollup posts a batch to QoreChain.", live: batches.length ? <>{batches.length}<small>batches, {rollups.length} rollups</small></> : undefined },
+            { title: "Re-executed", body: "Every watcher replays it and checks the result.", live: batches.length ? <>{matching}<small>/ {batches.length} match</small></> : undefined },
+            { title: "Signed, post-quantum", body: "Two staked watchers sign it, post-quantum.", live: live.attested !== undefined ? <>{live.attested}<small>attestations</small></> : undefined },
+            { title: "Pool pays", body: "The pool pays you at once.", live: !live.loading ? <>{live.rows.length}<small>instant exits</small></> : undefined },
+            { title: "Chain repays", body: "When the batch is final, the pool is repaid.", live: !live.loading ? <>{repaid}<small>/ {live.rows.length} repaid</small></> : undefined },
           ]}
         />
       </section>
@@ -114,19 +113,19 @@ export function Overview() {
               label="Paid out instantly, all pools"
               value={num(m.money.qorPaidInstantly, 0)}
               unit="QOR"
-              sub={<>{m.speed.instantExits} exits; {m.money.advancesRepaid} of {m.money.advancesDue} repaid by the chain, {m.money.defaults} defaults</>}
+              sub={<>{m.speed.instantExits} exits · {m.money.advancesRepaid}/{m.money.advancesDue} repaid · {m.money.defaults} defaults</>}
               source={METRICS_SOURCE}
             />
             <Stat
               label="Batches re-executed"
               value={<>{m.verification.matches}<small>/ {m.verification.batchesReExecuted} match</small></>}
-              sub={<>across {m.verification.rollupsWatched} rollups, {m.verification.rollupsWeDoNotRun} created by other accounts</>}
+              sub={<>{m.verification.rollupsWatched} rollups, {m.verification.rollupsWeDoNotRun} not ours</>}
               source={METRICS_SOURCE}
             />
             <Stat
               label="Post-quantum attestations"
               value={m.postQuantum.attestationsVerifiedOnChain}
-              sub={<>ML-DSA-87, checked inside the contract; {m.postQuantum.classicalSignatureChecksInContracts} classical signature checks</>}
+              sub="ML-DSA-87, checked by the contract"
               source={METRICS_SOURCE}
             />
             <Stat
@@ -412,9 +411,7 @@ function LeadFinding() {
       <Pill tone="ok">Caught live</Pill>
       <h2>The organiser staged three forged batches. Each was rejected <em>one block</em> after it landed.</h2>
       <p>
-        During its Workshop 4, QoreChain posted three forged batches to its own rollup <span className="mono">qday-w4-zvtdw</span>. Wicketgate&apos;s
-        watchers, which re-execute every rollup on the chain without being asked, sent a fraud proof against each one in the very next block: twice
-        DAB0S, once W2.
+        At its Workshop 4, QoreChain posted three forged batches to its own rollup. Our watchers caught every one in the next block.
       </p>
       <div className="forgeries">
         {WORKSHOP4.map((f, i) => (
@@ -427,8 +424,7 @@ function LeadFinding() {
         ))}
       </div>
       <p className="tally">
-        On other teams&apos; rollups, <strong>13 of the 17</strong> fraud proofs QoreChain has ever upheld were sent by our watchers: 9 rollups,
-        6,500 QOR in challenger rewards.
+        On other teams&apos; rollups, <strong>13 of the 17</strong> fraud proofs ever upheld came from our watchers.
       </p>
       <div className="facts">
         <Link href="/fraud">Every fraud caught →</Link>
