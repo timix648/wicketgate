@@ -220,7 +220,7 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   return (
     <section className="section">
       <div className="section-head">
-        <h2><span className="faint">{n}</span> {title}</h2>
+        <h2 className="step-head"><span className="step-n">0{n}</span> {title}</h2>
       </div>
       <div className="card">{children}</div>
     </section>
