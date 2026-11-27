@@ -39,6 +39,28 @@ Every contract that QCAI scored for quantum readiness is QUANTUM-SAFE. The "Qore
 | AgentVault: nonce ordering / event consistency (HIGH / MEDIUM) | Not a security issue | The nonce is consumed before the external call (checks-effects-interactions); events report it as `agentNonce - 1` |
 | Gas notes, ERC-4626 (INFO / LOW) | Noted | Pool shares are not meant to be a transferable token |
 
-## Stage 2
+## Stage 2, 27 Nov 2026
 
-Pending: QCAI re-run on ExitPool, LaneHub and AgentVault after the stage-1 review, in the same two modes, with the reports in [docs/audit/stage-2/](audit/stage-2/) and the comparison here.
+QCAI re-run on the same contracts (no change to `contracts/src` since stage 1), after the stage-1 review above; reports in [docs/audit/stage-2/](audit/stage-2/).
+
+| Contract | Mode | Stage 1 | Stage 2 | Quantum readiness |
+| --- | --- | --- | --- | --- |
+| ExitPool | QoreChain | 72/100 | **78/100** | **QUANTUM-SAFE** |
+| ExitPool | Ethereum | 72/100 | 72/100 | not scored in this mode |
+| LaneHub | Ethereum | 75/100 | 75/100 | not scored in this mode |
+| AgentVault | Ethereum | (stage 1 ran in QoreChain mode: 65/100, QUANTUM-SAFE) | **82/100** | not scored in this mode |
+
+Ethereum mode is the right one for Solidity on QoreChain's EVM: in QoreChain mode QCAI treats contracts as CosmWasm (reported upstream as qorechain-core#12). The findings repeated from stage 1 (reentrancy in `settle`/`markDefault`, overflow in fees, admin access control, return values, the PQC fallback, `openLane` access, the batch-confirmation loop) are answered in the stage-1 table above and unchanged. New in stage 2:
+
+| Finding (severity) | Verdict | Why |
+| --- | --- | --- |
+| ExitPool: missing event emission for critical actions (LOW) | **Valid, minor** | `claimCredit` pays a watcher its fee credit with no event of its own (the transfer is still on chain). Every other state change emits one. Next pool version: a `CreditClaimed` event; not worth a redeploy of the live pool days before the deadline |
+| AgentVault: unbounded loop in `totalValueWei` (LOW) | **Valid, minor** | The loop covers every pool the vault has held shares in. The list only grows through the agent's own ML-DSA-87-signed allocations to recognised pools, but an agent gone wrong could make it long enough that `allocate` runs out of gas. The owner can pause the agent at once and still `withdraw` and `ownerRelease`, neither of which loops. Next version: a cap on tracked pools |
+| ExitPool: "oracle manipulation via equivocation reporting" (MEDIUM) | Not an issue | A report needs two valid ML-DSA-87 signatures by the same watcher over different facts for one batch, both checked on chain by `pqcVerify` (`SameFacts`, `AlreadyReported`); nobody can report without them |
+| ExitPool: precompile address constants (INFO) | Documented | `pqcVerify` 0x…0a01 and `pqcKeyStatus` 0x…0a02, the addresses QoreChain documents; `pnpm judge` checks each contract's bytecode really calls them |
+| LaneHub: "overflow in array indexing" / growth of `rollups` (MEDIUM) | Not an issue | The array is read only by index and length in views; no on-chain code loops over it, so its length cannot block anything |
+| LaneHub: "unverified registry code hash" (LOW) | Not an issue | The hub checks the keccak256 of the full creation code before deploying, so the deployed runtime is fixed by it |
+| AgentVault: "privilege escalation via owner functions" (HIGH) | By design | The vault holds the owner's own money; the owner changing or pausing its agent is the safety control, not a risk to anyone else |
+| AgentVault: "front-running in allocate" (MEDIUM) | Not an issue | The agent's signature binds the vault, chain, action, pool, amount, nonce and deadline; whoever submits it can only execute exactly that move |
+| AgentVault: overflow in `positionWei` (MEDIUM) | Not an issue | Solidity 0.8.24 checks every operation |
+| ERC-4626 (INFO, ExitPool and AgentVault) | Noted | Not needed: shares are internal to the pool and the vault |

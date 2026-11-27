@@ -1,0 +1,790 @@
+%PDF-1.3
+%ºß¬à
+3 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 4 0 R
+>>
+endobj
+4 0 obj
+<<
+/Length 10335
+>>
+stream
+0.5670000000000001 w
+0 G
+BT
+/F1 22 Tf
+25.2999999999999972 TL
+0.063 0.725 0.506 rg
+39.6850393700787407 785.1970866141732586 Td
+(QoreChain AI) Tj
+ET
+BT
+/F1 16 Tf
+18.3999999999999986 TL
+0.157 g
+39.6850393700787407 756.8506299212598378 Td
+(Security Audit Report) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.392 g
+39.6850393700787407 728.5041732283464171 Td
+(Generated: 27/11/2026, 22:40:01) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.392 g
+39.6850393700787407 714.3309448818897636 Td
+(Contract Name: ExitPool) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.392 g
+39.6850393700787407 700.15771653543311 Td
+(Blockchain: ethereum) Tj
+ET
+0.78 G
+39.6850393700787407 685.9844881889763428 m
+555.5905511811024553 685.9844881889763428 l
+S
+BT
+/F1 12 Tf
+13.7999999999999989 TL
+0. g
+39.6850393700787407 657.6380314960629221 Td
+(Audit Overview) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0. g
+39.6850393700787407 629.291574803149615 Td
+(Overall Security Score: 72/100) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0. g
+39.6850393700787407 615.1183464566928478 Td
+(Risk Level: MEDIUM) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0. g
+39.6850393700787407 600.9451181102361943 Td
+(Quantum Readiness: not scored for this setting) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0. g
+39.6850393700787407 586.7718897637794271 Td
+(Total Vulnerabilities: 7) Tj
+ET
+BT
+/F1 12 Tf
+13.7999999999999989 TL
+0. g
+39.6850393700787407 544.2522047244094665 Td
+(Executive Summary) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.235 g
+39.6850393700787407 515.9057480314959321 Td
+(The ExitPool contract implements a complex system for managing rollup withdrawals with multiple security features) Tj
+T* (including dual admin controls, post-quantum cryptography, and stake-based governance. While the contract has) Tj
+T* (strong security foundations, there are several areas that require attention including potential reentrancy risks,) Tj
+T* (access control gaps, and integer safety concerns. The contract also has some gas optimization opportunities and) Tj
+T* (lacks full ERC-4626 compliance.) Tj
+ET
+0.78 G
+0.5670000000000001 w
+0.78 G
+0.5670000000000001 w
+0.06 0.73 0.51 rg
+0.78 G
+0. w
+0.06 0.73 0.51 rg
+40. 416.69314960629913 108.7459268981991727 -21.4999999999999964 re
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+45. 403.1931496062991869 Td
+(Vulnerability) Tj
+ET
+0.06 0.73 0.51 rg
+0.78 G
+0. w
+0.06 0.73 0.51 rg
+148.7459268981991727 416.69314960629913 48.6000000000000014 -21.4999999999999964 re
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+153.7459268981991443 403.1931496062991869 Td
+(Severity) Tj
+ET
+0.06 0.73 0.51 rg
+0.78 G
+0. w
+0.06 0.73 0.51 rg
+197.345926898199167 416.69314960629913 118.2877988691179638 -21.4999999999999964 re
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+202.345926898199167 403.1931496062991869 Td
+(Location) Tj
+ET
+0.06 0.73 0.51 rg
+0.78 G
+0. w
+0.06 0.73 0.51 rg
+315.6337257673171166 416.69314960629913 239.6462742325806232 -21.4999999999999964 re
+f
+BT
+/F2 10 Tf
+11.5 TL
+1. g
+320.6337257673171166 403.1931496062991869 Td
+(Recommendation) Tj
+ET
+0.78 G
+0.5670000000000001 w
+0.96 g
+0.78 G
+0. w
+0.96 g
+40. 395.1931496062991869 108.7459268981991727 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 382.5431496062992096 Td
+(Potential Reentrancy in) Tj
+T* (ExitPool.settle\(\) and) Tj
+T* (ExitPool.markDefault\(\)) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+148.7459268981991727 395.1931496062991869 48.6000000000000014 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+153.7459268981991443 382.5431496062992096 Td
+(HIGH) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+197.345926898199167 395.1931496062991869 118.2877988691179638 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+202.345926898199167 382.5431496062992096 Td
+(ExitPool.sol:1007,) Tj
+T* (ExitPool.sol:1030) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+315.6337257673171166 395.1931496062991869 239.6462742325806232 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+320.6337257673171166 382.5431496062992096 Td
+(Use the Checks-Effects-Interactions pattern and ensure) Tj
+T* (all external calls are made after state changes. Consider) Tj
+T* (using a more robust reentrancy guard.) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+40. 354.1431496062991187 108.7459268981991727 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 341.4931496062991982 Td
+(Missing Access Control) Tj
+T* (on Critical Functions) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+148.7459268981991727 354.1431496062991187 48.6000000000000014 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+153.7459268981991443 341.4931496062991982 Td
+(MEDIUM) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+197.345926898199167 354.1431496062991187 118.2877988691179638 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+202.345926898199167 341.4931496062991982 Td
+(ExitPool.sol:1130,) Tj
+T* (ExitPool.sol:1140,) Tj
+T* (ExitPool.sol:1150,) Tj
+T* (ExitPool.sol:1160) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+315.6337257673171166 354.1431496062991187 239.6462742325806232 -51.3999999999999986 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+320.6337257673171166 341.4931496062991982 Td
+(Ensure that all administrative functions properly validate) Tj
+T* (caller permissions and consider adding additional checks) Tj
+T* (for parameter validation.) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+40. 302.7431496062991982 108.7459268981991727 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 290.093149606299221 Td
+(Potential Overflow in) Tj
+T* (Fee Calculation) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+148.7459268981991727 302.7431496062991982 48.6000000000000014 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+153.7459268981991443 290.093149606299221 Td
+(MEDIUM) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+197.345926898199167 302.7431496062991982 118.2877988691179638 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+202.345926898199167 290.093149606299221 Td
+(ExitPool.sol:1180,) Tj
+T* (ExitPool.sol:1190) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+315.6337257673171166 302.7431496062991982 239.6462742325806232 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+320.6337257673171166 290.093149606299221 Td
+(Add explicit checks for overflow conditions and ensure) Tj
+T* (that intermediate calculations maintain sufficient) Tj
+T* (precision.) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+40. 261.6931496062991869 108.7459268981991727 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 249.0431496062992665 Td
+(Unchecked Return) Tj
+T* (Values from External) Tj
+T* (Calls) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+148.7459268981991727 261.6931496062991869 48.6000000000000014 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+153.7459268981991443 249.0431496062992665 Td
+(LOW) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+197.345926898199167 261.6931496062991869 118.2877988691179638 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+202.345926898199167 249.0431496062992665 Td
+(ExitPool.sol:1230,) Tj
+T* (ExitPool.sol:1200) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+315.6337257673171166 261.6931496062991869 239.6462742325806232 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+320.6337257673171166 249.0431496062992665 Td
+(Always check the return value of external calls and handle) Tj
+T* (failures appropriately.) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+40. 220.6431496062991471 108.7459268981991727 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 207.9931496062991982 Td
+(Potential Oracle) Tj
+T* (Manipulation via) Tj
+T* (Equivocation Reporting) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+148.7459268981991727 220.6431496062991471 48.6000000000000014 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+153.7459268981991443 207.9931496062991982 Td
+(MEDIUM) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+197.345926898199167 220.6431496062991471 118.2877988691179638 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+202.345926898199167 207.9931496062991982 Td
+(ExitPool.sol:990) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+315.6337257673171166 220.6431496062991471 239.6462742325806232 -41.0499999999999972 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+320.6337257673171166 207.9931496062991982 Td
+(Implement additional verification mechanisms or) Tj
+T* (rate-limiting to prevent abuse of the equivocation reporting) Tj
+T* (feature.) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+40. 179.5931496062991073 108.7459268981991727 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 166.94314960629913 Td
+(Unbounded Loops in) Tj
+T* (Batch Confirmation) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+148.7459268981991727 179.5931496062991073 48.6000000000000014 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+153.7459268981991443 166.94314960629913 Td
+(LOW) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+197.345926898199167 179.5931496062991073 118.2877988691179638 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+202.345926898199167 166.94314960629913 Td
+(ExitPool.sol:520) Tj
+ET
+1. g
+0.78 G
+0. w
+1. g
+315.6337257673171166 179.5931496062991073 239.6462742325806232 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+320.6337257673171166 166.94314960629913 Td
+(Consider limiting the maximum number of watchers per) Tj
+T* (batch or implementing a more efficient data structure.) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+40. 148.8931496062990902 108.7459268981991727 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+45. 136.2431496062991982 Td
+(No ERC-4626) Tj
+T* (Implementation) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+148.7459268981991727 148.8931496062990902 48.6000000000000014 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+153.7459268981991443 136.2431496062991982 Td
+(INFO) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+197.345926898199167 148.8931496062990902 118.2877988691179638 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+202.345926898199167 136.2431496062991982 Td
+(ExitPool.sol:1080,) Tj
+T* (ExitPool.sol:1090) Tj
+ET
+0.96 g
+0.78 G
+0. w
+0.96 g
+315.6337257673171166 148.8931496062990902 239.6462742325806232 -30.6999999999999993 re
+f
+BT
+/F1 9 Tf
+10.3499999999999996 TL
+0.314 g
+320.6337257673171166 136.2431496062991982 Td
+(Consider implementing the complete ERC-4626 interface) Tj
+T* (for better interoperability.) Tj
+ET
+0.78 G
+0.5670000000000001 w
+0.78 G
+0. w
+0.78 G
+0.5670000000000001 w
+0.78 G
+0.5670000000000001 w
+BT
+/F1 8 Tf
+9.1999999999999993 TL
+0.588 g
+227.5977952755905562 19.8427559055116944 Td
+(Page 1 of 1 - Powered by QoreChain AI) Tj
+ET
+endstream
+endobj
+1 0 obj
+<</Type /Pages
+/Kids [3 0 R ]
+/Count 1
+>>
+endobj
+5 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+6 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+7 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+8 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+9 0 obj
+<<
+/Type /Font
+/BaseFont /Courier
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+10 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+11 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+12 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+13 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Roman
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+14 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+15 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Italic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+16 0 obj
+<<
+/Type /Font
+/BaseFont /Times-BoldItalic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+17 0 obj
+<<
+/Type /Font
+/BaseFont /ZapfDingbats
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+18 0 obj
+<<
+/Type /Font
+/BaseFont /Symbol
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+2 0 obj
+<<
+/ProcSet [/PDF /Text /ImageB /ImageC /ImageI]
+/Font <<
+/F1 5 0 R
+/F2 6 0 R
+/F3 7 0 R
+/F4 8 0 R
+/F5 9 0 R
+/F6 10 0 R
+/F7 11 0 R
+/F8 12 0 R
+/F9 13 0 R
+/F10 14 0 R
+/F11 15 0 R
+/F12 16 0 R
+/F13 17 0 R
+/F14 18 0 R
+>>
+/XObject <<
+>>
+>>
+endobj
+19 0 obj
+<<
+/Producer (jsPDF 4.0.0)
+/CreationDate (D:20261127224001+01'00')
+>>
+endobj
+20 0 obj
+<<
+/Type /Catalog
+/Pages 1 0 R
+/OpenAction [3 0 R /FitH null]
+/PageLayout /OneColumn
+>>
+endobj
+xref
+0 21
+0000000000 65535 f 
+0000010540 00000 n 
+0000012357 00000 n 
+0000000015 00000 n 
+0000000152 00000 n 
+0000010597 00000 n 
+0000010722 00000 n 
+0000010852 00000 n 
+0000010985 00000 n 
+0000011122 00000 n 
+0000011245 00000 n 
+0000011374 00000 n 
+0000011506 00000 n 
+0000011642 00000 n 
+0000011770 00000 n 
+0000011897 00000 n 
+0000012026 00000 n 
+0000012159 00000 n 
+0000012261 00000 n 
+0000012605 00000 n 
+0000012691 00000 n 
+trailer
+<<
+/Size 21
+/Root 20 0 R
+/Info 19 0 R
+/ID [ <6E2382B5F9B0C30C4C04C29657E61339> <6E2382B5F9B0C30C4C04C29657E61339> ]
+>>
+startxref
+12795
+%%EOF

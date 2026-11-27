@@ -551,7 +551,7 @@ Real problems we met while building, and their fixes:
 ## Limits and honest notes
 
 - **Testnet only.** The `pqcVerify` and `pqcKeyStatus` precompiles are inactive on QoreChain mainnet, so the contracts fail closed there.
-- **Audited by QCAI, QoreChain's AI auditor, not by a human firm.** Stage 1 (26 Nov): ExitPool 72/100 and AgentVault 65/100, both QUANTUM-SAFE; LaneHub 75/100 (Ethereum mode). Every finding is answered in [docs/AUDIT.md](docs/AUDIT.md) with the reports in [docs/audit/](docs/audit/); stage 2 re-runs QCAI after that review. Plus tests, invariants, fuzzers, live probes and the QoreScan inventory.
+- **Audited by QCAI, QoreChain's AI auditor, not by a human firm.** Two stages (26 and 27 Nov): ExitPool **78/100, QUANTUM-SAFE**, AgentVault 82/100, LaneHub 75/100. Every finding of both stages is answered in [docs/AUDIT.md](docs/AUDIT.md), with the eight reports in [docs/audit/](docs/audit/); two minor ones are valid (a missing event, an agent-bounded loop) and are documented for the next contract version. Plus tests, invariants, fuzzers, live probes and the QoreScan inventory.
 - **Toy economics.** Stake per watcher, the fee curve (0.3% rising to at most 3%), the caps, the keeper fee and the quorum of 2 are chosen to show the flows, not tuned for real value.
 - **The pool cannot read rollup state.** The EVM cannot see `x/rdk`, so the pool learns a batch was wrong only when an advanced exit address is not funded in time. The submitter is still slashed by the chain's fraud proof.
 - **Withdrawals to 32-byte addresses** cannot be exited instantly; they take the normal path.
