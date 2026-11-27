@@ -12,7 +12,7 @@ import { MAIN_POOLS as POOLS, type PoolDeployment } from "../lib/config";
 import { eventTime, type EventLog } from "../lib/events";
 import { usePool, useEvents } from "../lib/queries";
 import { dateTime, num, qorFromWei } from "../lib/format";
-import { ErrorBox, Hash, Loading, Pill, Stat } from "../components/ui";
+import { ErrorBox, Hash, Loading, Pill, Stat, More } from "../components/ui";
 import { LineChart, type Point } from "../components/LineChart";
 
 const poolAbi = poolAbiJson as Abi;
@@ -110,11 +110,12 @@ export function Pool() {
       <div className="page-head">
         <div className="eyebrow">Network</div>
         <h1>Pool</h1>
-        <p>
-          Liquidity providers fund the instant exits. The pool pays a withdrawal now and the chain repays it when the batch is final; the 0.3% fee
+        <p>Fund the instant exits and earn the fee. If something goes wrong, watcher stake pays the pool back first.</p>
+        <More>
+          <p>Liquidity providers fund the instant exits. The pool pays a withdrawal now and the chain repays it when the batch is final; the 0.3% fee
           stays in the pool, so each share is worth a little more after every repaid exit. A loss is only possible if the watchers confirm a wrong
-          batch, and then their locked stake repays the pool first.
-        </p>
+          batch, and then their locked stake repays the pool first.</p>
+        </More>
       </div>
 
       {pool.error ? (

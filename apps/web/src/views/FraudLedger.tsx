@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { repoFile } from "../lib/config";
-import { Hash, Loading, Pill, Stat } from "../components/ui";
+import { Hash, Loading, Pill, Stat, More } from "../components/ui";
 
 /** The staged forgery on our own rollup (PROOF.md, 26 Nov 2026): rejected 2 blocks, 3 s after it landed. */
 const FASTEST = {
@@ -60,11 +60,12 @@ export function FraudLedger() {
           <span className="small muted">26 Nov 2026 · <span className="mono">wicketgate-pay</span> batch 39</span>
         </div>
         <h2 style={{ marginBottom: 6 }}>Caught in 3 seconds: a forged batch on our own rollup, rejected 2 blocks after it landed</h2>
-        <p className="small" style={{ margin: 0, maxWidth: 900 }}>
-          A staged forgery: a second submitter bonded 1,000 QOR and posted batch 39 with one byte of its state root flipped. W5, on Wicketgate&apos;s
+        <p className="small" style={{ margin: 0, maxWidth: 900 }}>A forged batch on our own rollup, rejected two blocks after it landed.</p>
+        <More label="What happened">
+          <p>A staged forgery: a second submitter bonded 1,000 QOR and posted batch 39 with one byte of its state root flipped. W5, on Wicketgate&apos;s
           independent reader, found it wrong the moment the chain announced it and sent the fraud proof; the chain upheld it two blocks later and slashed
-          the bond. W1 and W2, on the RDK reader, read the new entry 17 s later and confirmed it: two readers, so one slow reader did not matter.
-        </p>
+          the bond. W1 and W2, on the RDK reader, read the new entry 17 s later and confirmed it: two readers, so one slow reader did not matter.</p>
+        </More>
         <div className="row small" style={{ gap: 14, marginTop: 10 }}>
           <span>wrong batch <Hash value={FASTEST.wrongBatch} tx /> at {FASTEST.heights[0].toLocaleString()}</span>
           <span>fraud upheld <Hash value={FASTEST.upheld} tx /> at {FASTEST.heights[1].toLocaleString()}</span>

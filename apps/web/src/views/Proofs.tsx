@@ -1,21 +1,21 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { FRAUD_DEMO, QDAY, REDTEAM, SOURCES, STRESS, WITHDRAWALS_ROOT_LIE, hashesIn, sourceUrl, withoutHashes, type Attempt } from "../lib/proof";
-import { NET } from "../lib/config";
+import { NET, repoFile } from "../lib/config";
 import { FraudLedger } from "./FraudLedger";
 import { num } from "../lib/format";
-import { Hash, Pill } from "../components/ui";
+import { Hash, Pill, More } from "../components/ui";
 
 // ------------------------------------------------------------- shared
 
 function Sources({ src }: { src: { data: string; doc: string } }) {
   return (
-    <p className="small muted" style={{ marginTop: 0 }}>
-      Every figure on this page comes from <a href={sourceUrl(src.data)} target="_blank" rel="noreferrer"><code>{src.data}</code></a>, written by
+    <More label="Where these figures come from">
+      <p>Every figure on this page comes from <a href={sourceUrl(src.data)} target="_blank" rel="noreferrer"><code>{src.data}</code></a>, written by
       the script that ran the test; the write-up is <a href={sourceUrl(src.doc)} target="_blank" rel="noreferrer"><code>{src.doc}</code></a>.
       Native transactions open on explore.qore.network (press <strong>Testnet</strong> there once); EVM hashes can be copied and read with{" "}
-      <code>eth_getTransactionReceipt</code> on <code>{NET.evmRpc}</code>.
-    </p>
+      <code>eth_getTransactionReceipt</code> on <code>{NET.evmRpc}</code>.</p>
+    </More>
   );
 }
 
@@ -42,11 +42,13 @@ function Crumb({ children }: { children: ReactNode }) {
 // ------------------------------------------------------------- hub
 
 export function ProofIndex() {
-  const cards: { href: string; title: string; line: string; big: ReactNode; bigLabel: string; figure: string }[] = [
-    { href: "/qday", title: "Q-Day, simulated on chain", line: "A watcher's classical key cracked from public data; the classical twin of the pool drained, Wicketgate refused the same key.", big: <>{QDAY.crack.seconds}<small>s</small></>, bigLabel: "to crack a classical key", figure: `${QDAY.drain.stolenQor} QOR stolen from the twin · 0 from Wicketgate` },
+  const cards: { href: string; title: string; line: string; big: ReactNode; bigLabel: string; figure: string; external?: boolean }[] = [
+    { href: "/qday", title: "Q-Day on chain", line: "A watcher's classical key cracked from public data; the classical twin of the pool drained, Wicketgate refused the same key.", big: <>{QDAY.crack.seconds}<small>s</small></>, bigLabel: "to crack a classical key", figure: `${QDAY.drain.stolenQor} QOR stolen from the twin · 0 from Wicketgate` },
     { href: "/redteam", title: "Red team", line: "Every attack we could think of, replayed against the live pool at the block of a real exit.", big: <>{REDTEAM.passed}<small>/ {REDTEAM.total}</small></>, bigLabel: "attacks refused", figure: `${REDTEAM.controls.length} honest controls accepted` },
     { href: "/stress", title: "Stress run", line: "Twenty exits from one batch until the watchers' stake was used up, then the next one refused.", big: <>{STRESS.secondsForAllExits}<small>s</small></>, bigLabel: `for ${STRESS.exits} exits`, figure: `${STRESS.qorPaid} QOR paid · the 21st refused` },
-    { href: "/fraud", title: "Fraud caught", line: "Two lying batches submitted on purpose, each caught by a watcher's fraud proof and the liar's bond slashed.", big: <>{secondsBetween(FRAUD_DEMO, 1, 2)}<small>s</small></>, bigLabel: "from lie to fraud proof", figure: `and ${WITHDRAWALS_ROOT_LIE.seconds} s for the second · 2,000 QOR slashed` },
+    { href: "/fraud", title: "Fraud caught", line: "Three forged batches staged by QoreChain at its Workshop 4, each rejected by our watchers in the block after it landed.", big: <>1<small>block</small></>, bigLabel: "from forged batch to rejection", figure: `our first demo, 16 Nov: ${secondsBetween(FRAUD_DEMO, 1, 2)} s` },
+    { href: "/fraud", title: "Other teams' rollups", line: "Our watchers re-execute every qledger-v1 rollup on the chain, not only ours, and challenge any batch that does not re-execute.", big: <>13<small>/ 17</small></>, bigLabel: "fraud proofs sent by our watchers on other teams' rollups", figure: "across 9 rollups · 6,500 QOR in challenger rewards" },
+    { href: repoFile("docs/AUDIT.md"), external: true, title: "QCAI audit", line: "QoreChain's own AI auditor, run and paid for on chain, scored the contracts and rated ExitPool quantum-safe.", big: <>78<small>/ 100</small></>, bigLabel: "ExitPool, QUANTUM-SAFE (QCAI)", figure: "AgentVault 82 · LaneHub 75 · docs/AUDIT.md" },
   ];
   return (
     <>
@@ -56,15 +58,22 @@ export function ProofIndex() {
         <p>Tests run on the live testnet contracts, each recorded with its transactions by the script that ran it. Nothing here is a mock-up.</p>
       </div>
       <div className="grid two proof-cards">
-        {cards.map((c, i) => (
-          <Link key={c.href} href={c.href} className="card proof-card">
-            <div className="fig"><span><b>Fig. 0{i + 1}</b> — {c.title}</span><span className="rule" /><span aria-hidden="true">→</span></div>
-            <div className="big">{c.big}</div>
-            <div className="big-label">{c.bigLabel}</div>
-            <p className="small muted">{c.line}</p>
-            <div className="small mono faint">{c.figure}</div>
-          </Link>
-        ))}
+        {cards.map((c, i) => {
+          const body = (
+            <>
+              <div className="fig"><span><b>Fig. 0{i + 1}</b> — {c.title}</span><span className="rule" /><span aria-hidden="true">{c.external ? "↗" : "→"}</span></div>
+              <div className="big">{c.big}</div>
+              <div className="big-label">{c.bigLabel}</div>
+              <p className="small muted">{c.line}</p>
+              <div className="small mono faint">{c.figure}</div>
+            </>
+          );
+          return c.external ? (
+            <a key={c.title} href={c.href} target="_blank" rel="noreferrer" className="card proof-card">{body}</a>
+          ) : (
+            <Link key={c.title} href={c.href} className="card proof-card">{body}</Link>
+          );
+        })}
       </div>
     </>
   );
@@ -104,12 +113,13 @@ export function QDay() {
       <Crumb>Q-Day</Crumb>
       <div className="page-head under-crumbs">
         <h1>Q-Day, simulated on chain</h1>
-        <p>
-          On Q-Day a quantum computer turns any secp256k1 public key into its private key. Watcher W4 was given a deliberately weak 40-bit classical
+        <p>A quantum computer cracks a watcher's classical key. Two pools, one difference: how they check signatures.</p>
+        <More>
+          <p>On Q-Day a quantum computer turns any secp256k1 public key into its private key. Watcher W4 was given a deliberately weak 40-bit classical
           key (the only simulated part) and a full-strength ML-DSA-87 key, and watched two pools that differ in one thing: <strong>ClassicalTwin</strong>{" "}
           checks its signature with <code>ecrecover</code>, like most bridges and fast-exit pools today; <strong>Wicketgate</strong> checks ML-DSA-87
-          inside the contract.
-        </p>
+          inside the contract.</p>
+        </More>
       </div>
       <Sources src={SOURCES.qday} />
 
@@ -177,11 +187,12 @@ export function RedTeam() {
       <Crumb>Red team</Crumb>
       <div className="page-head under-crumbs">
         <h1>{r.passed} of {r.total} attacks refused</h1>
-        <p>
-          Each attack is replayed against the live pool&apos;s real state at the block of a real exit, attestation or lane change, and must be refused by
+        <p>Every attack replayed against the live pool must be refused, and every honest transaction must still pass.</p>
+        <More>
+          <p>Each attack is replayed against the live pool&apos;s real state at the block of a real exit, attestation or lane change, and must be refused by
           the check written for it. The honest controls run the real transactions at the same blocks and must still be accepted, so a refusal is not
-          just a broken setup.
-        </p>
+          just a broken setup.</p>
+        </More>
       </div>
       <Sources src={SOURCES.redteam} />
       <div className="grid stats">
@@ -263,11 +274,12 @@ export function Stress() {
       <Crumb>Stress run</Crumb>
       <div className="page-head under-crumbs">
         <h1>{s.exits} exits, {s.qorPaid} QOR in {s.secondsForAllExits} seconds</h1>
-        <p>
-          All from one batch of <Link href={`/r/${s.rollupId}/${s.batchIndex}`} className="mono">{s.rollupId}</Link> #{s.batchIndex}. The pool may never
+        <p>Twenty exits from one batch, until the watchers' stake ran out. The 21st was refused.</p>
+        <More>
+          <p>All from one batch of <Link href={`/r/${s.rollupId}/${s.batchIndex}`} className="mono">{s.rollupId}</Link> #{s.batchIndex}. The pool may never
           advance more than the stake its confirming watchers lock behind a batch: here {s.coverQor} QOR. It paid until that cover was used up, then
-          refused the next exit with <code>{s.extraExit.result}</code>.
-        </p>
+          refused the next exit with <code>{s.extraExit.result}</code>.</p>
+        </More>
       </div>
       <Sources src={SOURCES.stress} />
       <div className="grid stats">
@@ -332,10 +344,11 @@ export function Fraud() {
       <Crumb>Fraud caught</Crumb>
       <div className="page-head under-crumbs">
         <h1>Who catches fraud on QoreChain</h1>
-        <p>
-          An optimistic rollup is only safe if someone re-executes every batch and challenges a wrong one inside the window. Here is every fraud proof
-          the chain has upheld, on every rollup, whose watcher sent it, and how fast; then our first two demos.
-        </p>
+        <p>Every fraud proof the chain has upheld, who sent it and how fast.</p>
+        <More>
+          <p>An optimistic rollup is only safe if someone re-executes every batch and challenges a wrong one inside the window. Here is every fraud proof
+          the chain has upheld, on every rollup, whose watcher sent it, and how fast; then our first two demos.</p>
+        </More>
       </div>
       <FraudLedger />
       <div className="section section-head" style={{ marginBottom: 0 }}>
@@ -386,10 +399,12 @@ export function Fraud() {
             ))}
           </ol>
         </div>
-        <p className="small muted">
-          Batch 12 of the same rollup, submitted by an account that is not ours, carries the same kind of wrong withdrawals root; it finalised before it
-          was challenged (<Link href="/r/wicketgate-pay/12">batch 12</Link>). The cause has been reported to QoreChain privately.
-        </p>
+        <p className="small muted">Batch 12 finalised unchallenged because of a reader bug that QoreChain has since fixed.</p>
+        <More label="What happened">
+          <p>Batch 12 of the same rollup, submitted by an account that is not ours, carries the same kind of wrong withdrawals root; it finalised before it
+          was challenged (<Link href="/r/wicketgate-pay/12">batch 12</Link>). It was posted inside a wrapper that blinded every watcher using the RDK&apos;s
+          reader; QoreChain fixed the reader in RDK 0.9.1 the same day, and our readers have handled every wrapper since.</p>
+        </More>
       </div>
     </>
   );

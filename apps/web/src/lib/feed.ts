@@ -1,5 +1,7 @@
 // Types and fetchers for the public watcher feed and the metrics file.
-import { FEED_BASE, METRICS_URL } from "./config";
+import { FEED_BASE } from "./config";
+// Bundled with each build, so every deployment shows the figures of its own commit.
+import metricsJson from "../../../../docs/metrics.json";
 
 export interface FeedIndex {
   version: number;
@@ -135,7 +137,7 @@ async function getJson<T>(url: string): Promise<T> {
 
 export const fetchIndex = () => getJson<FeedIndex>(`${FEED_BASE}/index.json`);
 export const fetchRollup = (file: string) => getJson<RollupFeed>(`${FEED_BASE}/${file}`);
-export const fetchMetrics = () => getJson<Metrics>(METRICS_URL);
+export const fetchMetrics = async () => metricsJson as unknown as Metrics;
 
 /** Status of a batch as the board shows it, worst first. */
 export type BatchState = "mismatch" | "contested" | "pending" | "confirmed" | "match";

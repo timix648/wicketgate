@@ -11,7 +11,7 @@ import { deriveExits, type LiveExit } from "../lib/events";
 import { batchState, type Batch, type RollupFeed, type Withdrawal } from "../lib/feed";
 import { useAllRollups, useEvents } from "../lib/queries";
 import { ago, dateTime, duration, qorFromUqor, qorFromWei } from "../lib/format";
-import { ErrorBox, Hash, Loading, Pill } from "../components/ui";
+import { ErrorBox, Hash, Loading, Pill, More } from "../components/ui";
 import { ExitStatusPill } from "./Exits";
 
 interface Found {
@@ -34,10 +34,11 @@ export function Track() {
       <div className="page-head">
         <div className="eyebrow">Exits</div>
         <h1>Track an exit</h1>
-        <p>
-          Paste the address that receives the money (the beneficiary) or an exit address, as <code>0x…</code> or <code>qor1…</code>. You will see every
-          withdrawal and instant exit linked to it, and where each one is now.
-        </p>
+        <p>Paste a <code>0x…</code> or <code>qor1…</code> address to follow its withdrawals.</p>
+        <More>
+          <p>Paste the address that receives the money (the beneficiary) or an exit address, as <code>0x…</code> or <code>qor1…</code>. You will see every
+          withdrawal and instant exit linked to it, and where each one is now.</p>
+        </More>
       </div>
       <form
         className="row"

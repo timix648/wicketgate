@@ -47,7 +47,7 @@ import {
   type Unlocked,
   type VaultRecord,
 } from "../lib/wallet/vault";
-import { Hash, Loading, Pill } from "../components/ui";
+import { Hash, Loading, Pill, More } from "../components/ui";
 
 const DEFAULT_ROLLUP = "wicketgate-pay";
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -117,10 +117,11 @@ export function Wallet() {
       <div className="page-head">
         <div className="eyebrow">Use</div>
         <h1>Wallet</h1>
-        <p>
-          Your QoreX wallet signs one thing: the deposit into a rollup. Transfers and withdrawals inside the rollup are signed by a rollup key made
-          in this browser, and the instant exit is taken for you by Wicketgate&apos;s exit relay. Your recovery phrase is never asked for.
-        </p>
+        <p>QoreX signs only your deposit. Everything after that is signed in this browser and needs no recovery phrase.</p>
+        <More>
+          <p>Your QoreX wallet signs one thing: the deposit into a rollup. Transfers and withdrawals inside the rollup are signed by a rollup key made
+          in this browser, and the instant exit is taken for you by Wicketgate&apos;s exit relay. Your recovery phrase is never asked for.</p>
+        </More>
       </div>
 
       <Section n={1} title="Connect QoreX">
@@ -272,10 +273,11 @@ function CreateOrRestore({ onReady }: { onReady: (r: VaultRecord, k: Unlocked) =
       </div>
       {mode === "create" ? (
         <>
-          <p className="small muted" style={{ margin: 0 }}>
-            A new key is made from 32 random bytes in this browser. It is stored here, encrypted with your passphrase, and never sent anywhere. You
-            will download a backup file next: <strong>losing both this browser&apos;s data and the backup loses your rollup balance.</strong>
-          </p>
+          <p className="small muted" style={{ margin: 0 }}>Your key is made and kept in this browser, encrypted. <strong>Keep the backup file: losing it and this browser's data loses your balance.</strong></p>
+          <More label="About this key">
+            <p>A new key is made from 32 random bytes in this browser. It is stored here, encrypted with your passphrase, and never sent anywhere. You
+            will download a backup file next: <strong>losing both this browser&apos;s data and the backup loses your rollup balance.</strong></p>
+          </More>
           <input className="input" type="password" autoComplete="new-password" placeholder={`Passphrase (at least ${MIN_PASSPHRASE} characters)`} value={pass} onChange={(e) => setPass(e.target.value)} />
           <input className="input" type="password" autoComplete="new-password" placeholder="Passphrase again" value={pass2} onChange={(e) => setPass2(e.target.value)} />
           <div className="row">
@@ -395,8 +397,7 @@ function BalanceView({ record, feed, rollupId }: { record: VaultRecord; feed?: R
       <div className="grid" style={{ gap: 6 }}>
         <div className="stat"><div className="value">{qorFromUqor((deposits - spent).toString())}<small>QOR, estimated</small></div></div>
         <p className="small muted" style={{ margin: 0 }}>
-          The watcher feed has not published account balances for this rollup yet, so this is an estimate from this browser&apos;s own deposits
-          and payments. It switches to the balance the watchers computed as soon as the feed carries it.
+          Estimated from this browser&apos;s own deposits and payments until the watchers publish balances.
         </p>
       </div>
     );
@@ -831,10 +832,11 @@ function PayQorexRequest() {
             <Pill tone="ok" title="The public key in the link hashes to the receiving address, so the link cannot name someone else's key">Recipient key verified ✓</Pill>
             <button className="btn" disabled={busy} onClick={go}>{busy ? "Paying…" : "Pay this request"}</button>
           </div>
-          <p className="small muted" style={{ margin: "6px 0 0" }}>
-            The key in this link belongs to the receiving address. The amount&apos;s signature is checked by QoreX when paid there; QoreX hasn&apos;t
-            published its signed format for other wallets yet, so this page cannot check it. Make sure the amount is the one you expect.
-          </p>
+          <p className="small muted" style={{ margin: "6px 0 0" }}>Check the amount yourself: this page cannot verify its signature yet.</p>
+          <More label="Why">
+            <p>The key in this link belongs to the receiving address. The amount&apos;s signature is checked by QoreX when paid there; QoreX hasn&apos;t
+            published its signed format for other wallets yet, so this page cannot check it. Make sure the amount is the one you expect.</p>
+          </More>
         </>
       )}
       {out && <div className={`banner ${out.ok ? "ok" : "warn"}`} style={{ marginTop: 8 }}><div className="small">{out.text}</div></div>}

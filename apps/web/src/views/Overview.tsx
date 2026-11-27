@@ -56,8 +56,7 @@ export function Overview() {
             <span className="dim">not seven days.</span>
           </h1>
           <p className="lede">
-            Independent watchers re-execute every rollup batch and sign what they found with ML-DSA-87 post-quantum keys, stake behind it. A pool pays
-            your withdrawal from a confirmed batch at once; the chain repays the pool when the batch is final.
+            Watchers re-check every rollup batch and sign it with post-quantum keys. A pool pays you from a checked batch straight away.
           </p>
           <div className="hero-actions">
             <Link href="/wallet" className="btn">Withdraw instantly →</Link>
@@ -78,32 +77,32 @@ export function Overview() {
       <section className="cr-section">
         <Fig n="02" label="The way out" meta="batch on chain → money in hand, median" />
         <h2 className="fig-title">The same withdrawal, three ways.</h2>
-        <p className="fig-sub">Bars are on a log scale; at a linear one the instant exit would not show up at all.</p>
+        <p className="fig-sub">Log scale: on a normal one the instant exit would be invisible.</p>
         <Ways m={m} error={metrics.error} live={live.rows} />
       </section>
 
       <section className="cr-section">
         <Fig n="03" label="The machine" meta="what happens between the batch and the payout" />
         <h2 className="fig-title">Nobody is trusted. Everything is re-checked.</h2>
-        <p className="fig-sub">Five steps, every one on chain and every one counted live below.</p>
+        <p className="fig-sub">Five steps, all on chain, counted live.</p>
         <Machine
           steps={[
-            { title: "Batch posted", body: "A rollup posts a qledger-v1 batch to QoreChain. Its challenge window opens.", live: batches.length ? <>{batches.length}<small>batches, {rollups.length} rollups</small></> : undefined },
-            { title: "Re-executed", body: "Every watcher replays the batch from the chain's inbox and compares the state root.", live: batches.length ? <>{matching}<small>/ {batches.length} match</small></> : undefined },
-            { title: "Signed, post-quantum", body: "Two staked watchers sign it with ML-DSA-87; the contract checks each signature.", live: live.attested !== undefined ? <>{live.attested}<small>attestations</small></> : undefined },
-            { title: "Pool pays", body: "The pool advances the withdrawal at once, against the watchers' stake.", live: !live.loading ? <>{live.rows.length}<small>instant exits</small></> : undefined },
-            { title: "Chain repays", body: "When the batch is final the chain pays the exit address; the pool sweeps it back.", live: !live.loading ? <>{repaid}<small>/ {live.rows.length} repaid</small></> : undefined },
+            { title: "Batch posted", body: "A rollup posts a batch to QoreChain.", live: batches.length ? <>{batches.length}<small>batches, {rollups.length} rollups</small></> : undefined },
+            { title: "Re-executed", body: "Every watcher replays it and checks the result.", live: batches.length ? <>{matching}<small>/ {batches.length} match</small></> : undefined },
+            { title: "Signed, post-quantum", body: "Two staked watchers sign it, post-quantum.", live: live.attested !== undefined ? <>{live.attested}<small>attestations</small></> : undefined },
+            { title: "Pool pays", body: "The pool pays you at once.", live: !live.loading ? <>{live.rows.length}<small>instant exits</small></> : undefined },
+            { title: "Chain repays", body: "When the batch is final, the pool is repaid.", live: !live.loading ? <>{repaid}<small>/ {live.rows.length} repaid</small></> : undefined },
           ]}
         />
       </section>
 
       <section className="cr-section">
-        <Fig n="04" label="Caught live" meta="21 Nov 2026 · a rollup we do not run" />
+        <Fig n="04" label="Caught live" meta="27 Nov 2026 · QoreChain Workshop 4" />
         <LeadFinding />
       </section>
 
       <section className="cr-section">
-        <Fig n="05" label="By the numbers" meta={m ? `since 16 Nov · recomputed ${ago(m.generatedAt)}` : "since 16 Nov"} />
+        <Fig n="05" label="By the numbers" meta={m ? `every pool version since 16 Nov · recomputed ${ago(m.generatedAt)}` : "every pool version since 16 Nov"} />
         {metrics.error ? (
           <ErrorBox error={metrics.error} />
         ) : !m ? (
@@ -111,22 +110,22 @@ export function Overview() {
         ) : (
           <div className="grid stats">
             <Stat
-              label="Paid out instantly"
+              label="Paid out instantly, all pools"
               value={num(m.money.qorPaidInstantly, 0)}
               unit="QOR"
-              sub={<>{m.speed.instantExits} exits; {m.money.advancesRepaid} of {m.money.advancesDue} repaid by the chain, {m.money.defaults} defaults</>}
+              sub={<>{m.speed.instantExits} exits · {m.money.advancesRepaid}/{m.money.advancesDue} repaid · {m.money.defaults} defaults</>}
               source={METRICS_SOURCE}
             />
             <Stat
               label="Batches re-executed"
               value={<>{m.verification.matches}<small>/ {m.verification.batchesReExecuted} match</small></>}
-              sub={<>across {m.verification.rollupsWatched} rollups, {m.verification.rollupsWeDoNotRun} created by other accounts</>}
+              sub={<>{m.verification.rollupsWatched} rollups, {m.verification.rollupsWeDoNotRun} not ours</>}
               source={METRICS_SOURCE}
             />
             <Stat
               label="Post-quantum attestations"
               value={m.postQuantum.attestationsVerifiedOnChain}
-              sub={<>ML-DSA-87, checked inside the contract; {m.postQuantum.classicalSignatureChecksInContracts} classical signature checks</>}
+              sub="ML-DSA-87, checked by the contract"
               source={METRICS_SOURCE}
             />
             <Stat
@@ -212,7 +211,7 @@ function PaidCard({ rows, loading, error, m }: { rows: ExitRow[]; loading: boole
   return (
     <div className="paid-card" aria-label="QOR paid out instantly">
       <div className="cap">
-        <span className="live-dot" /> QOR paid out instantly <span className="spacer" />
+        <span className="live-dot" /> QOR paid out instantly · pools live now <span className="spacer" />
         <Link href="/exits">all exits →</Link>
       </div>
       {error ? (
@@ -397,31 +396,39 @@ function LiveStrip({ rollups }: { rollups: RollupFeed[] }) {
 // ------------------------------------------------------------- lead finding
 
 /**
- * The watchtower doing its job on someone else's rollup (PROOF.md, 21 Nov 2026). LedgerPump staged
- * this fraud on purpose to show their rollup can be policed; it was, by a watcher they did not run.
+ * QoreChain's own Workshop 4 (27 Nov 2026): the organiser staged three forged batches on its rollup
+ * qday-w4-zvtdw, and Wicketgate's watchers rejected each one in the block after it landed.
  */
-const LEDGERPUMP = {
-  forged: "9DF2AFEB1A24EBBCE80B3CF7DA164DFB712C4CC2B35E0AB56117EB57CB193B62",
-  challenge: "C93AB320110D41FFB5FC448195B05A5CD4803223FD0CB3C8224E4B7B3BFFA660",
-  log: "https://github.com/lahdlahd/ledgerpump/blob/main/docs/TESTNET_LOG.md",
-};
+const WORKSHOP4 = [
+  { forged: "9B3745AD2FA3E7168FD171FD1024FB0467265C30F54728B4153BEBF40CCE6137", rejected: "E5CA77A792210EA7D5D8F75457D122A3C01572035ADC32B1E63631AA133A8FA9", by: "DAB0S" },
+  { forged: "896F0BAA461B4DF9B325B9B2A736FC130CB55A1C2EDB5A06657E16BD1FC657A3", rejected: "E97838D81F46081159131836169B57D683248911A352CE7969A95504B183D277", by: "DAB0S" },
+  { forged: "42C9220E9A649D5254E286A0FFD9F015DF352C86BE2A82554920424ADB1DBD7C", rejected: "4598867D19BCA3407176832FE32A263AE52FE44507C473E4AFDB152E65A81B40", by: "W2" },
+];
 
 function LeadFinding() {
   return (
     <div className="caught">
       <Pill tone="ok">Caught live</Pill>
-      <h2>A wrong batch on LedgerPump&apos;s rollup was challenged <em>12 seconds</em> after it was posted.</h2>
+      <h2>The organiser staged three forged batches. Each was rejected <em>one block</em> after it landed.</h2>
       <p>
-        LedgerPump, another team in the fest, staged a fraud demo on their own rollup: a batch with one byte of its state root flipped. Our watcher W1,
-        which re-executes every rollup on QoreChain, found it and sent the fraud proof on its own, the only challenge on chain. The chain rejected the
-        batch and slashed the 1,000 QOR bond, 500 burned and 500 paid to W1. Nobody on our team acted; we learned of it from W1&apos;s alert.
+        At its Workshop 4, QoreChain posted three forged batches to its own rollup. Our watchers caught every one in the next block.
+      </p>
+      <div className="forgeries">
+        {WORKSHOP4.map((f, i) => (
+          <div key={f.forged} className="forgery">
+            <span className="k">Forgery {i + 1}</span>
+            <span className="muted">forged <Hash value={f.forged} tx /></span>
+            <span className="muted">rejected by <strong className="hot">{f.by}</strong> <Hash value={f.rejected} tx /></span>
+            <span className="blk">+1 block</span>
+          </div>
+        ))}
+      </div>
+      <p className="tally">
+        On other teams&apos; rollups, <strong>13 of the 17</strong> fraud proofs ever upheld came from our watchers.
       </p>
       <div className="facts">
-        <span className="muted">forged batch <Hash value={LEDGERPUMP.forged} tx /></span>
-        <span className="muted">W1&apos;s challenge <Hash value={LEDGERPUMP.challenge} tx /></span>
-        <a href={LEDGERPUMP.log} target="_blank" rel="noreferrer">LedgerPump&apos;s own log ↗</a>
-        <a href={repoFile("PROOF.md")} target="_blank" rel="noreferrer">PROOF.md ↗</a>
         <Link href="/fraud">Every fraud caught →</Link>
+        <a href={repoFile("PROOF.md")} target="_blank" rel="noreferrer">PROOF.md ↗</a>
       </div>
     </div>
   );

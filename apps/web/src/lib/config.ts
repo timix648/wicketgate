@@ -14,8 +14,6 @@ export const NET = {
 
 /** The watcher feed, published every 5 minutes by the team's watcher. */
 export const FEED_BASE = "https://raw.githubusercontent.com/timix648/wicketgate-feed/main";
-/** Headline figures recomputed from chain data by `pnpm metrics`. */
-export const METRICS_URL = "https://raw.githubusercontent.com/timix648/wicketgate/main/docs/metrics.json";
 export const REPO_URL = "https://github.com/timix648/wicketgate";
 
 /** A file in the repository on main, for "source" links under figures. */

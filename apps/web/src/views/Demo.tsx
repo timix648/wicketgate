@@ -1,5 +1,6 @@
 "use client";
 
+import { More } from "../components/ui";
 import { useEffect, useState } from "react";
 import { NET } from "../lib/config";
 
@@ -57,11 +58,12 @@ export function Demo() {
       <div className="page-head">
         <div className="eyebrow">Exits</div>
         <h1>Try a live instant exit</h1>
-        <p>
-          One click, no wallet. A demo account makes a real 0.5 QOR withdrawal from the <code>wicketgate-pay</code> rollup on QoreChain testnet. You watch
+        <p>One click, no wallet: watch a real 0.5 QOR withdrawal get paid in seconds instead of an hour.</p>
+        <More>
+          <p>One click, no wallet. A demo account makes a real 0.5 QOR withdrawal from the <code>wicketgate-pay</code> rollup on QoreChain testnet. You watch
           it routed to the cheapest pool, batched, re-executed and confirmed by staked watchers with ML-DSA-87 signatures the chain verifies, and paid
-          before the batch can finalise. The normal way waits out the rollup&apos;s <strong>3,600 s</strong> challenge window (7 days on a default rollup).
-        </p>
+          before the batch can finalise. The normal way waits out the rollup&apos;s <strong>3,600 s</strong> challenge window (7 days on a default rollup).</p>
+        </More>
       </div>
       <div className="card">
         <div className="demo-head">

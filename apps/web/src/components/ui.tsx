@@ -132,3 +132,13 @@ export function ErrorBox({ error }: { error: unknown }) {
   const msg = error instanceof Error ? error.message : String(error);
   return <div className="card error-box">Could not load: {msg}</div>;
 }
+
+/** The long explanation, folded away: the page leads with one short line and keeps the detail one click off. */
+export function More({ label = "How it works", children }: { label?: string; children: ReactNode }) {
+  return (
+    <details className="more">
+      <summary>{label}</summary>
+      <div className="more-body">{children}</div>
+    </details>
+  );
+}

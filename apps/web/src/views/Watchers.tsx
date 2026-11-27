@@ -7,7 +7,7 @@ import { useAllRollups, useEvents, usePool, useWatchers } from "../lib/queries";
 import { deriveWatcherAddresses } from "../lib/events";
 import { KNOWN_WATCHERS, REPO_URL } from "../lib/config";
 import { duration, qorFromWei } from "../lib/format";
-import { ErrorBox, Hash, Loading, Pill, Stat } from "../components/ui";
+import { ErrorBox, Hash, Loading, Pill, Stat, More } from "../components/ui";
 
 /** Batch 20 of wicketgate-pay, confirmed by W2 and W5 while W1 was restarting (PROOF.md, 22 Nov 2026). */
 const ONE_DOWN = {
@@ -54,11 +54,12 @@ export function Watchers() {
       <div className="page-head">
         <div className="eyebrow">Network</div>
         <h1>Watchers</h1>
-        <p>
-          A watcher re-executes every batch and, when the roots match, signs an attestation with its ML-DSA-87 key. Its stake backs what it
+        <p>Watchers re-check each batch, sign it with a post-quantum key, and put stake behind what they sign.</p>
+        <More>
+          <p>A watcher re-executes every batch and, when the roots match, signs an attestation with its ML-DSA-87 key. Its stake backs what it
           signs: if the pool advances against a batch that never pays out, the confirming watchers' locked stake repays it. Anyone can run one,
-          see <a href={`${REPO_URL}/blob/main/docs/WATCHERS.md`} target="_blank" rel="noreferrer">docs/WATCHERS.md</a>.
-        </p>
+          see <a href={`${REPO_URL}/blob/main/docs/WATCHERS.md`} target="_blank" rel="noreferrer">docs/WATCHERS.md</a>.</p>
+        </More>
       </div>
 
       <div className="grid stats">
@@ -134,19 +135,21 @@ export function Watchers() {
       <div className="section grid two">
         <div className="card">
           <h3>Two readers, so one bug cannot blind every watcher</h3>
-          <p className="small muted" style={{ marginTop: 0 }}>
-            A watcher first has to read each rollup&apos;s posts back from the main chain. W1 and W2 use the RDK&apos;s reader; W5 uses Wicketgate&apos;s
+          <p className="small muted" style={{ marginTop: 0 }}>W1 and W2 use the RDK&apos;s reader; W5 uses our own.</p>
+          <More label="Details">
+            <p>A watcher first has to read each rollup&apos;s posts back from the main chain. W1 and W2 use the RDK&apos;s reader; W5 uses Wicketgate&apos;s
             independent one, which finds each post by the hash the chain committed to, wherever it sits in the transaction. On the wrapped post behind
-            batch 12 of <span className="mono">wicketgate-pay</span>, the RDK reader as shipped could not match the post; both of ours read it byte for byte.
-          </p>
+            batch 12 of <span className="mono">wicketgate-pay</span>, the RDK reader as shipped could not match the post; both of ours read it byte for byte.</p>
+          </More>
           <a className="small" href={`${REPO_URL}/blob/main/docs/WATCHERS.md`} target="_blank" rel="noreferrer">How the readers work ↗</a>
         </div>
         <div className="card">
           <h3>Quorum held with a watcher down</h3>
-          <p className="small muted" style={{ marginTop: 0 }}>
-            Two of the three team watchers must agree before the pool pays against a batch. On 22 November, with W1 down for a restart, batch 20 of{" "}
-            <Link href="/r/wicketgate-pay/20" className="mono">wicketgate-pay</Link> was confirmed by W2 and W5.
-          </p>
+          <p className="small muted" style={{ marginTop: 0 }}>On 22 Nov, with W1 down, W2 and W5 still confirmed batch 20.</p>
+          <More label="Details">
+            <p>Two of the three team watchers must agree before the pool pays against a batch. On 22 November, with W1 down for a restart, batch 20 of{" "}
+            <Link href="/r/wicketgate-pay/20" className="mono">wicketgate-pay</Link> was confirmed by W2 and W5.</p>
+          </More>
           <dl className="kv small">
             <dt>W2 attests</dt><dd><Hash value={ONE_DOWN.w2} /></dd>
             <dt>W5 attests, confirming</dt><dd><Hash value={ONE_DOWN.w5} /></dd>
@@ -157,21 +160,23 @@ export function Watchers() {
 
       <div className="section card">
         <h3>Run one yourself</h3>
-        <p className="small muted" style={{ marginTop: 0 }}>
-          Watching needs no key: the watcher rebuilds every rollup from public chain data. Signing attestations needs an ML-DSA-87 key registered on chain
-          and 5 QOR of stake. Any watcher that joins the registry appears in the table above, under its own operator.
-        </p>
+        <p className="small muted" style={{ marginTop: 0 }}>Anyone can run one: an ML-DSA-87 key and 5 QOR of stake.</p>
+        <More label="Details">
+          <p>Watching needs no key: the watcher rebuilds every rollup from public chain data. Signing attestations needs an ML-DSA-87 key registered on chain
+          and 5 QOR of stake. Any watcher that joins the registry appears in the table above, under its own operator.</p>
+        </More>
         <a className="small" href={`${REPO_URL}/blob/main/docs/WATCHERS.md`} target="_blank" rel="noreferrer">docs/WATCHERS.md ↗</a>
       </div>
 
       <div className="section card">
         <h3>Why post-quantum keys matter here</h3>
-        <p className="small muted" style={{ margin: 0 }}>
-          ExitPool checks every attestation with the chain's ML-DSA-87 precompile and has no classical signature check at all. In the{" "}
+        <p className="small muted" style={{ margin: 0 }}>The pool only accepts post-quantum signatures, so a cracked classical key gets nothing.</p>
+        <More label="Details">
+          <p>ExitPool checks every attestation with the chain's ML-DSA-87 precompile and has no classical signature check at all. In the{" "}
           <a href={`${REPO_URL}/blob/main/docs/QDAY.md`} target="_blank" rel="noreferrer">Q-Day simulation</a>, watcher W4's classical key was
           cracked in 49 seconds: an <code>ecrecover</code> twin of the pool was drained, and Wicketgate refused the same key with{" "}
-          <code>BadSignature</code>. See the <Link href="/exits">instant exits</Link> those attestations paid for.
-        </p>
+          <code>BadSignature</code>. See the <Link href="/exits">instant exits</Link> those attestations paid for.</p>
+        </More>
       </div>
     </>
   );
