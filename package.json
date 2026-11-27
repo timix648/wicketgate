@@ -22,7 +22,8 @@
     "watcher:onboard": "cd packages/scripts && tsx src/onboard-watcher.ts",
     "deploy:v3": "cd packages/scripts && tsx src/deploy-v3.ts",
     "keeper": "cd packages/scripts && tsx src/keeper.ts",
-    "report:equivocation": "cd packages/scripts && tsx src/report-equivocation.ts"
+    "report:equivocation": "cd packages/scripts && tsx src/report-equivocation.ts",
+    "judge": "cd packages/scripts && tsx src/judge.ts"
   },
   "devDependencies": {
     "typescript": "5.6.3",
