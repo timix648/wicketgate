@@ -1,0 +1,36 @@
+// GET /api/events?set=main|lanes: every ExitPool and WatcherRegistry event since deployment (main pools,
+// or the LaneHub lanes' pools), read on the server and kept current, so a first visit does not make the
+// browser scan the whole history (dozens of eth_getLogs calls; 14 s or more cold). The browser then reads
+// only the blocks after this snapshot. An old copy is served at once and refreshed after the response.
+import { NextResponse, after } from "next/server";
+import { eventsToJson, fetchEvents, type EventLog, type EventSet } from "../../../lib/events";
+import { MAIN_POOLS, POOLS } from "../../../lib/config";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
+
+const FRESH_MS = 30_000;
+const state: Record<EventSet, { log?: EventLog; at: number; inflight?: Promise<void> }> = { main: { at: 0 }, lanes: { at: 0 } };
+const poolsOf = (set: EventSet) => (set === "lanes" ? POOLS.filter((p) => p.kind === "lane") : MAIN_POOLS);
+
+function refresh(set: EventSet) {
+  const s = state[set];
+  s.inflight ??= fetchEvents(s.log, poolsOf(set))
+    .then((log) => { s.log = log; s.at = Date.now(); })
+    .finally(() => { s.inflight = undefined; });
+  return s.inflight;
+}
+
+export async function GET(req: Request) {
+  const set: EventSet = new URL(req.url).searchParams.get("set") === "lanes" ? "lanes" : "main";
+  try {
+    const s = state[set];
+    if (!s.log) await refresh(set);
+    else if (Date.now() - s.at > FRESH_MS) after(() => refresh(set).catch(() => {}));
+    return new NextResponse(eventsToJson(s.log!), {
+      headers: { "content-type": "application/json", "cache-control": "public, s-maxage=30, stale-while-revalidate=3600" },
+    });
+  } catch (e: any) {
+    return NextResponse.json({ error: String(e?.shortMessage ?? e?.message ?? e) }, { status: 502, headers: { "cache-control": "no-store" } });
+  }
+}

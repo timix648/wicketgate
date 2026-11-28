@@ -328,7 +328,16 @@ export async function swapRoutes(amountUqor: bigint): Promise<(TokenRoute & { am
   const info = async (denom: string) => {
     if (meta.has(denom)) return meta.get(denom)!;
     const addr = denom.replace(/^erc20:/, "") as Address;
-    const [symbol, decimals] = await Promise.all([client.readContract({ address: addr, abi: erc20Abi, functionName: "symbol" }), client.readContract({ address: addr, abi: erc20Abi, functionName: "decimals" })]).catch(() => [denom.slice(0, 12), 0] as const);
+    // A token's name and decimals are needed to quote and to bound the swap; a guessed value (decimals 0)
+    // would mis-size both. So retry a slow RPC, and if it keeps failing, fail the quote: the swap box
+    // retries by itself rather than offering a swap built on wrong numbers.
+    let got: readonly [unknown, unknown] | undefined;
+    for (let i = 0; i < 3 && !got; i++) {
+      got = await Promise.all([client.readContract({ address: addr, abi: erc20Abi, functionName: "symbol" }), client.readContract({ address: addr, abi: erc20Abi, functionName: "decimals" })]).catch(() => undefined);
+      if (!got) await new Promise((r) => setTimeout(r, 600 * (i + 1)));
+    }
+    if (!got) throw new WalletError(`Could not read token ${addr.slice(0, 10)}…'s name and decimals from the chain; retrying`);
+    const [symbol, decimals] = got;
     const m = { symbol: String(symbol), decimals: Number(decimals) };
     meta.set(denom, m);
     return m;

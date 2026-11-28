@@ -2,6 +2,7 @@
 // rdk_fraud_upheld events), with the challenger named when it is one of Wicketgate's watchers.
 // Read server-side (the chain's REST sends no CORS headers), politely, and cached for 10 minutes.
 import { NET } from "../../../lib/config";
+import { after } from "next/server";
 import { guarded, json } from "../../../lib/server/http";
 
 export const dynamic = "force-dynamic";
@@ -28,9 +29,23 @@ async function get(url: string) {
   throw new Error(`the chain did not answer ${url}`);
 }
 
+let inflight: Promise<unknown> | undefined;
+
+// Serve the last copy at once and refresh it after the response (only a fresh server's first request waits).
 export async function GET() {
   return guarded(async () => {
-    if (cache && Date.now() - cache.at < 10 * 60_000) return json(cache.body);
+    if (cache) {
+      if (Date.now() - cache.at > 10 * 60_000) after(() => { inflight ??= build().catch(() => {}).finally(() => { inflight = undefined; }); return inflight; });
+      return json(cache.body);
+    }
+    inflight ??= build().finally(() => { inflight = undefined; });
+    await inflight;
+    return json(cache!.body);
+  });
+}
+
+async function build() {
+  {
     const rollups = ((await get(`${NET.rest}/qorechain/rdk/v1/rollups`)) as any).rollups as any[];
     const rows: any[] = [];
     for (const ro of rollups) {
@@ -74,6 +89,5 @@ export async function GET() {
       rows,
     };
     cache = { at: Date.now(), body };
-    return json(body);
-  });
+  }
 }

@@ -1,7 +1,7 @@
-import { POOLS } from "./config";
+import { MAIN_POOLS, POOLS } from "./config";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keccak256, toHex } from "viem";
-import { deriveLanes, fetchEvents, type EventLog } from "./events";
+import { deriveLanes, fetchEventsFast, type EventLog } from "./events";
 import type { Address } from "viem";
 import { fetchIndex, fetchMetrics, fetchRollup, type RollupFeed } from "./feed";
 import { fetchBatch, fetchPool, fetchWatcher } from "./chain";
@@ -46,7 +46,7 @@ export function useEvents() {
   const qc = useQueryClient();
   return useQuery({
     queryKey: ["events"],
-    queryFn: () => fetchEvents(qc.getQueryData<EventLog>(["events"])),
+    queryFn: () => fetchEventsFast(qc.getQueryData<EventLog>(["events"]), "main", MAIN_POOLS),
     refetchInterval: 30_000,
     staleTime: 20_000,
   });
@@ -57,7 +57,7 @@ export function useLaneEvents() {
   const qc = useQueryClient();
   return useQuery({
     queryKey: ["lane-events"],
-    queryFn: () => fetchEvents(qc.getQueryData<EventLog>(["lane-events"]), POOLS.filter((p) => p.kind === "lane")),
+    queryFn: () => fetchEventsFast(qc.getQueryData<EventLog>(["lane-events"]), "lanes", POOLS.filter((p) => p.kind === "lane")),
     refetchInterval: 60_000,
     staleTime: 30_000,
   });

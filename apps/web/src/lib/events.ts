@@ -91,6 +91,30 @@ export async function fetchEvents(prev?: EventLog, pools: PoolDeployment[] = MAI
 
 export const eventTime = (log: EventLog, e: ChainEvent) => log.blockTimes[String(e.block)];
 
+// ---------- the server's snapshot (GET /api/events) ----------
+// The full scan since deployment is dozens of 10,000-block eth_getLogs calls plus timestamp lookups:
+// done once on the server and kept current there, so a first visit loads one snapshot and the browser
+// only reads the blocks after it. If the route fails, the browser scans by itself as before.
+
+/** JSON with bigints kept (event args carry uint256 values). */
+export const eventsToJson = (log: EventLog) =>
+  JSON.stringify(log, (_k, v) => (typeof v === "bigint" ? { $b: v.toString() } : v));
+const eventsFromJson = (text: string): EventLog =>
+  JSON.parse(text, (_k, v) => (v && typeof v === "object" && typeof v.$b === "string" && Object.keys(v).length === 1 ? BigInt(v.$b) : v));
+
+export type EventSet = "main" | "lanes";
+
+/** Events for the page: the server's snapshot first (then only new blocks), or a full scan if it is unavailable. */
+export async function fetchEventsFast(prev: EventLog | undefined, set: EventSet, pools: PoolDeployment[]): Promise<EventLog> {
+  if (!prev) {
+    try {
+      const r = await fetch(`/api/events?set=${set}`);
+      if (r.ok) prev = eventsFromJson(await r.text());
+    } catch {}
+  }
+  return fetchEvents(prev, pools);
+}
+
 // ---------- derived views ----------
 
 export type ExitStatus = "open" | "settled" | "recovered" | "defaulted";
