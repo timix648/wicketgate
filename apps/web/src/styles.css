@@ -636,3 +636,5 @@ hr { border: 0; border-top: 1px solid var(--border); }
 .more-body p { margin: 0 0 10px; }
 .more-body p:last-child { margin-bottom: 0; }
 .page-head .lede-short { font-size: 17px; color: var(--text); opacity: 0.85; }
+/* a batch the chain rejected after a fraud proof: hollow green, the system working */
+.strip .s-caught { background: transparent; box-shadow: inset 0 0 0 2px var(--ok); }

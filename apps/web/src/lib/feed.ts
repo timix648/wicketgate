@@ -139,11 +139,17 @@ export const fetchIndex = () => getJson<FeedIndex>(`${FEED_BASE}/index.json`);
 export const fetchRollup = (file: string) => getJson<RollupFeed>(`${FEED_BASE}/${file}`);
 export const fetchMetrics = async () => metricsJson as unknown as Metrics;
 
+/** A wrong batch the chain threw out after a fraud proof: the system working, not a failure. */
+export const isCaught = (b: Batch) => b.verdict === "rejected-on-chain" || b.status === "rejected";
+/** A batch that does not re-execute to what was submitted and has not been rejected (yet). */
+export const isWrong = (b: Batch) => b.verdict !== "match" && !isCaught(b);
+
 /** Status of a batch as the board shows it, worst first. */
-export type BatchState = "mismatch" | "contested" | "pending" | "confirmed" | "match";
+export type BatchState = "mismatch" | "contested" | "caught" | "pending" | "confirmed" | "match";
 
 export function batchState(b: Batch): BatchState {
-  if (b.verdict !== "match" || b.status === "rejected") return "mismatch";
+  if (isCaught(b)) return "caught";
+  if (b.verdict !== "match") return "mismatch";
   if (b.pool?.contested) return "contested";
   if (b.status !== "finalized") return b.pool?.confirmed ? "confirmed" : "pending";
   return "match";

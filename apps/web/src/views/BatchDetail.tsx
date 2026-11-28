@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { batchState } from "../lib/feed";
+import { batchState, isCaught } from "../lib/feed";
 import { ReplayInBrowser } from "./ReplayInBrowser";
 import { StarkBadge } from "./StarkBadge";
 import { useOnChainBatch, useRollup } from "../lib/queries";
@@ -52,7 +52,22 @@ export function BatchDetail() {
       <ReplayInBrowser rollupId={rollupId} index={b.index} />
       <StarkBadge rollupId={rollupId} index={b.index} />
 
-      {b.verdict !== "match" ? (
+      {isCaught(b) ? (
+        <div className="banner ok">
+          <div>
+            <strong>Caught: batch {b.index} was rejected by a fraud proof</strong>
+            <span className="small">
+              {(() => {
+                // the feed's reason starts by repeating the headline; keep only what it adds
+                const rest = (b.reason ?? "").replace(/^rejected by a fraud proof[;:,.]?\s*/i, "").replace(/\.$/, "");
+                return rest ? <>{rest[0].toUpperCase() + rest.slice(1)}. </> : null;
+              })()}
+              {b.challengeTx && <>Fraud proof: <Hash value={b.challengeTx} tx />. </>}
+              <Link href="/fraud">Who sent it, and how fast →</Link>
+            </span>
+          </div>
+        </div>
+      ) : b.verdict !== "match" ? (
         <div className="banner bad">
           <div>
             <strong>The watcher's re-execution does not match what was submitted</strong>

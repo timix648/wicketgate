@@ -8,7 +8,7 @@ import type { Address } from "viem";
 import { parseAddress } from "../lib/address";
 import { client } from "../lib/chain";
 import { deriveExits, type LiveExit } from "../lib/events";
-import { batchState, type Batch, type RollupFeed, type Withdrawal } from "../lib/feed";
+import { batchState, isCaught, type Batch, type RollupFeed, type Withdrawal } from "../lib/feed";
 import { useAllRollups, useEvents } from "../lib/queries";
 import { ago, dateTime, duration, qorFromUqor, qorFromWei } from "../lib/format";
 import { ErrorBox, Hash, Loading, Pill, More } from "../components/ui";
@@ -149,6 +149,7 @@ function Timeline({ f }: { f: Found }) {
   const { rollup: r, batch: b, withdrawal: w, exit: x } = f;
   const st = batchState(b);
   const bad = b.verdict !== "match";
+  const caught = isCaught(b);
   const confirmed = !!b.pool?.confirmed;
   const final = b.status === "finalized";
   const now = Date.now() / 1000;
@@ -160,13 +161,13 @@ function Timeline({ f }: { f: Found }) {
       <div className="row" style={{ marginBottom: 12 }}>
         <strong>{qorFromUqor(w.amountUqor)} QOR from <Link href={`/r/${r.rollupId}`} className="mono">{r.rollupId}</Link></strong>
         <span className="spacer" />
-        {x ? <ExitStatusPill x={x} /> : bad ? <Pill tone="bad">batch rejected by watchers</Pill> : confirmed && !final ? <Pill tone="info">ready to exit</Pill> : final ? <Pill tone="muted">collect the normal way</Pill> : <Pill tone="warn">awaiting watchers</Pill>}
+        {x ? <ExitStatusPill x={x} /> : bad ? <Pill tone="bad">{caught ? "batch rejected by a fraud proof" : "batch rejected by watchers"}</Pill> : confirmed && !final ? <Pill tone="info">ready to exit</Pill> : final ? <Pill tone="muted">collect the normal way</Pill> : <Pill tone="warn">awaiting watchers</Pill>}
       </div>
       <ol className="timeline">
         <Step state="done" title={`Batched in batch ${b.index}`}>
           <Link href={`/r/${r.rollupId}/${b.index}`}>{dateTime(b.submittedTime * 1000)}</Link>, to exit address <Hash value={w.recipientEvm} />
         </Step>
-        <Step state={bad ? "bad" : "done"} title={bad ? "Re-execution does not match" : "Re-executed by the watchers: roots match"}>
+        <Step state={bad ? "bad" : "done"} title={caught ? "Caught: the batch was rejected by a fraud proof" : bad ? "Re-execution does not match" : "Re-executed by the watchers: roots match"}>
           {bad ? b.reason ?? "The pool will not pay against this batch." : st === "match" ? "Independently verified" : undefined}
         </Step>
         {!bad && (
