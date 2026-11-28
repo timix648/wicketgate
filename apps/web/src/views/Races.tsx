@@ -3,7 +3,7 @@
 // events, via /api/frauds), drawn as a ring, the catchers, a river of catches over time, and a replay of
 // the organiser's Workshop 4 race. Nothing here is typed in: it is all read from the chain.
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { short } from "../lib/format";
 import { ErrorBox, Hash, Loading } from "../components/ui";
@@ -50,6 +50,7 @@ export function Races() {
       </div>
       {q.error ? <ErrorBox error={q.error} /> : !q.data ? <Loading lines={4} /> : (
         <>
+          <Lookup rows={rows} />
           <Ring rows={rows} d={q.data} />
           <Catchers rows={rows} />
           <River rows={rows} />
@@ -61,6 +62,64 @@ export function Races() {
         </>
       )}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- the lookup: "did Wicketgate catch my cheat?"
+
+/** Type a rollup id (or open /races?rollup=<id>) and see every upheld fraud proof on it, and who sent it. */
+function Lookup({ rows }: { rows: Row[] }) {
+  const [q, setQ] = useState("");
+  const [asked, setAsked] = useState<string>();
+  useEffect(() => {
+    const r = new URLSearchParams(window.location.search).get("rollup");
+    if (r) { setQ(r); setAsked(r.trim().toLowerCase()); }
+  }, []);
+  const ask = (v: string) => {
+    const id = v.trim().toLowerCase();
+    setAsked(id || undefined);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("rollup", id); else url.searchParams.delete("rollup");
+    window.history.replaceState(null, "", url.toString());
+  };
+  const hits = asked ? rows.filter((r) => r.rollupId.toLowerCase() === asked) : [];
+  const ours = hits.filter((r) => r.ours);
+  return (
+    <section className="lookup-catch">
+      <h2>Did Wicketgate catch your cheat?</h2>
+      <p className="muted">Ran a staged forgery, at Workshop 4 or on your own? Enter your rollup&apos;s id.</p>
+      <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="lookup-row">
+        <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="your-rollup-id" spellCheck={false} aria-label="Rollup id" />
+        <button className="btn" type="submit">Check</button>
+      </form>
+      {asked && (
+        <div className={`lookup-answer${ours.length ? " yes" : ""}`} aria-live="polite">
+          {!hits.length ? (
+            <p>No fraud proof has been upheld on <span className="mono">{asked}</span> yet. If you posted a forged batch, it is either still in its challenge window or was never challenged.</p>
+          ) : (
+            <>
+              <p className="headline">
+                {ours.length === hits.length
+                  ? <>Yes. Wicketgate caught {ours.length === 1 ? "your forged batch" : `all ${ours.length} of your forged batches`}.</>
+                  : ours.length
+                    ? <>Wicketgate caught {ours.length} of the {hits.length} forged batches on your rollup.</>
+                    : <>Another watcher caught the forged batch{hits.length === 1 ? "" : "es"} on your rollup this time.</>}
+              </p>
+              <ul>
+                {hits.map((r) => (
+                  <li key={r.tx}>
+                    Batch {r.batch}, {new Date(r.time).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC: proof by{" "}
+                    <b className={r.ours ? "hot" : undefined}>{who(r)}</b>
+                    {blocks(r) !== undefined && <>, {blocks(r)} block{blocks(r) === 1 ? "" : "s"} after it landed</>}. <Hash value={r.tx} tx />
+                  </li>
+                ))}
+              </ul>
+              {ours.length > 0 && <p className="small muted">Share it: {typeof window !== "undefined" ? `${window.location.origin}/races?rollup=${asked}` : ""}</p>}
+            </>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
