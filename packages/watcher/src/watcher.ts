@@ -335,12 +335,16 @@ export class Watcher {
     if (this.busy || !this.urgent.size) return;
     this.busy = true;
     try {
-      while (this.urgent.size) {
-        const [rollupId] = this.urgent;
-        this.urgent.delete(rollupId);
+      // only what is waiting now: a rollup that posts every few minutes would otherwise keep this loop,
+      // and the busy flag with it, going forever, and the full round would never run again
+      const now = [...this.urgent];
+      this.urgent.clear();
+      for (const rollupId of now) {
+        // a rollup not yet loaded in full waits for its turn in the full round (see fullRound)
+        if (!this.loaded.has(rollupId)) continue;
         const t0 = Date.now();
         try {
-          const feed = await this.checkRollup(rollupId);
+          const feed = await this.bounded(rollupId, this.checkRollup(rollupId));
           this.upsertIndex({ rollupId, updatedAt: feed.updatedAt, batches: feed.batches.length, file: `${rollupId}.json` });
           this.log(`[${rollupId}] fast path: checked ${((Date.now() - t0) / 1000).toFixed(1)} s after the chain announced a batch`);
         } catch (e: any) {
