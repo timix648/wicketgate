@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRef } from "react";
 import { isCaught, isWrong, type RollupFeed } from "../lib/feed";
 import { deriveExits, type LiveExit } from "../lib/events";
-import { useAllRollups, useBatchKeyMap, useEvents, useLaneEvents, useMetrics } from "../lib/queries";
+import { useAllRollups, useBatchKeyMap, useEvents, useFraudSummary, useLaneEvents, useMetrics } from "../lib/queries";
 import { METRICS_SOURCE, repoFile } from "../lib/config";
 import { ago, dateTime, num } from "../lib/format";
 import { featured } from "../lib/trace";
@@ -281,6 +281,8 @@ function Caught() {
 // ------------------------------------------------------------- the record
 
 function Record({ m }: { m: NonNullable<Metrics> }) {
+  // read live from the chain's upheld fraud proofs; the fallback is the count of 28 Nov
+  const f = useFraudSummary().data?.onOtherTeamsRollups ?? { total: 20, byWicketgate: 15 };
   return (
     <div className="record">
       <div>
@@ -288,7 +290,7 @@ function Record({ m }: { m: NonNullable<Metrics> }) {
         <p>batches matched when re-run, across {m.verification.rollupsWatched} rollups ({m.verification.rollupsWeDoNotRun} not ours)</p>
       </div>
       <div>
-        <div className="n"><CountUp value={13} /><small>/ 17</small></div>
+        <div className="n"><CountUp value={f.byWicketgate} /><small>/ {f.total}</small></div>
         <p>fraud proofs ever upheld on other teams&apos; rollups came from our watchers</p>
       </div>
       <div>

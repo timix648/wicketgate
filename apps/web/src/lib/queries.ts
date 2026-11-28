@@ -102,3 +102,22 @@ export function useOnChainBatch(rollupId: string | undefined, index: number | un
     refetchInterval: 30_000,
   });
 }
+
+/** Fraud proofs upheld on the chain, and how many on other teams' rollups were Wicketgate's (live, from /api/frauds). */
+export interface FraudSummary {
+  total: number;
+  byWicketgate: number;
+  onOtherTeamsRollups: { total: number; byWicketgate: number; rollups: string[]; rewardsToWicketgateUqor: string };
+}
+export function useFraudSummary() {
+  return useQuery({
+    queryKey: ["fraud-summary"],
+    queryFn: async (): Promise<FraudSummary> => {
+      const r = await fetch("/api/frauds");
+      if (!r.ok) throw new Error(`HTTP ${r.status} reading /api/frauds`);
+      return r.json();
+    },
+    staleTime: 5 * 60_000,
+    refetchInterval: 10 * 60_000,
+  });
+}

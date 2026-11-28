@@ -42,12 +42,14 @@ function Crumb({ children }: { children: ReactNode }) {
 // ------------------------------------------------------------- hub
 
 export function ProofIndex() {
+  // the count of 28 Nov; the home page reads it live from /api/frauds
+  const ft = { byWicketgate: 15, total: 20, rollups: 10, rewards: "7,500" };
   const cards: { href: string; title: string; line: string; big: ReactNode; bigLabel: string; figure: string; external?: boolean }[] = [
     { href: "/qday", title: "Q-Day on chain", line: "A watcher's classical key cracked from public data; the classical twin of the pool drained, Wicketgate refused the same key.", big: <>{QDAY.crack.seconds}<small>s</small></>, bigLabel: "to crack a classical key", figure: `${QDAY.drain.stolenQor} QOR stolen from the twin, 0 from Wicketgate` },
     { href: "/redteam", title: "Red team", line: "Every attack we could think of, replayed against the live pool at the block of a real exit.", big: <>{REDTEAM.passed}<small>/ {REDTEAM.total}</small></>, bigLabel: "attacks refused", figure: `${REDTEAM.controls.length} honest controls accepted` },
     { href: "/stress", title: "Stress run", line: "Twenty exits from one batch until the watchers' stake was used up, then the next one refused.", big: <>{STRESS.secondsForAllExits}<small>s</small></>, bigLabel: `for ${STRESS.exits} exits`, figure: `${STRESS.qorPaid} QOR paid, then the 21st refused` },
     { href: "/fraud", title: "Fraud caught", line: "Three forged batches staged by QoreChain at its Workshop 4, each rejected by our watchers in the block after it landed.", big: <>1<small>block</small></>, bigLabel: "from forged batch to rejection", figure: `our first demo, 16 Nov: ${secondsBetween(FRAUD_DEMO, 1, 2)} s` },
-    { href: "/fraud", title: "Other teams' rollups", line: "Our watchers re-execute every qledger-v1 rollup on the chain, not only ours, and challenge any batch that does not re-execute.", big: <>13<small>/ 17</small></>, bigLabel: "fraud proofs sent by our watchers on other teams' rollups", figure: "across 9 rollups, 6,500 QOR in challenger rewards" },
+    { href: "/fraud", title: "Other teams' rollups", line: "Our watchers re-execute every qledger-v1 rollup on the chain, not only ours, and challenge any batch that does not re-execute.", big: <>{ft.byWicketgate}<small>/ {ft.total}</small></>, bigLabel: "fraud proofs sent by our watchers on other teams' rollups", figure: `across ${ft.rollups} rollups, ${ft.rewards} QOR in challenger rewards` },
     { href: repoFile("docs/AUDIT.md"), external: true, title: "QCAI audit", line: "QoreChain's own AI auditor, run and paid for on chain, scored the contracts and rated ExitPool quantum-safe.", big: <>78<small>/ 100</small></>, bigLabel: "ExitPool, QUANTUM-SAFE (QCAI)", figure: "AgentVault 82, LaneHub 75 (docs/AUDIT.md)" },
   ];
   return (
