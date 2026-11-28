@@ -37,4 +37,4 @@ If every Wicketgate server, key holder and watcher disappeared tomorrow:
 | Can the team stop users leaving? | No. Pausing stops new instant exits only; the rollup's own withdrawal path is outside Wicketgate |
 | Can one watcher make the pool pay against a wrong batch? | No. A quorum must confirm, every advance is backed by locked stake, and a wrong batch is challenged on the chain |
 | Can a broken signature scheme drain it on Q-Day? | No classical signature is checked anywhere in our contracts: every check is ML-DSA-87 through `pqcVerify` ([Q-Day, simulated on chain](../README.md#q-day-simulated-on-chain)) |
-| Who runs the watchers? | Four: three on the team's server, one (DAB0S) on @da-b0s's own server. Anyone can join with stake and a proven ML-DSA-87 key ([ops/watcher-kit](../ops/watcher-kit/README.md)) |
+| Who runs the watchers? | Four: three on the team's server, one (Wicketgate 6) on @da-b0s's own server. Anyone can join with stake and a proven ML-DSA-87 key ([ops/watcher-kit](../ops/watcher-kit/README.md)) |
