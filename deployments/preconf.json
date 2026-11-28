@@ -1,0 +1,20 @@
+{
+  "pool": "0x6fd5ff4b65daa67552140c832619164544501f54",
+  "block": 10937908,
+  "deployTx": "0x4f0c62ff7ef28243901a924430b3b46f21c73970512abaf70e65c9602011f8d1",
+  "owner": "0x06e57D2A755234fEb975f0064f76f44Bc7Ba679F",
+  "feeBps": 20,
+  "maxPayoutWei": "2000000000000000000",
+  "signers": [
+    {
+      "evm": "0x5C7f14319CEDBa9F4817b670548bA4b69551aBA3",
+      "cosmos": "qor1t3l3gvvuakaf7jqhkec9fzayk624r2arnu2jta"
+    },
+    {
+      "evm": "0x877f8F2A2661e2666dd51271b3f0D83618532A80",
+      "cosmos": "qor1salc723xv83xvmw4zfcm8uxcxcv9x25q4u5vsf"
+    }
+  ],
+  "deployedAt": "2026-11-28T23:52:04.129Z",
+  "replaces": "deployments/preconf-v0.json (no claim path for unconfirmed withdrawals)"
+}

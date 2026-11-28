@@ -1,0 +1,115 @@
+// Settles PreconfPool. For every open pre-confirmation: once the batch carrying its inbox entry has
+// finalised, it executes the withdrawal to the pool's exit address and calls settle, which sweeps
+// it back into the pool and frees both signers' bonds. Past the deadline and still unpaid, it calls
+// markDefault (the signers' bonds repay the pool); a payment that arrives after that is swept in.
+// Sends from PRECONF_1, which otherwise only signs off chain.
+// Usage: npx tsx src/preconf-keeper.ts [--interval 30]
+import { readFileSync } from "node:fs";
+import { RestClient, executeWithdrawalMsg, isRestNotFound, qledgerWithdrawalProof, qledgerWithdrawalsRoot, bytesToHex } from "@qorechain/rdk";
+import { getAddress, type Address, type Hex } from "viem";
+import { account, NET } from "@wicketgate/core/env";
+import { explorerTx, sendNative } from "@wicketgate/core/chain";
+import { artifact, closeWindow, getEventsChunked, openWindow, publicClient, walletFor, windowBudget, withAccountLock } from "@wicketgate/core/evm";
+import { InboxFollower, rollupKeyOf } from "@wicketgate/core/preconf";
+import { recipientAddress } from "@wicketgate/core/exit-tree";
+import { politeFetch } from "@wicketgate/core/polite";
+import { robustRest } from "@wicketgate/core/robust-rest";
+
+const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
+const INTERVAL_MS = Number(arg("interval", "30")) * 1000;
+const ROLLUPS = arg("rollup", "wicketgate-pay").split(",");
+const DEP = JSON.parse(readFileSync(new URL("../../../deployments/preconf.json", import.meta.url), "utf8"));
+const POOL = getAddress(DEP.pool) as Address;
+const PP = artifact("PreconfPool").abi;
+const rest = robustRest(new RestClient(NET.rest, { fetch: politeFetch as any }));
+const log = (m: string) => console.log(`${new Date().toISOString()} [preconf-keeper] ${m}`);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const hx = (v: Uint8Array | string) => (typeof v === "string" ? v : bytesToHex(v)).replace(/^0x/, "").toLowerCase();
+
+const followers = new Map(ROLLUPS.map((r) => [rollupKeyOf(r).toLowerCase(), new InboxFollower(r)]));
+const batches = new Map<string, any[]>(); // rollupId -> batches read so far (finalised ones never change)
+const executed = new Set<string>();
+let fromBlock = BigInt(DEP.block);
+const known = new Map<Hex, { rollupKey: Hex; inboxIndex: number; exitAddr: Address }>();
+
+async function batchFor(rollupId: string, inboxIndex: number) {
+  const list = batches.get(rollupId) ?? [];
+  batches.set(rollupId, list);
+  // re-read the tail: a batch may move from submitted to finalised
+  while (list.length && list[list.length - 1].status !== "finalized") list.pop();
+  for (let i = list.length; ; i++) {
+    try { list.push(await rest.getBatch(rollupId, i)); } catch (e) { if (isRestNotFound(e)) break; throw e; }
+  }
+  return list.find((b) => b.status !== "rejected" && Number(b.inboxStart) < inboxIndex && inboxIndex <= Number(b.inboxEnd));
+}
+
+async function evmCall(me: any, functionName: string, args: unknown[]) {
+  return withAccountLock(me, async () => {
+    await openWindow(me, { blocks: 300, maxTxs: 1, maxValueUqor: await windowBudget(1, 400_000n), allowedTargets: [POOL] });
+    try {
+      const hash = await walletFor(me).writeContract({ address: POOL, abi: PP, functionName, args, gas: 400_000n } as any);
+      const rc = await publicClient.waitForTransactionReceipt({ hash });
+      log(`${functionName}(${String(args[0]).slice(0, 10)}): ${rc.status} ${hash}`);
+    } finally {
+      await closeWindow(me);
+    }
+  });
+}
+
+async function round(me: any) {
+  const head = await publicClient.getBlockNumber();
+  if (head >= fromBlock) {
+    for (const ev of await getEventsChunked({ address: POOL, abi: PP as any, eventName: "Preconfirmed", fromBlock, toBlock: head })) {
+      known.set(ev.args.id, { rollupKey: ev.args.rollupKey, inboxIndex: Number(ev.args.inboxIndex), exitAddr: getAddress(ev.args.exitAddr) });
+    }
+    fromBlock = head + 1n;
+  }
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  for (const [id, p] of known) {
+    const rec = (await publicClient.readContract({ address: POOL, abi: PP, functionName: "preconfs", args: [id] })) as any[];
+    const [, , , , amountWei, , , deadline, status] = rec;
+    const bal = await publicClient.getBalance({ address: p.exitAddr });
+    if (Number(status) === 2) { known.delete(id); continue; } // settled
+    if (Number(status) === 3) { // defaulted: sweep a late payment in, if one came
+      if (bal > 0n) await evmCall(me, "sweepLate", [id]);
+      else if (now > BigInt(deadline) + 86_400n) known.delete(id);
+      continue;
+    }
+    if (bal >= BigInt(amountWei)) { await evmCall(me, "settle", [id]); continue; }
+    if (now > BigInt(deadline)) { await evmCall(me, "markDefault", [id]); continue; }
+    const f = followers.get(p.rollupKey.toLowerCase());
+    if (!f || executed.has(id)) continue;
+    await f.catchUp();
+    const b = await batchFor(f.rollupId, p.inboxIndex);
+    if (!b || b.status !== "finalized") continue; // not batched or not final yet
+    const ws = f.batchWithdrawals(Number(b.inboxStart), Number(b.inboxEnd));
+    if (hx(qledgerWithdrawalsRoot(NET.chainId, f.rollupId, ws)) !== hx(b.withdrawalsRoot)) {
+      log(`${f.rollupId} batch ${b.batchIndex}: its withdrawals root differs from our replay; not executing from it`);
+      continue;
+    }
+    const k = ws.findIndex((w) => recipientAddress(w.recipient) === p.exitAddr);
+    if (k < 0) continue;
+    const w = ws[k];
+    try {
+      const r = await sendNative(me, [executeWithdrawalMsg({
+        submitter: me.cosmos, rollupId: f.rollupId, batchIndex: Number(b.batchIndex), withdrawalIndex: w.index.toString(),
+        recipient: w.recipient, denom: "uqor", amount: w.amount.toString(), proof: qledgerWithdrawalProof(NET.chainId, f.rollupId, ws, k),
+      })], { gas: 600_000 });
+      executed.add(id);
+      log(`executed withdrawal ${w.index} of ${f.rollupId} batch ${b.batchIndex} to ${p.exitAddr}: ${explorerTx(r.transactionHash)}`);
+    } catch (e: any) {
+      // already executed by someone else is fine: the balance check settles it next round
+      log(`execute withdrawal for ${id.slice(0, 10)}: ${String(e?.message ?? e).slice(0, 160)}`);
+    }
+  }
+}
+
+async function main() {
+  const me = await account("PRECONF_1");
+  log(`following ${POOL} for ${ROLLUPS.join(", ")} from block ${fromBlock}`);
+  for (;;) {
+    await round(me).catch((e) => log(`round: ${e?.shortMessage ?? e?.message ?? e}`));
+    await sleep(INTERVAL_MS);
+  }
+}
+main();

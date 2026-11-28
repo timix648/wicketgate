@@ -1,0 +1,19 @@
+{
+  "pool": "0x95f48dd0ad09a3bdc98079c7a20ac7967b9c5380",
+  "block": 10937589,
+  "deployTx": "0xaad47243bd5797f3eb98501fdfdf567d5cbed919aff9a82973eb1f5de2bb8354",
+  "owner": "0xD3CFE687053d1CCb6Aff87D46385f627362896a0",
+  "feeBps": 20,
+  "maxPayoutWei": "2000000000000000000",
+  "signers": [
+    {
+      "evm": "0x5C7f14319CEDBa9F4817b670548bA4b69551aBA3",
+      "cosmos": "qor1t3l3gvvuakaf7jqhkec9fzayk624r2arnu2jta"
+    },
+    {
+      "evm": "0x877f8F2A2661e2666dd51271b3f0D83618532A80",
+      "cosmos": "qor1salc723xv83xvmw4zfcm8uxcxcv9x25q4u5vsf"
+    }
+  ],
+  "deployedAt": "2026-11-28T23:43:32.711Z"
+}

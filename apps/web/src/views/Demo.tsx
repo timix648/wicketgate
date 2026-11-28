@@ -31,6 +31,7 @@ export function Demo() {
   };
   const s = data?.steps ?? {};
   const t0 = s.posted?.at;
+  const pre = !!s.preconfirmed || s.routed?.label === "Pre-confirmation pool";
   const since = (at?: number) => (t0 && at ? `${Math.max(0, at - t0)} s` : "");
   const running = id && data?.status !== "paid" && data?.status !== "failed";
   const elapsed = t0 ? Math.max(0, Math.floor(Date.now() / 1000) - t0) : 0;
@@ -60,8 +61,9 @@ export function Demo() {
         <p>One click, no wallet: watch a real 0.5 QOR withdrawal get paid in seconds instead of an hour.</p>
         <More>
           <p>One click, no wallet. A demo account makes a real 0.5 QOR withdrawal from the <code>wicketgate-pay</code> rollup on QoreChain testnet. You watch
-          it routed to the cheapest pool, batched, re-executed and confirmed by staked watchers with ML-DSA-87 signatures the chain verifies, and paid
-          before the batch can finalise. The normal way waits out the rollup&apos;s <strong>3,600 s</strong> challenge window (7 days on a default rollup).</p>
+          it routed to the cheapest pool that can pay. Usually that is the pre-confirmation pool: two bonded pre-confirmers each replay the rollup&apos;s
+          inbox, see the withdrawal is real, and sign for it with ML-DSA-87; the pool pays before any batch exists, and their bonds cover it if they are
+          wrong. Otherwise it is batched, re-executed and confirmed by staked watchers, and paid before the batch can finalise. The normal way waits out the rollup&apos;s <strong>3,600 s</strong> challenge window (7 days on a default rollup).</p>
         </More>
       </div>
       <div className="card">
@@ -79,9 +81,19 @@ export function Demo() {
           <ol className="timeline" style={{ marginTop: 16 }}>
             {step(!!s.routed, "Routed to the cheapest pool that can pay", s.routed && <>{s.routed.label}, fee {s.routed.feeQor} QOR (of {s.routed.options?.length} pools: {s.routed.options?.map((o: any) => `${o.label} ${o.feeQor}`).join(", ")})</>)}
             {step(!!s.posted, "Withdrawal signed and posted to the rollup inbox", s.posted && <>0.5 QOR to an exit address of that pool · <a href={txLink(s.posted.tx)} target="_blank" rel="noreferrer" className="mono">{short(s.posted.tx)}</a></>, s.posted?.at)}
-            {step(!!s.batched, "Batched by the rollup's operator", s.batched && <>batch {s.batched.index} · re-executed by our watchers: {s.batched.verdict}</>, s.batched?.at)}
-            {step(!!s.attested, "Confirmed by staked watchers (ML-DSA-87, verified on chain)", s.attested && <>{s.attested.watchers?.length} watchers: {s.attested.watchers?.map((w: string) => short(w)).join(", ")}</>, s.attested?.at)}
-            {step(!!s.paid, "Paid, before the batch can finalise", s.paid && <>from the {s.paid.label} · <span className="mono">{short(s.paid.tx)}</span> (EVM)</>, s.paid?.at)}
+            {pre ? (
+              <>
+                {step(!!s.preconfirmed, "Vouched for by two bonded pre-confirmers, before any batch", s.preconfirmed && <>each replayed the inbox itself and signed entry {s.preconfirmed.inboxIndex} with ML-DSA-87: {s.preconfirmed.signers?.map((w: string) => short(w)).join(", ")}</>, s.preconfirmed?.at)}
+                {step(!!s.paid, s.paid?.beforeBatch === false ? "Paid by the pre-confirmation pool" : "Paid, and no batch exists yet", s.paid && <>their bonds back it: a false signature costs them, never you or the pool · <span className="mono">{short(s.paid.tx)}</span> (EVM)</>, s.paid?.at)}
+                {s.batchedAfter && step(true, `The batch came ${Math.max(0, s.batchedAfter.at - (s.paid?.at ?? s.batchedAfter.at))} s after you were paid`, <>batch {s.batchedAfter.index} · re-executed by our watchers: {s.batchedAfter.verdict}</>, s.batchedAfter.at)}
+              </>
+            ) : (
+              <>
+                {step(!!s.batched, "Batched by the rollup's operator", s.batched && <>batch {s.batched.index} · re-executed by our watchers: {s.batched.verdict}</>, s.batched?.at)}
+                {step(!!s.attested, "Confirmed by staked watchers (ML-DSA-87, verified on chain)", s.attested && <>{s.attested.watchers?.length} watchers: {s.attested.watchers?.map((w: string) => short(w)).join(", ")}</>, s.attested?.at)}
+                {step(!!s.paid, "Paid, before the batch can finalise", s.paid && <>from the {s.paid.label} · <span className="mono">{short(s.paid.tx)}</span> (EVM)</>, s.paid?.at)}
+              </>
+            )}
           </ol>
         )}
         {data?.status === "failed" && <div className="banner bad"><div className="small">Not paid instantly: {data.error}. The withdrawal is still collected after the window; nothing is lost.</div></div>}

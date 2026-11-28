@@ -94,6 +94,35 @@ contract PreconfPoolTest is Test {
         assertEq(lockedA, 0, "bonds unlocked");
     }
 
+    // ---------------------------------------------------------------- never pre-confirmed
+
+    function test_anUnconfirmedWithdrawalStillReachesItsOwnerAndSealsTheExit() public {
+        address exitAddr = pool.exitAddressFor(user, SALT);
+        vm.expectRevert(PreconfPool.NotPaidYet.selector);
+        pool.claimUnconfirmed(user, SALT);
+        // no signer vouched; the batch finalises and the chain pays the exit address
+        vm.deal(exitAddr, 1 ether);
+        uint256 liq = pool.liquidity();
+        vm.prank(address(0xBEEF)); // anyone may send it on
+        assertEq(pool.claimUnconfirmed(user, SALT), 1 ether);
+        assertEq(user.balance, 1 ether, "the owner has the withdrawal");
+        assertEq(pool.liquidity(), liq, "the pool's liquidity is untouched");
+        // a signature made earlier can no longer pay it a second time
+        PreconfPool.Terms memory t = T(9, user, 1_000_000, SALT, _deadline());
+        bytes memory m = pool.preconfMessage(t);
+        bytes memory a = sign(sA, m);
+        bytes memory b = sign(sB, m);
+        vm.expectRevert(PreconfPool.AlreadyPreconfirmed.selector);
+        pool.pay(t, sA, a, sB, b);
+    }
+
+    function test_aPreconfirmedExitCannotBeClaimedAsUnconfirmed() public {
+        _pay(10, 1_000_000);
+        vm.deal(pool.exitAddressFor(user, SALT), 1 ether);
+        vm.expectRevert(PreconfPool.AlreadyPreconfirmed.selector);
+        pool.claimUnconfirmed(user, SALT);
+    }
+
     // ---------------------------------------------------------------- a false pre-confirmation
 
     function test_fakeWithdrawalSlashesTheSignersNotThePool() public {

@@ -69,6 +69,7 @@ contract PreconfPool {
     );
     event Settled(bytes32 indexed id, uint256 receivedWei);
     event Defaulted(bytes32 indexed id, uint256 slashedWei);
+    event ClaimedUnconfirmed(address indexed beneficiary, address exitAddr, uint256 amountWei);
 
     error NotOwner();
     error NoProvenKey();
@@ -293,6 +294,21 @@ contract PreconfPool {
         address exitAddr = exitAddressFor(p.beneficiary, p.salt);
         uint256 received = _sweep(p.beneficiary, p.salt, exitAddr);
         liquidity += received;
+    }
+
+    /// @notice A withdrawal that reached its exit address without ever being pre-confirmed (no signer
+    /// vouched in time) belongs to its beneficiary: anyone may send it there. The exit is then sealed,
+    /// so a signature made earlier can never be used to pay it a second time.
+    bytes32 public constant CLAIMED = keccak256("wicketgate.preconf.claimed");
+
+    function claimUnconfirmed(address payable beneficiary, bytes32 salt) external returns (uint256 amount) {
+        address exitAddr = exitAddressFor(beneficiary, salt);
+        if (preconfOfExit[exitAddr] != bytes32(0)) revert AlreadyPreconfirmed();
+        if (exitAddr.balance == 0) revert NotPaidYet();
+        preconfOfExit[exitAddr] = CLAIMED;
+        amount = _sweep(beneficiary, salt, exitAddr);
+        _send(beneficiary, amount);
+        emit ClaimedUnconfirmed(beneficiary, exitAddr, amount);
     }
 
     // =================================================================== internals

@@ -1,7 +1,12 @@
 // Live instant-exit demo runner. Takes visitors' demo requests from the app (POST /api/demo) and,
 // for each, runs one real instant exit from the DEMO account on wicketgate-pay, reporting every step:
-//   routed:  the cheapest pool that can pay now (Wicketgate's main pool or a LaneHub lane)
+//   routed:  the cheapest pool that can pay now (the pre-confirmation pool, Wicketgate's main pool
+//            or a LaneHub lane)
 //   posted:  a signed 0.5 QOR withdrawal to that pool's exit address, posted to the rollup inbox
+// then, pre-confirmed (the default when PreconfPool can pay):
+//   preconfirmed: two bonded pre-confirmers replayed the inbox and signed for the entry (ML-DSA-87)
+//   paid:    paid by PreconfPool before any batch exists; batchedAfter: when the batch came
+// or, through a batch-confirmed pool:
 //   batched: the batch that carries it, submitted by the operator
 //   attested: the watchers that re-executed it and confirmed it with ML-DSA-87 signatures
 //   paid:    the instant exit, paid before the batch can finalise
@@ -16,6 +21,7 @@ import { account, ledgerKey, NET, STATE_DIR } from "@wicketgate/core/env";
 import { sendNative } from "@wicketgate/core/chain";
 import { artifact, closeWindow, openWindow, publicClient, walletFor, windowBudget, withAccountLock } from "@wicketgate/core/evm";
 import { verifyExitProof, exitLeaf } from "@wicketgate/core/exit-tree";
+import { rollupKeyOf } from "@wicketgate/core/preconf";
 
 const ROLLUP = "wicketgate-pay";
 const AMOUNT_UQOR = 500_000n;
@@ -27,6 +33,11 @@ const LANES = (JSON.parse(readFileSync(new URL("deployments/lanes/index.json", R
 const FEEDS = ["feed-w1", "feed-w2", "feed-w5"].map((d) => join(STATE_DIR, d, `${ROLLUP}.json`));
 const FEED_PICK = () => FEEDS.filter((f) => existsSync(f)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? FEEDS[0];
 const P = artifact("ExitPool").abi;
+const PP = artifact("PreconfPool").abi;
+const PRECONF_FILE = new URL("deployments/preconf.json", ROOT);
+const PRECONF = existsSync(PRECONF_FILE) ? (JSON.parse(readFileSync(PRECONF_FILE, "utf8")).pool as Address) : undefined;
+const SIGNERS = (process.env.WICKETGATE_PRECONF_SIGNERS ?? "http://127.0.0.1:8791,http://127.0.0.1:8792").split(",");
+const PRECONF_LABEL = "Pre-confirmation pool";
 const KEY = keccak256(toHex(ROLLUP));
 const ZERO = `0x${"00".repeat(32)}` as Hex;
 const RELAY = process.env.WICKETGATE_RELAY_URL!, TOKEN = process.env.WICKETGATE_RELAY_TOKEN!;
@@ -42,16 +53,28 @@ async function report(id: string, status: string, steps: Record<string, unknown>
   await fetch(`${RELAY}/demo/update`, { method: "POST", headers: H, body: JSON.stringify({ id, status, steps, ...(error ? { error } : {}) }) }).catch(() => undefined);
 }
 
+async function preconfOption() {
+  if (!PRECONF) return undefined;
+  const wei = AMOUNT_UQOR * 10n ** 12n;
+  const rd = <T>(functionName: string) => publicClient.readContract({ address: PRECONF, abi: PP, functionName }) as Promise<T>;
+  const [liq, bps, max] = await Promise.all([rd<bigint>("liquidity"), rd<number>("feeBps"), rd<bigint>("maxPayoutWei")]);
+  const fee = (wei * BigInt(bps)) / 10_000n;
+  const up = await Promise.all(SIGNERS.map((u) => fetch(`${u}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false)));
+  return { pool: PRECONF, label: PRECONF_LABEL, kind: "preconf" as const, feeQor: Number(fee) / 1e18, ok: up.every(Boolean) && wei <= max && wei - fee <= liq };
+}
+
 async function route() {
   const wei = AMOUNT_UQOR * 10n ** 12n;
-  const options = [];
+  const options: { pool: Address; label: string; kind: "preconf" | "batch"; feeQor: number; ok: boolean }[] = [];
+  const pc = await preconfOption().catch(() => undefined);
+  if (pc) options.push(pc);
   for (const pool of [MAIN, ...LANES]) {
     const lane = await read<any[]>(pool, "lanes", [KEY]);
     if (!lane[5]) continue;
     const [bps, risk, idle, out, paused] = await Promise.all([read<bigint>(pool, "feeBpsFor", [KEY, wei]), read<any[]>(pool, "risk", [KEY]), read<bigint>(pool, "idleLiquidity"), read<bigint>(pool, "laneOutstanding", [KEY]), read<boolean>(pool, "paused")]);
     const fee = (wei * bps) / 10_000n + BigInt(risk[4]);
     const ok = !paused && fee < wei && wei - fee <= idle && (BigInt(risk[2]) === 0n || wei <= BigInt(risk[2])) && (BigInt(risk[3]) === 0n || out + wei <= BigInt(risk[3]));
-    options.push({ pool, label: pool === MAIN ? "Wicketgate main pool" : "LaneHub lane", feeQor: Number(fee) / 1e18, ok });
+    options.push({ pool, label: pool === MAIN ? "Wicketgate main pool" : "LaneHub lane", kind: "batch", feeQor: Number(fee) / 1e18, ok });
   }
   options.sort((a, b) => Number(b.ok) - Number(a.ok) || a.feeQor - b.feeQor);
   return { best: options.find((o) => o.ok), options };
@@ -70,12 +93,16 @@ async function runOne(id: string) {
   const feedNonce = BigInt((feed().accounts ?? []).find((a: any) => a.id.replace(/^0x/, "") === myId)?.nonce ?? 0);
   const nonce = feedNonce > lastNonce ? feedNonce : lastNonce + 1n;
   const salt = `0x${randomBytes(32).toString("hex")}` as Hex;
-  const exitAddr = await read<Address>(r.best.pool, "exitAddressFor", [D.evm, salt]);
+  const preconf = r.best.kind === "preconf";
+  const exitAddr = preconf
+    ? ((await publicClient.readContract({ address: r.best.pool, abi: PP, functionName: "exitAddressFor", args: [D.evm, salt] })) as Address)
+    : await read<Address>(r.best.pool, "exitAddressFor", [D.evm, salt]);
   const wd = signQledgerTx({ chainId: NET.chainId, rollupId: ROLLUP, secretKey: lk.secretKey, publicKey: lk.publicKey, nonce, amount: AMOUNT_UQOR, recipient: hexToBech32(exitAddr, "qor") });
   const posted = await sendNative(D, [postRollupDataMsg({ poster: D.cosmos, rollupId: ROLLUP, data: encodeQledgerTx(wd) })], { gas: 700_000 });
   lastNonce = nonce;
   const postedAt = now();
   await report(id, "running", { posted: { at: postedAt, tx: posted.transactionHash, amountQor: 0.5, exitAddr } });
+  if (preconf) return preconfirmed(id, D, r.best.pool, salt, exitAddr, postedAt);
 
   let batch: any;
   for (let t = 0; t < 120 && !batch; t++) {
@@ -113,6 +140,49 @@ async function runOne(id: string) {
       await closeWindow(D);
     }
   });
+}
+
+/** Ask both pre-confirmers to vouch for the posted withdrawal, then take the payout from PreconfPool. */
+async function preconfirmed(id: string, D: any, pool: Address, salt: Hex, exitAddr: Address, postedAt: number) {
+  const deadline = now() + 4 * 3600; // the batch finalises about 85 minutes after it is submitted
+  const body = JSON.stringify({ rollupId: ROLLUP, beneficiary: D.evm, salt, amountUqor: AMOUNT_UQOR.toString(), deadline });
+  const sigs: ({ signer: Address; inboxIndex: number; height: number; signature: Hex } | undefined)[] = SIGNERS.map(() => undefined);
+  let why = "";
+  for (let t = 0; t < 60 && sigs.some((x) => !x); t++) {
+    await Promise.all(SIGNERS.map(async (u, k) => {
+      if (sigs[k]) return;
+      const res = await fetch(`${u}/sign`, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(20_000) }).catch((e) => ({ ok: false, status: 0, json: async () => ({ error: String(e?.message ?? e) }) }) as any);
+      const j = await res.json().catch(() => ({}));
+      if (res.ok) sigs[k] = j; else why = j.error ?? `HTTP ${res.status}`;
+    }));
+    if (sigs.some((x) => !x)) await sleep(1000);
+  }
+  if (sigs.some((x) => !x)) throw new Error(`the pre-confirmers did not vouch within a minute (${why}); the withdrawal is collected for you with claimUnconfirmed once its batch finalises`);
+  const [a, b] = sigs as NonNullable<(typeof sigs)[number]>[];
+  if (a.inboxIndex !== b.inboxIndex) throw new Error("the two pre-confirmers disagree on the inbox entry");
+  const batchNow = () => feed().batches?.find((x: any) => Number(x.inboxStart) < a.inboxIndex && a.inboxIndex <= Number(x.inboxEnd));
+  await report(id, "running", { preconfirmed: { at: now(), inboxIndex: a.inboxIndex, height: a.height, signers: [a.signer, b.signer], signature: "ML-DSA-87, verified on chain by pqcVerify", batchExists: !!batchNow() } });
+  const terms = { rollupKey: rollupKeyOf(ROLLUP), inboxIndex: BigInt(a.inboxIndex), beneficiary: D.evm, amountUqor: AMOUNT_UQOR, salt, deadline: BigInt(deadline) };
+  await withAccountLock(D, async () => {
+    await openWindow(D, { blocks: 300, maxTxs: 1, maxValueUqor: await windowBudget(1, 1_500_000n), allowedTargets: [pool] });
+    try {
+      const hash = await walletFor(D).writeContract({ address: pool, abi: PP, functionName: "pay", args: [terms, a.signer, a.signature, b.signer, b.signature], gas: 1_500_000n } as any);
+      const rc = await publicClient.waitForTransactionReceipt({ hash });
+      if (rc.status !== "success") throw new Error(`the pre-confirmed payout reverted: ${hash}`);
+      const paidAt = now();
+      const before = !batchNow();
+      await report(id, "paid", { paid: { at: paidAt, tx: hash, pool, label: PRECONF_LABEL, secondsFromPosted: paidAt - postedAt, beforeBatch: before, gasUsed: Number(rc.gasUsed) } });
+      log(`${id}: pre-confirmed and paid in ${paidAt - postedAt} s from posting, ${before ? "before any batch" : "batch already out"} (${hash})`);
+    } finally {
+      await closeWindow(D);
+    }
+  });
+  // for the record: when the batch that carries it arrives (the payout did not wait for it)
+  for (let t = 0; t < 120; t++) {
+    const bt = batchNow();
+    if (bt) { await report(id, "paid", { batchedAfter: { at: Number(bt.submittedTime ?? now()), index: bt.index, verdict: bt.verdict } }); return; }
+    await sleep(3000);
+  }
 }
 
 for (;;) {
