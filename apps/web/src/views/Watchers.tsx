@@ -96,7 +96,7 @@ export function Watchers() {
               const lockedPct = w && w.stake > 0n ? Number((w.locked * 10000n) / w.stake) / 100 : 0;
               return (
                 <tr key={a} id={a} style={hash === `#${a}` ? { outline: "2px solid var(--accent)", outlineOffset: -2 } : undefined}>
-                  <td>
+                  <td className="card-title">
                     <strong>{known?.name ?? "Independent"}</strong>
                     {known && <div className="small muted">{known.note}</div>}
                     {a === publisher && <div className="small"><Pill tone="info">publishes the public feed</Pill></div>}

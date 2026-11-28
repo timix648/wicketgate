@@ -946,10 +946,16 @@ main:focus-visible { outline: none; }
   .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: 100%; }
   .table-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .table-wrap tr { padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-  .table-wrap td { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 5px 0; border: 0; text-align: right; min-width: 0; }
-  .table-wrap td::before { content: attr(data-label); flex: none; max-width: 45%; text-align: left; color: var(--faint); font-size: 13px; font-family: var(--sans); letter-spacing: 0; text-transform: none; }
+  /* the label floats left and the cell keeps its normal flow on the right, so a cell with a name, a note
+     and a badge stacks them instead of laying them side by side */
+  .table-wrap td { display: flow-root; padding: 5px 0; border: 0; text-align: right; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .table-wrap td::before { content: attr(data-label); float: left; max-width: 45%; margin-right: 14px; text-align: left; color: var(--faint); font-size: 13px; font-weight: 400; font-family: var(--sans); letter-spacing: 0; text-transform: none; }
   .table-wrap td[data-label=""]::before { content: none; }
-  .table-wrap td > * { min-width: 0; overflow-wrap: anywhere; }
+  .table-wrap td > .row, .table-wrap td > .strip { justify-content: flex-end; }
+  .table-wrap td .pill { white-space: normal; }
+  /* a cell that names the row heads its card, full width and without a label */
+  .table-wrap td.card-title { text-align: left; padding-bottom: 8px; }
+  .table-wrap td.card-title::before { content: none; }
   .table-wrap td.num { text-align: right; }
   .table-wrap tr.link:hover td { background: none; }
 }
@@ -968,4 +974,13 @@ main:focus-visible { outline: none; }
   .grid.stats > .stat { padding: 14px 12px; }
   .grid.stats > .stat:nth-child(odd) { border-left: 0; padding-left: 0; }
   .grid.stats > .stat:nth-child(n + 3) { border-top: 1px solid var(--border); }
+}
+
+/* narrow phones: keep the Menu button on screen, and the not-yet-stamped badges from widening the page */
+.forgeries { overflow-x: clip; }
+@media (max-width: 360px) {
+  .topbar-inner { padding: 0 8px; gap: 8px; }
+  .topbar-right { gap: 5px; }
+  .brand { gap: 6px; font-size: 13.5px; }
+  .wallet-cta { padding: 0 11px; }
 }
