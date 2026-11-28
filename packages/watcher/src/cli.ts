@@ -5,7 +5,7 @@ import type { Address } from "viem";
 import { account, DEPLOYMENTS_FILE, type Role } from "@wicketgate/core/env";
 import { Watcher, warmUpFraudPath, type Mode } from "./watcher.js";
 import { NET } from "@wicketgate/core/env";
-import { warmSigning, warmTransport } from "@wicketgate/core/chain";
+import { keepSequenceFresh, warmSigning, warmTransport } from "@wicketgate/core/chain";
 import { submittedBatchesFromTx, type SubmittedBatch } from "@wicketgate/core/batch-msg";
 import { inboxEntriesFromWs, type WsInboxEntry } from "@wicketgate/core/ws-entries";
 
@@ -88,6 +88,7 @@ async function main() {
   if (mode === "challenge") {
     await warmTransport().catch(() => undefined);
     await warmSigning(me!).then(() => console.log(`${new Date().toISOString()} signing warmed: account number, sequence and sign-bytes version cached`)).catch((e) => console.log(`signing warm-up skipped: ${e?.message ?? e}`));
+    keepSequenceFresh(me!);
     try { console.log(`${new Date().toISOString()} fraud path warmed up in ${warmUpFraudPath()} ms`); } catch (e: any) { console.log(`fraud path warm-up skipped: ${e?.message ?? e}`); }
   }
   const reader = (arg("reader", "rdk") as "rdk" | "independent");

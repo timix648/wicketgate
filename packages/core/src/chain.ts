@@ -73,6 +73,30 @@ export async function warmSigning(acc: UnifiedAccount): Promise<void> {
   await new EthNativeSigner(acc, { rest: NET.rest, signMode: "hybrid" }).resolveSignBytesVersion(NET.chainId);
 }
 
+/**
+ * Re-read the account's sequence and adopt it when the chain is ahead of this process's count. The
+ * count goes stale when a losing challenge still uses up a sequence but its broadcast reports an
+ * error, or when another process signs with the same key; a stale count costs a clash and a retry,
+ * about half a second, in the one moment that decides a fraud race (setoff-1 batch 8, 28 Nov).
+ * A lower read is ignored: the REST node can lag a block behind.
+ */
+export async function resyncSequence(acc: UnifiedAccount): Promise<void> {
+  const read = await accountSeq(acc.cosmos).catch(() => undefined);
+  if (!read) return;
+  accountNumbers.set(acc.cosmos, read.accountNumber);
+  const known = nextSeq.get(acc.cosmos);
+  if (known === undefined || read.sequence > known) nextSeq.set(acc.cosmos, read.sequence);
+}
+
+const freshTimers = new Map<string, ReturnType<typeof setInterval>>();
+/** Keep the sequence count true in the background (one light read every `everyMs`), so a challenge signs right first time. */
+export function keepSequenceFresh(acc: UnifiedAccount, everyMs = 45_000): void {
+  if (freshTimers.has(acc.cosmos)) return;
+  const t = setInterval(() => void resyncSequence(acc), everyMs);
+  (t as any).unref?.();
+  freshTimers.set(acc.cosmos, t);
+}
+
 /** Sign and broadcast native messages from a unified account. Throws on a non-zero code. */
 // The next sequence this process expects for each account. The REST node can lag a block behind a
 // transaction the account just sent, so a fresh read alone can hand back a used sequence; in a fraud
@@ -98,6 +122,8 @@ export async function sendNative(
         if (!Number.isInteger(expected) || attempt > 0) await new Promise((r) => setTimeout(r, 1500 + attempt * 1500));
         continue;
       }
+      // the transaction may still have used up its sequence on chain: re-read in the background
+      void resyncSequence(acc);
       throw e;
     }
   }
