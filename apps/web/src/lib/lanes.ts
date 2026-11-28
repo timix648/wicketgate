@@ -49,6 +49,8 @@ export interface LaneRow {
 // Events are append-only, so each scan is kept and only blocks after it are read next time: on the
 // server (GET /api/lanes) a page load after the first reads a few new windows, not the whole history.
 const scanned = new Map<string, { to: bigint; logs: any[] }>();
+/** getLogs windows in flight per scan; the public RPC answers each in about 3 s whatever the load. */
+const SCAN_PARALLEL = 10;
 
 /**
  * Events of `eventNames` emitted by any of `addresses` since `fromBlock`, in one getLogs call per
@@ -70,7 +72,7 @@ async function eventsOf(addresses: Address[], abi: Abi, eventNames: string[], fr
       out[i] = (await client.getLogs({ address: addresses, events, fromBlock: windows[i][0], toBlock: windows[i][1] } as any)) as any[];
     }
   };
-  await Promise.all(Array.from({ length: Math.min(6, windows.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(SCAN_PARALLEL, windows.length) }, worker));
   const logs = [...(prev?.logs ?? []), ...out.flat()];
   scanned.set(key, { to: head, logs });
   return logs;
@@ -79,22 +81,27 @@ async function eventsOf(addresses: Address[], abi: Abi, eventNames: string[], fr
 export async function fetchLanes(): Promise<LaneRow[]> {
   const read = <T>(functionName: string, args: unknown[] = [], address: Address = LANE_HUB.address, abi: Abi = hubAbi) =>
     client.readContract({ address, abi, functionName, args }) as Promise<T>;
-  // rollup ids are only in the LaneOpened events (the hub stores keys)
-  const opened = await eventsOf([LANE_HUB.address], hubAbi, ["LaneOpened"], LANE_HUB.deployBlock);
+  // rollup ids are only in the LaneOpened events (the hub stores keys); that scan runs while the lanes
+  // themselves are read, and the pools' own scan starts as soon as the pools are known
+  const openedP = eventsOf([LANE_HUB.address], hubAbi, ["LaneOpened"], LANE_HUB.deployBlock);
+  const lanesP = (async () => {
+    const n = Number(await read<bigint>("rollupCount"));
+    const keys = await Promise.all(Array.from({ length: n }, (_, i) => read<Hex>("rollups", [BigInt(i)])));
+    return (await Promise.all(keys.map(async (key) => (await read<any[]>("lanesOf", [key])).map((l) => ({ key, l }))))).flat();
+  })();
+  const poolEventsP = lanesP.then((all) =>
+    all.length ? eventsOf(all.map(({ l }) => l.pool as Address), poolAbi, ["BatchConfirmed", "InstantExit"], LANE_HUB.deployBlock) : [],
+  );
+  const [opened, all, poolEvents] = await Promise.all([openedP, lanesP, poolEventsP]);
   const idOf = new Map<string, string>(), txOf = new Map<string, Hex>();
   for (const e of opened as any[]) {
     idOf.set(e.args.rollupKey, e.args.rollupId);
     txOf.set(String(e.args.pool).toLowerCase(), e.transactionHash);
   }
-  const n = Number(await read<bigint>("rollupCount"));
-  const keys = await Promise.all(Array.from({ length: n }, (_, i) => read<Hex>("rollups", [BigInt(i)])));
   const ours = (await Promise.all([
     client.readContract({ address: CONTRACTS.pool, abi: poolAbi, functionName: "adminA" }),
     client.readContract({ address: CONTRACTS.pool, abi: poolAbi, functionName: "adminB" }),
   ])).map((a) => String(a).toLowerCase());
-  const all = (await Promise.all(keys.map(async (key) => (await read<any[]>("lanesOf", [key])).map((l) => ({ key, l }))))).flat();
-  // every lane's confirmations and exits in one scan over all pools
-  const poolEvents = all.length ? await eventsOf(all.map(({ l }) => l.pool as Address), poolAbi, ["BatchConfirmed", "InstantExit"], LANE_HUB.deployBlock) : [];
   const evOf = (pool: string, name: string) => poolEvents.filter((e) => e.eventName === name && String(e.address).toLowerCase() === pool.toLowerCase());
   const rows: LaneRow[] = [];
   await Promise.all(all.map(async ({ key, l }) => {
