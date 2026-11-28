@@ -10,7 +10,7 @@ import { feedFile } from "../lib/config";
 import { ago, dateTime, duration, qorFromUqor, qorFromWei } from "../lib/format";
 import { BatchPill, ErrorBox, Hash, Loading, Pill, Stat, More } from "../components/ui";
 import { BatchStrip, StripLegend } from "../components/BatchStrip";
-import { RollupTable } from "../components/RollupTable";
+import { RollupTable, SignatureNote } from "../components/RollupTable";
 
 /** What happened, for a wrong batch the chain let through (README: "The one batch that got through"). */
 const KNOWN_INCIDENTS: Record<string, ReactNode> = {
@@ -157,7 +157,8 @@ export function RollupDetail() {
           <BatchStrip rollup={r} max={240} />
         </div>
         <History rollup={r} />
-        <h2 className="h3-size" style={{ margin: "36px 0 12px" }}>Every batch</h2>
+        <h2 className="h3-size" style={{ margin: "36px 0 6px" }}>Every batch</h2>
+        <SignatureNote rollups={[r]} />
         <div className="table-wrap">
           <table>
             <thead>
@@ -167,7 +168,6 @@ export function RollupDetail() {
                 <th>Inbox</th>
                 <th className="num">Withdrawals</th>
                 <th>Verdict</th>
-                <th>Signature</th>
                 <th>Pool</th>
               </tr>
             </thead>
@@ -181,8 +181,7 @@ export function RollupDetail() {
                     <td title={ago(b.submittedTime * 1000)}>{dateTime(b.submittedTime * 1000)}</td>
                     <td className="muted">{b.inboxStart}–{b.inboxEnd}</td>
                     <td className="num">{b.withdrawals?.length ? `${b.withdrawals.length} · ${qorFromUqor(total)} QOR` : <span className="faint">0</span>}</td>
-                    <td><BatchPill state={batchState(b)} /></td>
-                    <td>{b.submission?.pqVerified ? <Pill tone="ok">ML-DSA-87</Pill> : <Pill tone="muted">{b.submission?.tier ?? "unknown"}</Pill>}</td>
+                    <td><BatchPill state={batchState(b)} />{b.submission?.pqVerified === false && <> <Pill tone="warn">not ML-DSA-87</Pill></>}</td>
                     <td>
                       {b.pool?.contested ? <Pill tone="bad">contested</Pill> : b.pool?.confirmed ? `${b.pool.watchers.length} watchers · ${b.pool.coverQor} QOR cover` : <span className="faint">–</span>}
                     </td>

@@ -8,6 +8,7 @@ import { useLanes } from "../lib/queries";
 import { ago, dateTime } from "../lib/format";
 import { Pill } from "./ui";
 import { BatchStrip } from "./BatchStrip";
+import { VerifiedIcon } from "./icons";
 
 /** Every watched rollup as one dense row: its batches, how many verify, and whether instant exits are open. */
 export function RollupTable({ rollups }: { rollups: RollupFeed[] }) {
@@ -22,7 +23,6 @@ export function RollupTable({ rollups }: { rollups: RollupFeed[] }) {
             <th>Rollup</th>
             <th>Batches, oldest to newest</th>
             <th className="num">Verified</th>
-            <th className="num">ML-DSA signed</th>
             <th>Instant exits</th>
             <th>Latest batch</th>
           </tr>
@@ -31,7 +31,6 @@ export function RollupTable({ rollups }: { rollups: RollupFeed[] }) {
           {rows.map((r) => {
             const bad = r.batches.filter(isWrong).length;
             const ok = r.batches.filter((b) => b.verdict === "match").length;
-            const pq = r.batches.filter((b) => b.submission?.pqVerified).length;
             const last = r.batches.at(-1);
             const to = `/r/${r.rollupId}`;
             return (
@@ -41,7 +40,6 @@ export function RollupTable({ rollups }: { rollups: RollupFeed[] }) {
                 <td className="num">
                   <span style={bad ? { color: "var(--bad)" } : undefined} title={bad ? `${bad} wrong and not rejected` : undefined}>{ok}/{r.batches.length}</span>
                 </td>
-                <td className="num">{pq}/{r.batches.length}</td>
                 <td>{lanesLoading ? <span className="faint">…</span> : laneOf(r.rollupId)?.enabled ? <Pill tone="info">lane open</Pill> : <span className="faint">watched only</span>}</td>
                 <td className="muted" title={last ? dateTime(last.submittedTime * 1000) : undefined}>{last ? ago(last.submittedTime * 1000) : "–"}</td>
               </tr>
@@ -49,7 +47,24 @@ export function RollupTable({ rollups }: { rollups: RollupFeed[] }) {
           })}
         </tbody>
       </table>
+      <SignatureNote rollups={rollups} />
     </div>
+  );
+}
+
+/** One line instead of a column that said "ML-DSA-87" on every row: every checked batch was signed with it. */
+export function SignatureNote({ rollups }: { rollups: RollupFeed[] }) {
+  const all = rollups.flatMap((r) => r.batches);
+  const checked = all.filter((b) => b.submission?.pqVerified !== undefined);
+  const pq = checked.filter((b) => b.submission?.pqVerified).length;
+  if (!checked.length) return null;
+  return (
+    <p className="sig-note">
+      <VerifiedIcon width={14} height={14} />
+      {pq === checked.length
+        ? <>Every batch whose signature we checked ({pq.toLocaleString("en-US")} of {pq.toLocaleString("en-US")}) was signed with ML-DSA-87, verified by QoreChain.</>
+        : <>{pq.toLocaleString("en-US")} of {checked.length.toLocaleString("en-US")} checked batches were signed with ML-DSA-87; the others are marked in their rollup&apos;s table.</>}
+    </p>
   );
 }
 

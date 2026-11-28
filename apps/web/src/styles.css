@@ -806,3 +806,8 @@ main:focus-visible { outline: none; }
 /* a matched batch: green seal and the word, no pill */
 .verified { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-weight: 600; font-size: 14px; white-space: nowrap; }
 .verified svg { flex: none; }
+.sig-note { display: flex; align-items: center; gap: 8px; margin: 10px 0 12px; color: var(--muted); font-size: 14px; }
+.sig-note svg { color: var(--ok); flex: none; }
+.table-wrap .sig-note { padding: 0 14px; }
+/* expander buttons: plain sentence case, not a tiny shouting label */
+.more > summary { font: 500 14px var(--sans); letter-spacing: 0; text-transform: none; }

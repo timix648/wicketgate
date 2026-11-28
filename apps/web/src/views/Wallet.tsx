@@ -131,7 +131,8 @@ export function Wallet() {
               <span className="small">
                 Install it for <a href={qorexDownloadUrls.chrome} target="_blank" rel="noreferrer">Chrome</a>,{" "}
                 <a href={qorexDownloadUrls.firefox} target="_blank" rel="noreferrer">Firefox</a> or{" "}
-                <a href={qorexDownloadUrls.safari} target="_blank" rel="noreferrer">Safari</a>, or open this page in the QoreX app&apos;s browser.
+                <a href={qorexDownloadUrls.safari} target="_blank" rel="noreferrer">Safari</a>, or open this page in the QoreX app&apos;s browser.{" "}
+                No wallet? <Link href="/demo">Watch a live instant exit with no wallet →</Link>
               </span>
             </div>
           </div>

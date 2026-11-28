@@ -43,3 +43,5 @@ start wicketgate-keeper-lanes "$ROOT" "./ops/keeper-lanes.sh" keeper-lanes
 # The liquidity agent: rebalances the AgentVault across the main pool and the lanes every 30 min,
 # each move signed with its ML-DSA-87 key and checked on chain; reasoning in ~/.wicketgate/agent/.
 start wicketgate-agent "$ROOT/packages/scripts" "npx tsx src/agent.ts --interval-min 30" agent
+# The "Try it" page: runs one real instant exit per visitor request (needs the app's operator API, like op-pay).
+start wicketgate-demo "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/demo-runner.ts" demo

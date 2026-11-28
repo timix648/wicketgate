@@ -54,7 +54,7 @@ export function Overview() {
           <p className="lede">Watchers re-check each batch and sign it with post-quantum keys. Then a pool pays you straight away.</p>
           <div className="hero-actions">
             <Link href="/wallet" className="btn">Withdraw instantly →</Link>
-            <a href="#one-exit" className="text-link">Follow a real exit</a>
+            <Link href="/demo" className="text-link">Try one, no wallet needed</Link>
           </div>
         </div>
         <Paid rows={live.rows} loading={live.loading} error={live.error} m={m} />
