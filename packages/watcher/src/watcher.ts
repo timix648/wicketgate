@@ -135,7 +135,7 @@ const batchKeyOf = (rollupKey: Hex, i: number) =>
 const root32 = (r: string) => (r && r !== "0x" ? hex(r) : ZERO_ROOT);
 
 const BLIND_ALERT_S = Number(process.env.WICKETGATE_BLIND_ALERT_S ?? 180);
-const ROLLUP_LIMIT_MS = 10 * 60_000; // longest one rollup may hold up a round
+const ROLLUP_LIMIT_MS = 25 * 60_000; // longest one rollup may hold up a round
 
 /** Seconds since the chain's latest block, or undefined if the RPC cannot be read. */
 async function chainStalledFor(): Promise<number | undefined> {
@@ -344,7 +344,7 @@ export class Watcher {
         if (!this.loaded.has(rollupId)) continue;
         const t0 = Date.now();
         try {
-          const feed = await this.bounded(rollupId, this.checkRollup(rollupId));
+          const feed = await this.checkBounded(rollupId);
           this.upsertIndex({ rollupId, updatedAt: feed.updatedAt, batches: feed.batches.length, file: `${rollupId}.json` });
           this.log(`[${rollupId}] fast path: checked ${((Date.now() - t0) / 1000).toFixed(1)} s after the chain announced a batch`);
         } catch (e: any) {
@@ -372,6 +372,25 @@ export class Watcher {
    * after the limit the round moves on and says so. Generous, because a genuine first read of a
    * very large rollup takes minutes.
    */
+  /** Checks of a rollup still running, so a round joins one instead of starting a second copy. */
+  private checking = new Map<string, ReturnType<Watcher["checkRollup"]>>();
+
+  /**
+   * checkRollup, bounded in time, never run twice at once for the same rollup. A check that outlives
+   * the limit keeps going, and when it finishes it still counts: the rollup is marked loaded and
+   * verified (sealed-scouts-1's full check takes a little over 10 minutes; 28 Nov).
+   */
+  private checkBounded(rollupId: string): ReturnType<Watcher["checkRollup"]> {
+    let p = this.checking.get(rollupId);
+    if (!p) {
+      p = this.checkRollup(rollupId);
+      this.checking.set(rollupId, p);
+      p.then(() => { this.loaded.add(rollupId); this.lastOk.set(rollupId, Date.now()); }, () => undefined)
+        .finally(() => this.checking.delete(rollupId));
+    }
+    return this.bounded(rollupId, p);
+  }
+
   private bounded<T>(rollupId: string, p: Promise<T>): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<never>((_, reject) => {
@@ -400,10 +419,10 @@ export class Watcher {
         // only a rollup already loaded once: right after a restart, a busy rollup (sealed-scouts-1 posts
         // every few minutes) would otherwise pull its whole history in front of every other rollup
         if (!this.loaded.has(u)) continue;
-        await this.bounded(u, this.checkRollup(u)).then(() => this.log(`[${u}] fast path: checked between rollups`)).catch((e) => this.log(`[${u}] fast path between rollups: ${e?.message ?? e}`));
+        await this.checkBounded(u).then(() => this.log(`[${u}] fast path: checked between rollups`)).catch((e) => this.log(`[${u}] fast path between rollups: ${e?.message ?? e}`));
       }
       try {
-        const feed = await this.bounded(rollupId, this.checkRollup(rollupId));
+        const feed = await this.checkBounded(rollupId);
         const entry = { rollupId, updatedAt: feed.updatedAt, batches: feed.batches.length, file: `${rollupId}.json` };
         index.push(entry);
         this.upsertIndex(entry); // the site reads the index: keep it fresh rollup by rollup, not once a round
