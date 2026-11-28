@@ -79,7 +79,7 @@ export function ExitTimeline({ trace, compact = false }: { trace: ExitTrace; com
   }, []);
   const items = useRef<(HTMLLIElement | null)[]>([]);
   return (
-    <ol className="timeline" ref={box} style={{ ["--fill" as string]: fill === "all" ? "100%" : `${fill}px` }}>
+    <ol className="exit-timeline" ref={box} style={{ ["--fill" as string]: fill === "all" ? "100%" : `${fill}px` }}>
       {list.map((s, i) => {
         const li = items.current[i];
         const lit = fill === "all" || (li ? li.offsetTop + 10 <= fill : false);

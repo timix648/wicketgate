@@ -707,6 +707,24 @@ function SealedBadge({ exit }: { exit: ExitRecord }) {
 
 type StepState = "done" | "now" | "wait" | "bad";
 
+/** Seconds since the withdrawal was requested, ticking until it is paid (then frozen). */
+function LiveClock({ from, stopped }: { from: number; stopped: boolean }) {
+  const [now, setNow] = useState(() => Date.now());
+  const [end, setEnd] = useState<number>();
+  useEffect(() => {
+    if (stopped) { setEnd((e) => e ?? Date.now()); return; }
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [stopped]);
+  const secs = Math.max(0, Math.floor(((end ?? now) - from) / 1000));
+  const text = secs < 120 ? `${secs}` : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  return (
+    <div className={`live-clock${stopped ? " stopped" : ""}`} aria-live="off">
+      <span className="num">{text}</span><span className="unit">{secs < 120 ? "s" : "min"}</span>
+    </div>
+  );
+}
+
 function Step({ state, title, children }: { state: StepState; title: string; children?: ReactNode }) {
   return (
     <li className={`step ${state}`}>
@@ -749,14 +767,19 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
   const verified = batch && batch.verdict === "match";
   const confirmed = !!batch?.pool?.confirmed;
 
+  // how far along the four steps we are, for the rail that fills behind them
+  const reached = paid ? 4 : confirmed ? 3 : batch ? 2 : rs === "posted" ? 1 : 0;
   return (
-    <div className="card" style={{ background: "var(--surface-2)" }}>
-      <div className="row" style={{ marginBottom: 10 }}>
-        <strong>{qorFromUqor(exit.amountUqor)} QOR from <span className="mono">{exit.rollupId}</span></strong>
-        <span className="spacer" />
-        {paid ? <Pill tone="ok">paid</Pill> : failed ? <Pill tone="bad">not paid instantly</Pill> : <Pill tone="warn">in progress</Pill>}
+    <div className={`card live-exit${paid ? " is-paid" : ""}${failed ? " is-failed" : ""}`}>
+      <div className="live-head">
+        <div>
+          <div className="live-amount">{qorFromUqor(exit.amountUqor)} QOR <span>from <span className="mono">{exit.rollupId}</span></span></div>
+          <div className="small muted">{paid ? "Paid. The money is in your wallet." : failed ? "Not paid instantly; it still reaches you the normal way." : "On its way. Each step lights up as it happens."}</div>
+        </div>
+        <LiveClock from={exit.createdAt} stopped={paid || failed} />
       </div>
-      <ol className="timeline">
+      {paid && <div className="paid-burst" aria-hidden="true"><i /><i /><i /></div>}
+      <ol className="timeline live-steps" style={{ ["--reached" as string]: reached }}>
         <Step state={rs === "posted" ? "done" : rs === "failed" ? "bad" : exit.relayId ? "now" : "wait"} title={rs === "posted" ? "Posted to the rollup" : rs === "failed" ? "The relay could not post it" : "Waiting for the relay to post it"}>
           {relayQ.data?.txHash && <Hash value={relayQ.data.txHash} tx />}
           {relayQ.data?.error}
@@ -782,6 +805,9 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
           {failed && <>{exitQ.data?.error} The money is still yours: after the batch is final it is collected to your address (<code>sweepToBeneficiary</code>). Keep your backup: it holds this exit&apos;s salt.</>}
         </Step>
       </ol>
+      {paid && exitQ.data?.txHash && (
+        <p className="live-follow"><Link href={`/follow/${exitQ.data.txHash}`} className="text-link">Follow this exit, step by step →</Link></p>
+      )}
       {exit.sealedText && <div style={{ marginTop: 10 }}><SealedBadge exit={exit} /></div>}
       {paid && (
         <div className="moves">
