@@ -7,7 +7,7 @@
 //   paid:    the instant exit, paid before the batch can finalise
 // The money returns to the DEMO account. One job at a time.
 // Usage: npx tsx src/demo-runner.ts   (needs WICKETGATE_RELAY_URL / WICKETGATE_RELAY_TOKEN, the app's operator API)
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { encodeAbiParameters, keccak256, toHex, type Address, type Hex } from "viem";
@@ -22,7 +22,10 @@ const AMOUNT_UQOR = 500_000n;
 const ROOT = new URL("../../../", import.meta.url);
 const MAIN = JSON.parse(readFileSync(new URL("deployments/diana.json", ROOT), "utf8")).pool as Address;
 const LANES = (JSON.parse(readFileSync(new URL("deployments/lanes/index.json", ROOT), "utf8")).lanes as any[]).filter((l) => l.rollupId === ROLLUP).map((l) => l.pool as Address);
-const FEED = join(STATE_DIR, "feed-w1", `${ROLLUP}.json`);
+// every team watcher on this server writes its own feed; read the freshest, so one paused or
+// restarting watcher can never hide a batch from the demo (W1 was paused on 28 Nov and every demo failed)
+const FEEDS = ["feed-w1", "feed-w2", "feed-w5"].map((d) => join(STATE_DIR, d, `${ROLLUP}.json`));
+const FEED_PICK = () => FEEDS.filter((f) => existsSync(f)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? FEEDS[0];
 const P = artifact("ExitPool").abi;
 const KEY = keccak256(toHex(ROLLUP));
 const ZERO = `0x${"00".repeat(32)}` as Hex;
@@ -32,7 +35,7 @@ const now = () => Math.floor(Date.now() / 1000);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (m: string) => console.log(`${new Date().toISOString()} [demo] ${m}`);
 const read = <T>(address: Address, functionName: string, args: unknown[] = []) => publicClient.readContract({ address, abi: P, functionName, args }) as Promise<T>;
-const feed = () => JSON.parse(readFileSync(FEED, "utf8"));
+const feed = () => JSON.parse(readFileSync(FEED_PICK(), "utf8"));
 let lastNonce = -1n;
 
 async function report(id: string, status: string, steps: Record<string, unknown> = {}, error?: string) {
