@@ -32,7 +32,7 @@ import {
 import { encodeAbiParameters, keccak256, toHex, type Address, type Hex } from "viem";
 import type { UnifiedAccount } from "@qorechain/sdk";
 import { NET, account } from "@wicketgate/core/env";
-import { sendNative, sendWithGasRetry, challengeGas, explorerTx } from "@wicketgate/core/chain";
+import { sendNative, challengeGas, explorerTx } from "@wicketgate/core/chain";
 import { artifact, closeWindow, openWindow, pqSign, publicClient, walletFor, windowBudget, withAccountLock } from "@wicketgate/core/evm";
 import { buildExitTree, ZERO_ROOT } from "@wicketgate/core/exit-tree";
 import { TOOLS as MCP_TOOLS, toolContext } from "@qorechain/mcp";
@@ -794,7 +794,18 @@ export class Watcher {
     let r;
     try {
       const tProof = Date.now() - t0;
-      r = await sendWithGasRetry(this.cfg.me!, [challengeBatchMsg({ challenger: this.cfg.me!.cosmos, rollupId, batchIndex: index, proof })], { gas: challengeGas(proof), log: (m) => this.log(`[${rollupId}] ${m}`) });
+      const msgs = [challengeBatchMsg({ challenger: this.cfg.me!.cosmos, rollupId, batchIndex: index, proof })];
+      const log = (m: string) => this.log(`[${rollupId}] ${m}`);
+      const gas = challengeGas(proof);
+      try {
+        r = await sendNative(this.cfg.me!, msgs, { gas, log });
+      } catch (e: any) {
+        // still out of gas: send once more with three times what the chain says it used
+        const used = Number(String(e?.message).match(/gasUsed:\s*(\d+)/)?.[1]);
+        if (!/out of gas/i.test(String(e?.message)) || !Number.isFinite(used)) throw e;
+        log(`out of gas at ${gas} (used ${used}); sending again with ${Math.ceil(Math.max(used, gas) * 3)}`);
+        r = await sendNative(this.cfg.me!, msgs, { gas: Math.ceil(Math.max(used, gas) * 3), log });
+      }
       this.log(`[${rollupId}] batch ${index}: fraud proof built and checked in ${tProof} ms, challenge sent and included ${Date.now() - t0 - tProof} ms later`);
     } catch (e: any) {
       // another watcher got there first: the batch is already rejected
