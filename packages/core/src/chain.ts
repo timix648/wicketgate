@@ -97,6 +97,29 @@ export function keepSequenceFresh(acc: UnifiedAccount, everyMs = 45_000): void {
   freshTimers.set(acc.cosmos, t);
 }
 
+/**
+ * Gas for a fraud proof. A proof carries every inbox entry of the batch, so its size, and the chain's
+ * per-byte charge for it, grows with the batch: lazarus-1 batch 2 (64 entries, 28 Nov) needed about
+ * 2 million gas and a fixed 1.2 million failed. The fee stays small (0.15 uqor per gas).
+ */
+export function challengeGas(proof: unknown): number {
+  const bytes = JSON.stringify(proof, (_k, v) => (typeof v === "bigint" ? v.toString() : v instanceof Uint8Array ? Buffer.from(v).toString("base64") : v)).length;
+  return Math.max(1_200_000, 1_500_000 + bytes * 25);
+}
+
+/** Send, and if the chain reports out of gas, send once more with three times what it used. */
+export async function sendWithGasRetry(acc: UnifiedAccount, messages: EncodeObject[], opts: { gas: number; log?: (m: string) => void }) {
+  try {
+    return await sendNative(acc, messages, opts);
+  } catch (e: any) {
+    const used = Number(String(e?.message).match(/gasUsed:\s*(\d+)/)?.[1]);
+    if (!/out of gas/i.test(String(e?.message)) || !Number.isFinite(used)) throw e;
+    const gas = Math.ceil(Math.max(used, opts.gas) * 3);
+    opts.log?.(`out of gas at ${opts.gas.toLocaleString("en-US")} (used ${used.toLocaleString("en-US")}); sending again with ${gas.toLocaleString("en-US")}`);
+    return sendNative(acc, messages, { ...opts, gas });
+  }
+}
+
 /** Sign and broadcast native messages from a unified account. Throws on a non-zero code. */
 // The next sequence this process expects for each account. The REST node can lag a block behind a
 // transaction the account just sent, so a fresh read alone can hand back a used sequence; in a fraud

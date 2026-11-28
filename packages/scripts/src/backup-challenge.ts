@@ -8,7 +8,7 @@ import {
   buildQledgerFraudProof, checkQledgerFraud, challengeBatchMsg,
 } from "@qorechain/rdk";
 import { account, NET } from "@wicketgate/core/env";
-import { sendNative, explorerTx } from "@wicketgate/core/chain";
+import { sendNative, sendWithGasRetry, challengeGas, explorerTx } from "@wicketgate/core/chain";
 import { robustRest, fetchQledgerEntriesPruneSafe } from "@wicketgate/core/robust-rest";
 import { politeFetch } from "@wicketgate/core/polite";
 
@@ -63,7 +63,7 @@ async function main() {
   if (!p.wrong || !p.holds) { log(`NOT sending: re-execution says ${p.wrong ? "wrong" : "correct"}, fraud check ${p.holds ? "holds" : "does not hold"}`); process.exitCode = 1; return; }
   const me = await account(AS);
   try {
-    const r = await sendNative(me, [challengeBatchMsg({ challenger: me.cosmos, rollupId: ID, batchIndex: INDEX, proof: p.proof })], { gas: 1_200_000, log });
+    const r = await sendWithGasRetry(me, [challengeBatchMsg({ challenger: me.cosmos, rollupId: ID, batchIndex: INDEX, proof: p.proof })], { gas: challengeGas(p.proof), log });
     log(`CHALLENGED from ${AS}: ${explorerTx(r.transactionHash)}`);
   } catch (e: any) {
     if (/is rejected|already rejected|already finalized/i.test(String(e?.message))) log("a watcher got there first: already rejected");
