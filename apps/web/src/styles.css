@@ -939,3 +939,17 @@ main:focus-visible { outline: none; }
 .duty-more { margin-left: auto; color: var(--muted); }
 @media (max-width: 720px) { .on-duty { margin-top: -24px; } .duty-more { margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { .duty.live i::after { animation: none; } }
+
+/* ---- phone tables: each row becomes a card of "label: value" lines (labels set by PhoneTables) ---- */
+@media (max-width: 640px) {
+  .table-wrap { background: none; border: 0; overflow: visible; }
+  .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: 100%; }
+  .table-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .table-wrap tr { padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .table-wrap td { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 5px 0; border: 0; text-align: right; min-width: 0; }
+  .table-wrap td::before { content: attr(data-label); flex: none; max-width: 45%; text-align: left; color: var(--faint); font-size: 13px; font-family: var(--sans); letter-spacing: 0; text-transform: none; }
+  .table-wrap td[data-label=""]::before { content: none; }
+  .table-wrap td > * { min-width: 0; overflow-wrap: anywhere; }
+  .table-wrap td.num { text-align: right; }
+  .table-wrap tr.link:hover td { background: none; }
+}

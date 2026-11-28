@@ -8,6 +8,7 @@ import { useIndex, usePool } from "../lib/queries";
 import { ago } from "../lib/format";
 import { flushSync } from "react-dom";
 import { ChevronIcon, EclipseIcon } from "./icons";
+import { PhoneTables } from "./PhoneTables";
 
 type Theme = "dark" | "light";
 
@@ -180,6 +181,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <>
       <a className="skip-link" href="#content">Skip to content</a>
+      <PhoneTables />
       <header className="topbar">
         <div className="topbar-inner">
           <Link href="/" className="brand">
