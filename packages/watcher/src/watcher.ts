@@ -380,6 +380,7 @@ export class Watcher {
     return Promise.race([p, limit]).finally(() => clearTimeout(timer));
   }
 
+  private startedAt = Date.now();
   /** Rollups this process has checked in full at least once (so their state is in memory). */
   private loaded = new Set<string>();
 
@@ -415,7 +416,10 @@ export class Watcher {
         // a watchtower that cannot verify is blind: say so while the challenge window is still open
         if (!this.lastOk.has(rollupId)) this.lastOk.set(rollupId, Date.now());
         const blindFor = (Date.now() - this.lastOk.get(rollupId)!) / 1000;
-        if (blindFor >= BLIND_ALERT_S) {
+        // a first load right after a restart (sealed-scouts-1: 10+ minutes) is not blindness: other
+        // watchers still cover the rollup. Only a rollup this process had already loaded alerts at once.
+        const firstLoad = !this.loaded.has(rollupId) && Date.now() - this.startedAt < 30 * 60_000;
+        if (blindFor >= BLIND_ALERT_S && !firstLoad) {
           this.blind.add(rollupId);
           // a stopped chain (a planned upgrade, say) blinds everyone but also stops the clock on
           // batches: report that instead of a false fraud warning
