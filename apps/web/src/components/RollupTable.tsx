@@ -1,5 +1,6 @@
 "use client";
 
+import { isWrong } from "../lib/feed";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { RollupFeed } from "../lib/feed";
@@ -28,7 +29,8 @@ export function RollupTable({ rollups }: { rollups: RollupFeed[] }) {
         </thead>
         <tbody>
           {rows.map((r) => {
-            const bad = r.batches.filter((b) => b.verdict !== "match").length;
+            const bad = r.batches.filter(isWrong).length;
+            const ok = r.batches.filter((b) => b.verdict === "match").length;
             const pq = r.batches.filter((b) => b.submission?.pqVerified).length;
             const last = r.batches.at(-1);
             const to = `/r/${r.rollupId}`;
@@ -37,7 +39,7 @@ export function RollupTable({ rollups }: { rollups: RollupFeed[] }) {
                 <td className="mono"><Link href={to} onClick={(e) => e.stopPropagation()}>{r.rollupId}</Link></td>
                 <td><BatchStrip rollup={r} linked={false} max={36} /></td>
                 <td className="num">
-                  {bad ? <span style={{ color: "var(--bad)" }}>{r.batches.length - bad}/{r.batches.length}</span> : <span>{r.batches.length}/{r.batches.length}</span>}
+                  <span style={bad ? { color: "var(--bad)" } : undefined} title={bad ? `${bad} wrong and not rejected` : undefined}>{ok}/{r.batches.length}</span>
                 </td>
                 <td className="num">{pq}/{r.batches.length}</td>
                 <td>{lanesLoading ? <span className="faint">…</span> : laneOf(r.rollupId)?.enabled ? <Pill tone="info">lane open</Pill> : <span className="faint">watched only</span>}</td>

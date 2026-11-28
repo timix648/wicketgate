@@ -60,6 +60,7 @@ const STATE_LABEL: Record<BatchState, [string, "ok" | "warn" | "bad" | "info"]> 
   pending: ["In challenge window", "warn"],
   contested: ["Contested", "bad"],
   mismatch: ["Mismatch", "bad"],
+  caught: ["Caught, rejected", "ok"],
 };
 
 export function BatchPill({ state }: { state: BatchState }) {

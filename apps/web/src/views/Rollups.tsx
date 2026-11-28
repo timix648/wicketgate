@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { batchState } from "../lib/feed";
+import { batchState, isCaught, isWrong } from "../lib/feed";
 import { useAllRollups, useRollup } from "../lib/queries";
 import { feedFile } from "../lib/config";
 import { ago, dateTime, duration, qorFromUqor } from "../lib/format";
@@ -46,7 +46,8 @@ export function RollupDetail() {
   const withdrawals = r.batches.flatMap((b) => b.withdrawals ?? []);
   const totalOut = withdrawals.reduce((s, w) => s + Number(w.amountUqor), 0);
   const confirmed = r.batches.filter((b) => b.pool?.confirmed).length;
-  const bad = r.batches.filter((b) => b.verdict !== "match");
+  const bad = r.batches.filter(isWrong);
+  const caught = r.batches.filter(isCaught);
   const pending = r.inbox.head - r.inbox.consumed;
   const feedSource = { label: `watcher feed: ${r.rollupId}.json`, href: feedFile(`${r.rollupId}.json`) };
 
@@ -81,8 +82,33 @@ export function RollupDetail() {
         </div>
       )}
 
+      {caught.length > 0 && (
+        <div className="banner ok" style={{ marginBottom: 16 }}>
+          <div>
+            <strong>
+              Caught: {caught.length === 1 ? "batch " : "batches "}
+              {caught.map((b, i) => (
+                <span key={b.index}>
+                  {i > 0 && (i === caught.length - 1 ? " and " : ", ")}
+                  <Link href={`/r/${r.rollupId}/${b.index}`}>{b.index}</Link>
+                </span>
+              ))}{" "}
+              {caught.length === 1 ? "was rejected by a fraud proof" : "were rejected by fraud proofs"}
+            </strong>
+            <span className="small">
+              A wrong batch was posted and thrown out by the chain, as it should be. <Link href="/fraud">Who sent the proof, and how fast →</Link>
+            </span>
+          </div>
+        </div>
+      )}
+
       <div className="grid stats">
-        <Stat label="Batches" value={r.batches.length} sub={<>{r.batches.length - bad.length} match their re-execution</>} source={feedSource} />
+        <Stat
+          label="Batches"
+          value={r.batches.length}
+          sub={<>{r.batches.length - bad.length - caught.length} match their re-execution{caught.length > 0 && <>, {caught.length} caught</>}</>}
+          source={feedSource}
+        />
         <Stat label="Confirmed for the pool" value={confirmed} sub={r.lane ? `quorum of ${r.lane.quorum} watchers` : "no exit lane"} source={feedSource} />
         <Stat label="Withdrawals" value={withdrawals.length} sub={`${qorFromUqor(totalOut)} QOR in total`} source={feedSource} />
         <Stat label="Inbox" value={r.inbox.consumed} unit={`/ ${r.inbox.head}`} sub={pending ? `${pending} posts waiting to be batched` : "nothing waiting"} source={feedSource} />

@@ -39,6 +39,7 @@ export function StripLegend() {
       <span><i style={{ background: "var(--ok)", opacity: 0.75 }} />Verified, final</span>
       <span><i style={{ background: "var(--info)" }} />Confirmed, in window</span>
       <span><i style={{ background: "var(--warn)" }} />Awaiting watchers</span>
+      <span><i style={{ boxShadow: "inset 0 0 0 2px var(--ok)" }} />Caught by a fraud proof</span>
       <span><i style={{ background: "var(--bad)" }} />Mismatch or contested</span>
     </div>
   );
