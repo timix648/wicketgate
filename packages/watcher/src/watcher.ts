@@ -376,6 +376,9 @@ export class Watcher {
     return Promise.race([p, limit]).finally(() => clearTimeout(timer));
   }
 
+  /** Rollups this process has checked in full at least once (so their state is in memory). */
+  private loaded = new Set<string>();
+
   private async fullRound(): Promise<void> {
     const index: Record<string, unknown>[] = [];
     let rollups: string[];
@@ -389,6 +392,9 @@ export class Watcher {
       // between rollups, jump the queue for any rollup the chain just announced a batch on
       for (const u of [...this.urgent]) {
         this.urgent.delete(u);
+        // only a rollup already loaded once: right after a restart, a busy rollup (sealed-scouts-1 posts
+        // every few minutes) would otherwise pull its whole history in front of every other rollup
+        if (!this.loaded.has(u)) continue;
         await this.bounded(u, this.checkRollup(u)).then(() => this.log(`[${u}] fast path: checked between rollups`)).catch((e) => this.log(`[${u}] fast path between rollups: ${e?.message ?? e}`));
       }
       try {
@@ -397,6 +403,7 @@ export class Watcher {
         index.push(entry);
         this.upsertIndex(entry); // the site reads the index: keep it fresh rollup by rollup, not once a round
         this.lastOk.set(rollupId, Date.now());
+        this.loaded.add(rollupId);
         if (this.blind.delete(rollupId)) await alert(`recovered:${rollupId}`, `${rollupId} is being verified again.`);
       } catch (e: any) {
         const err = String(e?.shortMessage ?? e?.message ?? e);
