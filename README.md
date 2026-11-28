@@ -14,16 +14,16 @@ A wicket gate is the small door cut into a large castle gate: people pass throug
 
 | Requirement | How Wicketgate meets it | Check it |
 | --- | --- | --- |
-| **ML-DSA-signed batches** | Every batch our operator submits to `wicketgate-pay` carries the rollup creator's ML-DSA-87 anchor signature, held by the chain and checked in each settlement receipt | [PROOF.md](PROOF.md) (16 Nov), `pnpm judge` check 1 |
+| **ML-DSA-signed batches** | Every batch our operator submits to `wicketgate-pay` carries the rollup creator's ML-DSA-87 anchor signature, held by the chain and checked in each settlement receipt | [PROOF.md](PROOF.md) (16 Nov), `pnpm factcheck` check 1 |
 | **Withdrawal** | Paid **before finality** from a pool backed 1:1 by slashable watcher stake, then repaid by the chain's own withdrawal: 76+ instant exits, a median of 61 s from batch to money, 76 of 76 repaid, 0 defaults | [/exits](https://wicketgate-psi.vercel.app/exits), [docs/METRICS.md](docs/METRICS.md) |
 | **Verified settlement receipt** | A receipt for every anchored batch, re-verified field by field from the chain, and still verifiable after the chain prunes the batch record (our fix, also sent upstream) | [/receipt](https://wicketgate-psi.vercel.app/receipt), [receipts/](receipts/) |
 | **Watchtower** | Four staked watchers, two independent reader implementations, one on a second server; a forged batch is found about 1 ms after the chain announces it and challenged at once. **15 of the 20 fraud proofs ever upheld on other teams' rollups are ours**, and the organiser's three staged forgeries at Workshop 4 were each **rejected one block after they landed** | [/fraud](https://wicketgate-psi.vercel.app/fraud), [the 3-second section](#how-a-watcher-catches-a-lie-in-3-seconds) |
 | **ML-KEM data protection** | Each exit request is sealed in the browser with ML-KEM-1024 to the operator's key from the chain's KEM registry; the relay stores ciphertext and refuses plaintext. Fraud alerts and security reports are sealed the same way | [/wallet](https://wicketgate-psi.vercel.app/wallet), [docs/ALERTS.md](docs/ALERTS.md) |
-| **Threat model** | [THREAT_MODEL.md](THREAT_MODEL.md) and [LIMITS.md](LIMITS.md), updated with every live finding (a wrapped post, a group proposal executed later, a reused batch index, a shared rate limit), plus [who can do what](docs/TRUST.md) | `pnpm judge` check 6 |
+| **Threat model** | [THREAT_MODEL.md](THREAT_MODEL.md) and [LIMITS.md](LIMITS.md), updated with every live finding (a wrapped post, a group proposal executed later, a reused batch index, a shared rate limit), plus [who can do what](docs/TRUST.md) | `pnpm factcheck` check 6 |
 
 **In numbers:** forged batches rejected **one block** after they landed · **15 of 20** fraud proofs on other teams' rollups, 7,500 QOR in challenger rewards · **76+** instant exits, **0** defaults · **119** ML-DSA-87 attestations verified on chain, **0** classical signature checks in our contracts · QCAI-audited ([docs/AUDIT.md](docs/AUDIT.md)).
 
-**Re-check all of it in about 90 seconds, with no key:** `pnpm install && pnpm judge` prints PASS or FAIL for each requirement and claim against the live chain (`pnpm judge --full` also replays the 18 red-team attacks).
+**Re-check all of it in about 90 seconds, with no key:** `pnpm install && pnpm factcheck` prints PASS or FAIL for each requirement and claim against the live chain (`pnpm factcheck --full` also replays the 18 red-team attacks).
 
 ### Why Wicketgate is different
 
@@ -78,7 +78,7 @@ Credit where it is due: Vigil had a settlement-receipt checker from its first co
 2. **[/lanes](https://wicketgate-psi.vercel.app/lanes):** the permissionless lanes. Who runs each, its liquidity, fees, what its liquidity providers earned, and the advances still out, each backed 1:1 by slashable watcher stake.
 3. **[/watchers](https://wicketgate-psi.vercel.app/watchers):** the staked watchers, their ML-DSA-87 attestations, and the two independent reader implementations they run.
 4. **[/fraud](https://wicketgate-psi.vercel.app/fraud):** every fraud proof the chain has upheld, who sent it and how many seconds after the bad batch: our watchers on 9 other teams' rollups, including the organiser's own staged forgeries.
-5. **Run it yourself:** `pnpm judge` re-checks every requirement and claim against the live chain in about 90 seconds; `pnpm metrics` recomputes the numbers.
+5. **Run it yourself:** `pnpm factcheck` re-checks every requirement and claim against the live chain in about 90 seconds; `pnpm metrics` recomputes the numbers.
 
 ### Contracts and accounts on diana
 
@@ -126,7 +126,7 @@ Each line has its transactions in [PROOF.md](PROOF.md); the dates are the chain'
 | 22 Nov | A second, independent reader no transaction wrapper can blind; **exit requests sealed in the browser with ML-KEM-1024**, paid end to end |
 | 23 Nov | **Permissionless lanes** (LaneHub) for four rollups from four teams; cheapest-lane routing; exit to another chain from the wallet; **AI-managed liquidity** (AgentVault) and the Wicketgate MCP server; fixes sent upstream to QoreChain's own toolkit; stress run 2: 48 routed exits in six batches, all paid, median 79 s from posting to payment |
 | 26 Nov | **A wrong batch on another team's rollup (`sdiqt-1`) challenged by Wicketgate 5, our independent-reader watcher, 10 s after posting**; the hot path: seven timed fraud races, a staged forgery on `wicketgate-pay` rejected 2 blocks after it landed; QCAI audit |
-| 27 Nov | **The organiser's three staged forgeries at Workshop 4, each rejected one block after it landed** (Wicketgate 6, the watcher @da-b0s runs on his own server, twice; Wicketgate 2 once); `pnpm judge` |
+| 27 Nov | **The organiser's three staged forgeries at Workshop 4, each rejected one block after it landed** (Wicketgate 6, the watcher @da-b0s runs on his own server, twice; Wicketgate 2 once); `pnpm factcheck` |
 
 ### Wicketgate in numbers (28 Nov 2026, recomputed from the chain by `pnpm metrics`)
 

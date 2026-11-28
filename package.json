@@ -23,6 +23,7 @@
     "deploy:v3": "cd packages/scripts && tsx src/deploy-v3.ts",
     "keeper": "cd packages/scripts && tsx src/keeper.ts",
     "report:equivocation": "cd packages/scripts && tsx src/report-equivocation.ts",
+    "factcheck": "cd packages/scripts && tsx src/judge.ts",
     "judge": "cd packages/scripts && tsx src/judge.ts"
   },
   "devDependencies": {

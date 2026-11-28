@@ -85,6 +85,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/qday", label: "Q-Day, on chain" },
       { href: "/redteam", label: "Red team" },
       { href: "/stress", label: "Stress run" },
+      { href: "/races", label: "Who catches fraud", hint: "Every fraud proof on QoreChain, and who sent it" },
       { href: "/fraud", label: "Fraud caught" },
       { href: "/receipt", label: "Receipt checker" },
     ],

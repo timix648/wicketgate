@@ -1,4 +1,4 @@
-import { MAIN_POOLS, POOLS } from "./config";
+import { FEED_BASE, MAIN_POOLS, POOLS } from "./config";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keccak256, toHex } from "viem";
 import { deriveLanes, fetchEventsFast, type EventLog } from "./events";
@@ -119,5 +119,20 @@ export function useFraudSummary() {
     },
     staleTime: 5 * 60_000,
     refetchInterval: 10 * 60_000,
+  });
+}
+
+/** When each watcher on the team's server last finished a full round (published with the feed every 5 minutes). */
+export interface Heartbeat { generatedAt: string; watchers: { id: string; lastRoundAt: string; running: boolean; reader: string }[] }
+export function useHeartbeat() {
+  return useQuery({
+    queryKey: ["heartbeat"],
+    queryFn: async (): Promise<Heartbeat> => {
+      const r = await fetch(`${FEED_BASE}/heartbeat.json`, { cache: "no-store" });
+      if (!r.ok) throw new Error(`HTTP ${r.status} reading heartbeat.json`);
+      return r.json();
+    },
+    refetchInterval: 60_000,
+    retry: 1,
   });
 }

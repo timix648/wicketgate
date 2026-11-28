@@ -17,6 +17,19 @@ while true; do
   fi
   if [ -d "$SRC" ] && ls "$SRC"/*.json >/dev/null 2>&1; then
     cp "$SRC"/*.json "$DIR"/
+    # heartbeat: when each watcher on this server last finished a full round, and whether it is running
+    {
+      printf '{"generatedAt":"%s","watchers":[' "$(date -u +%FT%TZ)"
+      sep=""
+      for w in w1:W1:rdk w2:W2:rdk w5:W5:independent; do
+        id=${w%%:*}; rest=${w#*:}; tag=${rest%%:*}; reader=${rest#*:}
+        f=$(ls -t "$HOME/.wicketgate/feed-$id"/*.json 2>/dev/null | grep -v alerts-sent | head -1)
+        at=$([ -n "$f" ] && date -u -d "@$(stat -c %Y "$f")" +%FT%TZ || echo "")
+        up=$(tmux has-session -t "=wicketgate-$id" 2>/dev/null && echo true || echo false)
+        printf '%s{"id":"%s","lastRoundAt":"%s","running":%s,"reader":"%s"}' "$sep" "$tag" "$at" "$up" "$reader"; sep=","
+      done
+      printf ']}\n'
+    } > "$DIR/heartbeat.json"
     # every 30 minutes: a verified settlement receipt for every batch of our rollup
     n=$(( ${n:-0} + 1 ))
     if [ $(( n % 6 )) -eq 1 ]; then

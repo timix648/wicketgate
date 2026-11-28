@@ -11,6 +11,7 @@ import { featured } from "../lib/trace";
 import { ErrorBox, Hash, Loading } from "../components/ui";
 import { CountUp, useReplay } from "../components/motion";
 import { ExitTimeline } from "../components/ExitTimeline";
+import { WatchersOnline } from "../components/WatchersOnline";
 import { useTraces } from "./FollowExit";
 
 type Metrics = ReturnType<typeof useMetrics>["data"];
@@ -59,6 +60,7 @@ export function Overview() {
         </div>
         <Paid rows={live.rows} loading={live.loading} error={live.error} m={m} />
       </section>
+      <WatchersOnline />
 
       <OneExit />
 
@@ -261,7 +263,7 @@ function Caught() {
         <h2>QoreChain forged three batches at its own workshop. Each was rejected one block later.</h2>
         <p className="sub">Workshop 4, 27 Nov. Any watcher could have sent the fraud proof; ours got there first.</p>
         <p className="caught-foot">
-          <Link href="/fraud" className="text-link">Every fraud we caught →</Link>
+          <Link href="/races" className="text-link">Who catches fraud on QoreChain →</Link>
           <a href={repoFile("PROOF.md")} target="_blank" rel="noreferrer" className="text-link">PROOF.md ↗</a>
         </p>
       </div>

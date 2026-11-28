@@ -1,8 +1,9 @@
-// pnpm judge: re-checks Wicketgate's main claims against the live chain, with no key and nothing sent.
+// pnpm factcheck (alias: pnpm judge): re-checks Wicketgate's main claims against the live chain, with
+// no key and nothing sent, so nobody has to take our numbers on trust.
 // One line per claim, PASS or FAIL, with where to look it up yourself. Starts with the six Protocol
 // Builders requirements, then the rest. Exits non-zero if any check fails.
-//   pnpm judge            (about 1 to 2 minutes; reads the public testnet endpoints politely)
-//   pnpm judge --full     (also replays the 18 red-team attacks as eth_calls)
+//   pnpm factcheck        (about 1 to 2 minutes; reads the public testnet endpoints politely)
+//   pnpm factcheck --full (also replays the 18 red-team attacks as eth_calls)
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { parseAbiItem, type Address } from "viem";
