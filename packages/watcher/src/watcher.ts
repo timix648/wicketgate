@@ -437,7 +437,9 @@ export class Watcher {
         const blindFor = (Date.now() - this.lastOk.get(rollupId)!) / 1000;
         // a first load right after a restart (sealed-scouts-1: 10+ minutes) is not blindness: other
         // watchers still cover the rollup. Only a rollup this process had already loaded alerts at once.
-        const firstLoad = !this.loaded.has(rollupId) && Date.now() - this.startedAt < 30 * 60_000;
+        // quiet while this process's first full load of the rollup is still running (sealed-scouts-1's
+        // can take 30+ minutes after a restart), or within 30 minutes of starting
+        const firstLoad = !this.loaded.has(rollupId) && (this.checking.has(rollupId) || Date.now() - this.startedAt < 30 * 60_000);
         if (blindFor >= BLIND_ALERT_S && !firstLoad) {
           this.blind.add(rollupId);
           // a stopped chain (a planned upgrade, say) blinds everyone but also stops the clock on
