@@ -9,7 +9,7 @@ import { KNOWN_WATCHERS, REPO_URL } from "../lib/config";
 import { duration, qorFromWei } from "../lib/format";
 import { ErrorBox, Hash, Loading, Pill, Stat, More } from "../components/ui";
 
-/** Batch 20 of wicketgate-pay, confirmed by W2 and W5 while W1 was restarting (PROOF.md, 22 Nov 2026). */
+/** Batch 20 of wicketgate-pay, confirmed by Wicketgate 2 and Wicketgate 5 while Wicketgate 1 was restarting (PROOF.md, 22 Nov 2026). */
 const ONE_DOWN = {
   w2: "0xa5f258fc0fd22428e3a7f5cd8881b6a1a6eef881b07cc8d0c4e4ffab987089f4",
   w5: "0x5a429a8dbe3675bf895d3475858608b3841bc6c572364bbc2a259454ba1d1de9",
@@ -134,9 +134,9 @@ export function Watchers() {
       <div className="section grid two">
         <div className="card">
           <h2 className="h3-size">Two readers, so one bug cannot blind every watcher</h2>
-          <p className="small muted" style={{ marginTop: 0 }}>W1 and W2 use the RDK&apos;s reader; W5 uses our own.</p>
+          <p className="small muted" style={{ marginTop: 0 }}>Wicketgate 1 and Wicketgate 2 use the RDK&apos;s reader; Wicketgate 5 uses our own.</p>
           <More label="Details">
-            <p>A watcher first has to read each rollup&apos;s posts back from the main chain. W1 and W2 use the RDK&apos;s reader; W5 uses Wicketgate&apos;s
+            <p>A watcher first has to read each rollup&apos;s posts back from the main chain. Wicketgate 1 and Wicketgate 2 use the RDK&apos;s reader; Wicketgate 5 uses Wicketgate&apos;s
             independent one, which finds each post by the hash the chain committed to, wherever it sits in the transaction. On the wrapped post behind
             batch 12 of <span className="mono">wicketgate-pay</span>, the RDK reader as shipped could not match the post; both of ours read it byte for byte.</p>
           </More>
@@ -144,14 +144,14 @@ export function Watchers() {
         </div>
         <div className="card">
           <h2 className="h3-size">Quorum held with a watcher down</h2>
-          <p className="small muted" style={{ marginTop: 0 }}>On 22 Nov, with W1 down, W2 and W5 still confirmed batch 20.</p>
+          <p className="small muted" style={{ marginTop: 0 }}>On 22 Nov, with Wicketgate 1 down, Wicketgate 2 and Wicketgate 5 still confirmed batch 20.</p>
           <More label="Details">
-            <p>Two of the three team watchers must agree before the pool pays against a batch. On 22 November, with W1 down for a restart, batch 20 of{" "}
-            <Link href="/r/wicketgate-pay/20" className="mono">wicketgate-pay</Link> was confirmed by W2 and W5.</p>
+            <p>Two of the three team watchers must agree before the pool pays against a batch. On 22 November, with Wicketgate 1 down for a restart, batch 20 of{" "}
+            <Link href="/r/wicketgate-pay/20" className="mono">wicketgate-pay</Link> was confirmed by Wicketgate 2 and Wicketgate 5.</p>
           </More>
           <dl className="kv small">
-            <dt>W2 attests</dt><dd><Hash value={ONE_DOWN.w2} /></dd>
-            <dt>W5 attests, confirming</dt><dd><Hash value={ONE_DOWN.w5} /></dd>
+            <dt>Wicketgate 2 attests</dt><dd><Hash value={ONE_DOWN.w2} /></dd>
+            <dt>Wicketgate 5 attests, confirming</dt><dd><Hash value={ONE_DOWN.w5} /></dd>
           </dl>
           <div className="source"><a href={`${REPO_URL}/blob/main/PROOF.md`} target="_blank" rel="noreferrer">PROOF.md, 22 Nov ↗</a></div>
         </div>
@@ -172,7 +172,7 @@ export function Watchers() {
         <p className="small muted" style={{ margin: 0 }}>The pool only accepts post-quantum signatures, so a cracked classical key gets nothing.</p>
         <More label="Details">
           <p>ExitPool checks every attestation with the chain's ML-DSA-87 precompile and has no classical signature check at all. In the{" "}
-          <a href={`${REPO_URL}/blob/main/docs/QDAY.md`} target="_blank" rel="noreferrer">Q-Day simulation</a>, watcher W4's classical key was
+          <a href={`${REPO_URL}/blob/main/docs/QDAY.md`} target="_blank" rel="noreferrer">Q-Day simulation</a>, watcher Wicketgate 4's classical key was
           cracked in 49 seconds: an <code>ecrecover</code> twin of the pool was drained, and Wicketgate refused the same key with{" "}
           <code>BadSignature</code>. See the <Link href="/exits">instant exits</Link> those attestations paid for.</p>
         </More>

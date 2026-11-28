@@ -5,7 +5,7 @@ import { repoFile } from "../lib/config";
 import { Hash, Loading, Pill, Stat, More } from "../components/ui";
 
 /** The staged forgery on our own rollup (PROOF.md, 26 Nov 2026): rejected 2 blocks, 3 s after it landed. */
-/** The organiser's first staged forgery at Workshop 4 (PROOF.md, 27 Nov), rejected by DAB0S in the next block. */
+/** The organiser's first staged forgery at Workshop 4 (PROOF.md, 27 Nov), rejected by Wicketgate 6 in the next block. */
 const FASTEST = {
   wrongBatch: "9B3745AD2FA3E7168FD171FD1024FB0467265C30F54728B4153BEBF40CCE6137",
   upheld: "E5CA77A792210EA7D5D8F75457D122A3C01572035ADC32B1E63631AA133A8FA9",
@@ -63,8 +63,8 @@ export function FraudLedger() {
         <h2 style={{ marginBottom: 6 }}>Rejected one block after it landed: the organiser&apos;s own staged forgery</h2>
         <p className="small" style={{ margin: 0, maxWidth: 900 }}>QoreChain posted three forged batches at its Workshop 4; our watchers caught every one in the next block.</p>
         <More label="What happened">
-          <p>During Workshop 4, QoreChain submitted three batches with wrong state roots to its own rollup. DAB0S, the watcher @da-b0s runs on his
-          own server, sent the fraud proof against the first two, and W2 against the third; the chain rejected each in the block after it landed and
+          <p>During Workshop 4, QoreChain submitted three batches with wrong state roots to its own rollup. Wicketgate 6, the team watcher that runs
+          on a second server, sent the fraud proof against the first two, and Wicketgate 2 against the third; the chain rejected each in the block after it landed and
           slashed the bonds. On our own rollup, a staged forgery (wicketgate-pay batch 39, 26 Nov) was rejected 2 blocks after it landed.</p>
         </More>
         <div className="row small" style={{ gap: 14, marginTop: 10 }}>

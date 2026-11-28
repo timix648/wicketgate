@@ -118,7 +118,7 @@ export function QDay() {
         <h1>Q-Day, simulated on chain</h1>
         <p>A quantum computer cracks a watcher's classical key. Two pools, one difference: how they check signatures.</p>
         <More>
-          <p>On Q-Day a quantum computer turns any secp256k1 public key into its private key. Watcher W4 was given a deliberately weak 40-bit classical
+          <p>On Q-Day a quantum computer turns any secp256k1 public key into its private key. Watcher Wicketgate 4 was given a deliberately weak 40-bit classical
           key (the only simulated part) and a full-strength ML-DSA-87 key, and watched two pools that differ in one thing: <strong>ClassicalTwin</strong>{" "}
           checks its signature with <code>ecrecover</code>, like most bridges and fast-exit pools today; <strong>Wicketgate</strong> checks ML-DSA-87
           inside the contract.</p>
@@ -135,10 +135,10 @@ export function QDay() {
 
       <div className="section card">
         <ol className="timeline">
-          <li className="step bad"><span className="dot" /><div><div className="step-title">1. The key falls</div><div className="small muted">The attacker read W4 (<Hash value={q.victim.evm} />)&apos;s public key from the chain and recovered its private key in {q.crack.seconds} s on one CPU core.</div></div></li>
-          <li className="step done"><span className="dot" /><div><div className="step-title">2. W4&apos;s EVM window closed: QoreChain stops the stolen key</div><div className="small muted">{chainRefusals} attempts were refused by the chain itself (hybrid signatures, EVM windows); the rest reverted in the contracts.</div></div></li>
-          <li className="step bad"><span className="dot" /><div><div className="step-title">3. W4 opens its routine window: the classical pool falls</div><div className="small muted">Inside the window the chain accepts the stolen classical signature. The attacker confirmed an invented batch in ClassicalTwin and took its {q.drain.stolenQor} QOR.</div></div></li>
-          <li className="step done"><span className="dot" /><div><div className="step-title">4. Same key, same open window: Wicketgate holds</div><div className="small muted">The attestation sent from W4 itself reverted on chain with <code>BadSignature</code>, because ExitPool checks ML-DSA-87. The pool&apos;s assets did not move.</div></div></li>
+          <li className="step bad"><span className="dot" /><div><div className="step-title">1. The key falls</div><div className="small muted">The attacker read Wicketgate 4 (<Hash value={q.victim.evm} />)&apos;s public key from the chain and recovered its private key in {q.crack.seconds} s on one CPU core.</div></div></li>
+          <li className="step done"><span className="dot" /><div><div className="step-title">2. Wicketgate 4&apos;s EVM window closed: QoreChain stops the stolen key</div><div className="small muted">{chainRefusals} attempts were refused by the chain itself (hybrid signatures, EVM windows); the rest reverted in the contracts.</div></div></li>
+          <li className="step bad"><span className="dot" /><div><div className="step-title">3. Wicketgate 4 opens its routine window: the classical pool falls</div><div className="small muted">Inside the window the chain accepts the stolen classical signature. The attacker confirmed an invented batch in ClassicalTwin and took its {q.drain.stolenQor} QOR.</div></div></li>
+          <li className="step done"><span className="dot" /><div><div className="step-title">4. Same key, same open window: Wicketgate holds</div><div className="small muted">The attestation sent from Wicketgate 4 itself reverted on chain with <code>BadSignature</code>, because ExitPool checks ML-DSA-87. The pool&apos;s assets did not move.</div></div></li>
         </ol>
       </div>
 
@@ -165,7 +165,7 @@ export function QDay() {
       </div>
 
       <div className="section">
-        <div className="section-head"><h2>What QoreChain itself refused</h2><p>W4&apos;s funds, stake and window</p></div>
+        <div className="section-head"><h2>What QoreChain itself refused</h2><p>Wicketgate 4&apos;s funds, stake and window</p></div>
         <div className="card"><ul className="attempts">{others.map((a, i) => <AttemptRow key={i} a={a} />)}</ul></div>
         <p className="small muted">{q.closed.onChainEvidence.replace(/`/g, "")}</p>
       </div>

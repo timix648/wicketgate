@@ -48,7 +48,7 @@ export const WITHDRAWALS_ROOT_LIE = {
   heights: [10_392_938, 10_392_949] as const,
   events: [
     { label: "ADMIN_B, playing the attacker, submits batch 15: honest state root, fabricated withdrawals root (the batch had no withdrawals)", tx: "D178C82640E413CDBB5A2E6B492C8B302C95C4BED8A5201B670A364D17A25C6D", height: 10_392_938 },
-    { label: "Watcher W1 re-executes, builds the fraud proof and challenges: batch rejected, 1,000 QOR bond slashed, 500 burned and 500 to W1", tx: "2A766E33FB5A0C8C324B4AF16C4DD6F3E6E1A133D98ABC24615DE47EDB4CCE74", height: 10_392_949 },
+    { label: "Watcher Wicketgate 1 re-executes, builds the fraud proof and challenges: batch rejected, 1,000 QOR bond slashed, 500 burned and 500 to Wicketgate 1", tx: "2A766E33FB5A0C8C324B4AF16C4DD6F3E6E1A133D98ABC24615DE47EDB4CCE74", height: 10_392_949 },
     { label: "The honest operator re-batches the entries as batch 15", tx: "5B2272930F7AE39728068A316E5F0C2E3161A453D43D0BB5938A8C4D77122D70" },
   ],
 };

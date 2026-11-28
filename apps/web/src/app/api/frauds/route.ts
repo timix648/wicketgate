@@ -10,10 +10,10 @@ export const maxDuration = 120; // one extra read per fraud row for the bad batc
 
 /** Wicketgate's watchers by their qor1 address. */
 const OURS: Record<string, string> = {
-  qor1ua2dl0nuf3qxr5yfhr3x9ah5cdh9vw7qczvdj5: "W1",
-  qor1v5npuskzymj2xsjk7hc5ft3w5c7mtwhyzv8fwp: "W2",
-  qor1axgklr83mx8y0aluc5vgqrpw7uktwq7cu5nnhp: "W5",
-  qor1ratyegj6gxuvdaqjzh7f7x2ufs5f5rgmpu79vw: "DAB0S", // run by da-b0s on his own server
+  qor1ua2dl0nuf3qxr5yfhr3x9ah5cdh9vw7qczvdj5: "Wicketgate 1",
+  qor1v5npuskzymj2xsjk7hc5ft3w5c7mtwhyzv8fwp: "Wicketgate 2",
+  qor1axgklr83mx8y0aluc5vgqrpw7uktwq7cu5nnhp: "Wicketgate 5",
+  qor1ratyegj6gxuvdaqjzh7f7x2ufs5f5rgmpu79vw: "Wicketgate 6", // the team watcher on a second server (run by da-b0s)
 };
 // Rollups the Wicketgate team runs: wicketgate-pay, and quill-ledger-1, a test rollup we created from
 // fresh accounts to time a fraud race. Neither counts as "another team's rollup".
