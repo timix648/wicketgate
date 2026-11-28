@@ -68,6 +68,8 @@ If no honest watcher is running, a wrong batch can finalise and the chain will p
 
 **A post made by a group proposal executed later.** The same blind spot in another shape: an x/group proposal carrying a `MsgPostRollupData` is submitted in one transaction and executed in a later one (group `MsgExec`, or a `MsgVote` that executes it), so the chain emits the post's event in the later transaction while the bytes sit in the first. RDK 0.9.1 reads the submitting transaction back; we found on 26 Nov that our two readers did not, and fixed both (`group-proposals.ts`: the proposal id from the executing transaction, then the transaction that submitted it, found by its `EventSubmitProposal`). As everywhere, the bytes are accepted only if they match the hash the chain committed to and the chain's inbox accumulator. The differential fuzzer now delivers posts this way too, honest and tampered.
 
+**One RPC operator (28 Nov).** Every watcher, ours and other teams', reads QoreChain's public testnet endpoints, which QoreChain itself runs (its FAQ says so, 27 Nov). A wrong or withheld answer from those endpoints would reach every watcher at once. Two independent readers guard against a reader bug, not against the node; running our own diana node for one watcher is the next step, not yet done.
+
 ## 5. The instant exit itself
 
 | Threat | Why it fails |

@@ -150,14 +150,14 @@ The full breakdown, every exit and its transaction is in [docs/METRICS.md](docs/
 
 ### The one batch that got through
 
-On 19 November an outside account finalised a wrong batch on our own rollup (`wicketgate-pay` batch 12; 13 QOR withdrawn against it). No watcher was slow: the post behind it was wrapped in an authz `MsgExec`, which QoreChain's reference rollup reader (`@qorechain/rdk` 0.9.0) could not see, so **every watcher built on that reader, on every team, was blind to the rollup** for the hour the batch was open. Ours stalled on it; nobody could challenge.
+On 19 November an outside account finalised a wrong batch on our own rollup (`wicketgate-pay` batch 12; 13 QOR withdrawn against it, from the rollup's own deposit pool). **Wicketgate's exit pool paid nothing against it:** no watcher confirmed the batch, and the pool never advances on a batch the watchers did not confirm (its record: 0 confirmations, 0 advances, 0 QOR cover). No watcher was slow: the post behind it was wrapped in an authz `MsgExec`, which QoreChain's reference rollup reader (`@qorechain/rdk` 0.9.0) could not see, so **every watcher built on that reader, on every team, was blind to the rollup** for the hour the batch was open. Ours stalled on it; nobody could challenge.
 
 What changed, the same day and since:
 
 - We traced the cause and reported it to QoreChain, then patched our reader to unwrap wrapped posts and to check the withdrawals root as well as the state root. Hours later an identical withdrawals-root lie, batch 15, was challenged in **16 seconds** ([PROOF.md](PROOF.md)).
 - **QoreChain fixed its reader the same day.** The official RDK 0.9.1 (committed 19 Nov; on GitHub, not yet on npm) reads back posts made through authz `MsgExec`, through an x/group proposal, and through a group proposal executed later: in its own words, before the fix "a watcher could neither check nor challenge the batch that consumed it". Reading that changelog on 26 Nov showed one case our readers still missed, a group proposal executed later (the posted bytes sit in the transaction that submitted the proposal, the event in a later one). Both our readers now fetch the submitting transaction, and the differential fuzzer covers it ([packages/core/src/group-proposals.ts](packages/core/src/group-proposals.ts), [docs/FUZZ.md](docs/FUZZ.md)).
 - We added a third watcher, **Wicketgate 5, on a second reader written from scratch** that finds each post by the hash the chain committed to, wherever it sits; it is fuzzed against random wrappers ([docs/FUZZ.md](docs/FUZZ.md)). One reader bug can no longer blind every watcher, and the pool needs two watchers to agree.
-- Since then, no wrong batch on any rollup we watch has finalised: batch 12 is still the only mismatch in all 2,179 batches, and **15 of the 20 fraud proofs QoreChain has upheld on other teams' rollups were sent by our watchers**, Wicketgate 5's and Wicketgate 6's included.
+- Since then, no wrong batch on any rollup we watch has finalised: batch 12 is still the only mismatch in all 2,179 batches, and **15 of the 21 fraud proofs QoreChain has upheld on other teams' rollups were sent by our watchers** (28 Nov), Wicketgate 5's and Wicketgate 6's included.
 - **On 26 November we staged the same kind of attack on `wicketgate-pay` again** (batch 39, its state root forged): Wicketgate 5 found it 0 ms after the chain announced it, and the chain rejected it **2 blocks, 3 seconds** after it landed ([how](#how-a-watcher-catches-a-lie-in-3-seconds), [PROOF.md](PROOF.md)).
 
 ### How a watcher catches a lie in 3 seconds
@@ -517,7 +517,7 @@ Kits used and what for:
 
 | Kit | Used for |
 | --- | --- |
-| `@qorechain/rdk` 0.9.0 | Ledger execution, batch planning, fraud proofs, withdrawal proofs, receipts, all rollup messages |
+| `@qorechain/rdk` 0.9.0 (npm's latest on 28 Nov; the 0.9.1 reader fix is on GitHub only, and our own readers handle every wrapper it covers, fuzz-tested) | Ledger execution, batch planning, fraud proofs, withdrawal proofs, receipts, all rollup messages |
 | `@qorechain/sdk` 0.14.0 | Eth-native accounts, hybrid signing, EVM windows, key registration with proof of possession |
 | `@qorechain/pqc` 0.2.3 | ML-DSA-87 signatures for attestations and admin actions |
 | `@qorechain/qoreseal` 0.1.0 | ML-KEM-1024 sealed exit requests (browser and operator), sealed notes, recipient cards |
@@ -533,7 +533,7 @@ Kits used and what for:
 | --- | --- |
 | `contracts/src/ExitPool.sol` | The pool: attestations, instant exits, settlement, defaults, liquidity |
 | `contracts/src/WatcherRegistry.sol` | Watcher stake |
-| `contracts/src/ExitAddress.sol` | The per-withdrawal contract deployed with CREATE2 |
+| `contracts/src/ExitAddress.sol` | The per-withdrawal contract deployed with CREATE2, live since 16 Nov ([933913e](https://github.com/timix648/wicketgate/commit/933913e)) |
 | `contracts/src/lib/PQGuard.sol` | ML-DSA-87 checks through the `pqcVerify` and `pqcKeyStatus` precompiles, failing closed |
 | `contracts/src/lib/DualAdmin.sol` | Admin actions authorised by two ML-DSA-87 signatures |
 | `contracts/src/Directory.sol`, `MemoBoard.sol` | Ledger-account directory and sealed payment notes |

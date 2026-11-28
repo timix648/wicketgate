@@ -56,7 +56,7 @@ function causes(e: unknown): unknown[] {
 
 function explain(e: unknown): string {
   if (causes(e).some((c) => isQorexUnsupportedMethodError(c) || /not yet supported/i.test(String((c as any)?.message ?? c)))) {
-    return "QoreX cannot send EVM transactions yet (it is on QoreX's planned list). Depositing and withdrawing liquidity are EVM calls from your own address, so they will work here as soon as QoreX supports them.";
+    return "This QoreX account cannot send EVM transactions. Since 25 Nov QoreX signs them for accounts imported from MetaMask; use one of those to deposit or withdraw liquidity, since both are EVM calls from your own address.";
   }
   const m = e instanceof Error ? (e as any).shortMessage ?? e.message : String(e);
   if (/window/i.test(m)) return `${m}. QoreChain needs an open EVM authorisation window on your account first.`;
@@ -157,7 +157,7 @@ export function Pool() {
         <div className="card">
           <h2 className="h3-size">Add or remove liquidity</h2>
           <p className="small muted" style={{ marginTop: 0 }}>
-            Both are EVM transactions from your own address. QoreX cannot send EVM transactions yet, so these buttons will tell you so until it can.
+            Both are EVM transactions from your own address. QoreX signs these for accounts imported from MetaMask; with any other account the button says so.
           </p>
           <div className="row">
             <input className="input" inputMode="decimal" placeholder="QOR to deposit" aria-label="QOR to deposit" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ flex: "0 1 180px" }} />
