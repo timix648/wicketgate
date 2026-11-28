@@ -133,7 +133,7 @@ export function Pool() {
 
       <div className="section grid two">
         <div className="card">
-          <h3>Your liquidity</h3>
+          <h2 className="h3-size">Your liquidity</h2>
           {!isConnected ? (
             <>
               <p className="small muted" style={{ marginTop: 0 }}>Connect QoreX to see your shares.</p>
@@ -156,7 +156,7 @@ export function Pool() {
           )}
         </div>
         <div className="card">
-          <h3>Add or remove liquidity</h3>
+          <h2 className="h3-size">Add or remove liquidity</h2>
           <p className="small muted" style={{ marginTop: 0 }}>
             Both are EVM transactions from your own address. QoreX cannot send EVM transactions yet, so these buttons will tell you so until it can.
           </p>

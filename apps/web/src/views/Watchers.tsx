@@ -134,7 +134,7 @@ export function Watchers() {
 
       <div className="section grid two">
         <div className="card">
-          <h3>Two readers, so one bug cannot blind every watcher</h3>
+          <h2 className="h3-size">Two readers, so one bug cannot blind every watcher</h2>
           <p className="small muted" style={{ marginTop: 0 }}>W1 and W2 use the RDK&apos;s reader; W5 uses our own.</p>
           <More label="Details">
             <p>A watcher first has to read each rollup&apos;s posts back from the main chain. W1 and W2 use the RDK&apos;s reader; W5 uses Wicketgate&apos;s
@@ -144,7 +144,7 @@ export function Watchers() {
           <a className="small" href={`${REPO_URL}/blob/main/docs/WATCHERS.md`} target="_blank" rel="noreferrer">How the readers work ↗</a>
         </div>
         <div className="card">
-          <h3>Quorum held with a watcher down</h3>
+          <h2 className="h3-size">Quorum held with a watcher down</h2>
           <p className="small muted" style={{ marginTop: 0 }}>On 22 Nov, with W1 down, W2 and W5 still confirmed batch 20.</p>
           <More label="Details">
             <p>Two of the three team watchers must agree before the pool pays against a batch. On 22 November, with W1 down for a restart, batch 20 of{" "}
@@ -159,7 +159,7 @@ export function Watchers() {
       </div>
 
       <div className="section card">
-        <h3>Run one yourself</h3>
+        <h2 className="h3-size">Run one yourself</h2>
         <p className="small muted" style={{ marginTop: 0 }}>Anyone can run one: an ML-DSA-87 key and 5 QOR of stake.</p>
         <More label="Details">
           <p>Watching needs no key: the watcher rebuilds every rollup from public chain data. Signing attestations needs an ML-DSA-87 key registered on chain
@@ -169,7 +169,7 @@ export function Watchers() {
       </div>
 
       <div className="section card">
-        <h3>Why post-quantum keys matter here</h3>
+        <h2 className="h3-size">Why post-quantum keys matter here</h2>
         <p className="small muted" style={{ margin: 0 }}>The pool only accepts post-quantum signatures, so a cracked classical key gets nothing.</p>
         <More label="Details">
           <p>ExitPool checks every attestation with the chain's ML-DSA-87 precompile and has no classical signature check at all. In the{" "}

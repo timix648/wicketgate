@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -9,6 +10,18 @@ import { ago, dateTime, duration, qorFromUqor } from "../lib/format";
 import { BatchPill, ErrorBox, Hash, Loading, Pill, Stat, More } from "../components/ui";
 import { BatchStrip, StripLegend } from "../components/BatchStrip";
 import { RollupTable } from "../components/RollupTable";
+
+/** What happened, for a wrong batch the chain let through (README: "The one batch that got through"). */
+const KNOWN_INCIDENTS: Record<string, ReactNode> = {
+  "wicketgate-pay:12": (
+    <>
+      Batch 12 (19 Nov): its posts were wrapped in authz <code>MsgExec</code>, which QoreChain&apos;s reader could not see, so no watcher on any
+      team could challenge it in time. QoreChain fixed the reader the same day (RDK 0.9.1); our two readers handle every wrapper since, and the
+      same attack on this rollup was rejected 2 blocks after it landed on 26 Nov.{" "}
+      <a href="https://github.com/timix648/wicketgate#the-one-batch-that-got-through" target="_blank" rel="noreferrer">The full story ↗</a>
+    </>
+  ),
+};
 
 export function RollupList() {
   const { rollups, isLoading, error } = useAllRollups();
@@ -78,6 +91,11 @@ export function RollupDetail() {
               ))}
               . The pool never advances against a batch the watchers did not confirm.
             </span>
+            {bad.some((b) => KNOWN_INCIDENTS[`${r.rollupId}:${b.index}`]) && (
+              <span className="small" style={{ display: "block", marginTop: 6 }}>
+                {bad.map((b) => KNOWN_INCIDENTS[`${r.rollupId}:${b.index}`]).filter(Boolean).map((n, i) => <span key={i}>{n}</span>)}
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -109,14 +127,20 @@ export function RollupDetail() {
           sub={<>{r.batches.length - bad.length - caught.length} match their re-execution{caught.length > 0 && <>, {caught.length} caught</>}</>}
           source={feedSource}
         />
-        <Stat label="Confirmed for the pool" value={confirmed} sub={r.lane ? `quorum of ${r.lane.quorum} watchers` : "no exit lane"} source={feedSource} />
+        <Stat label="Confirmed for the pool" value={confirmed} sub={r.lane?.enabled ? `quorum of ${r.lane.quorum} watchers` : "no exit lane"} source={feedSource} />
         <Stat label="Withdrawals" value={withdrawals.length} sub={`${qorFromUqor(totalOut)} QOR in total`} source={feedSource} />
-        <Stat label="Inbox" value={r.inbox.consumed} unit={`/ ${r.inbox.head}`} sub={pending ? `${pending} posts waiting to be batched` : "nothing waiting"} source={feedSource} />
+        <Stat label="Inbox" value={r.inbox.consumed} unit={`/ ${r.inbox.head}`} sub={pending ? `${pending} post${pending === 1 ? "" : "s"} waiting to be batched` : "nothing waiting"} source={feedSource} />
       </div>
 
-      {r.lane && (
+      {!r.lane?.enabled && (
+        <p className="small muted" style={{ marginTop: 16 }}>
+          No exit lane for this rollup yet. Anyone can open one, without asking us: <Link href="/lanes">how lanes work →</Link>
+        </p>
+      )}
+
+      {r.lane?.enabled && (
         <div className="section card">
-          <h3>Exit lane terms</h3>
+          <h2 className="h3-size">Exit lane terms</h2>
           <dl className="kv">
             <dt>Challenge window</dt><dd>{duration(r.lane.windowSecs)} plus {duration(r.lane.graceSecs)} grace</dd>
             <dt>Fee</dt><dd>{r.lane.feeBps / 100}% of each exit (70% to liquidity providers, 30% to the confirming watchers)</dd>

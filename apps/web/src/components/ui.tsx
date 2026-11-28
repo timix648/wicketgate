@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { BatchState } from "../lib/feed";
 import { watcherName } from "../lib/config";
 import { explorerTx, short } from "../lib/format";
+import { CheckIcon, ChevronIcon, CopyIcon } from "./icons";
 
 /**
  * Where a figure comes from. `href` opens the data file, page or transaction behind it; a figure
@@ -72,9 +73,9 @@ export function CopyButton({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
-      className="copy"
-      title="Copy"
-      aria-label="Copy to clipboard"
+      className={`copy${done ? " is-done" : ""}`}
+      title={done ? "Copied" : "Copy"}
+      aria-label={done ? "Copied" : "Copy to clipboard"}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -84,7 +85,7 @@ export function CopyButton({ text }: { text: string }) {
         });
       }}
     >
-      {done ? "✓" : "⧉"}
+      {done ? <CheckIcon width={14} height={14} /> : <CopyIcon width={14} height={14} />}
     </button>
   );
 }
@@ -138,7 +139,7 @@ export function ErrorBox({ error }: { error: unknown }) {
 export function More({ label = "How it works", children }: { label?: string; children: ReactNode }) {
   return (
     <details className="more">
-      <summary>{label}</summary>
+      <summary><ChevronIcon width={14} height={14} className="more-chevron" />{label}</summary>
       <div className="more-body">{children}</div>
     </details>
   );

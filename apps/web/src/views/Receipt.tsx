@@ -90,7 +90,7 @@ export function Receipt() {
 
       <div className="grid two">
         <div className="card">
-          <h3>A receipt from <span className="mono">{ROLLUP}</span></h3>
+          <h2 className="h3-size">A receipt from <span className="mono">{ROLLUP}</span></h2>
           {index.error ? (
             <ErrorBox error={index.error} />
           ) : !index.data ? (
@@ -128,7 +128,7 @@ export function Receipt() {
         </div>
 
         <div className="card">
-          <h3>Or paste any receipt</h3>
+          <h2 className="h3-size">Or paste any receipt</h2>
           <textarea className="input" style={{ height: 150, padding: 10, width: "100%", resize: "vertical" }} placeholder='{ "version": 2, "chainId": "qorechain-diana", "rollupId": … }' value={pasted} onChange={(e) => setPasted(e.target.value)} spellCheck={false} />
           <div className="row" style={{ marginTop: 10 }}>
             <button

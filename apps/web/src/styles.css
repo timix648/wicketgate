@@ -8,7 +8,7 @@
   --border-strong: #343a2d;
   --text: #eef1e8;
   --muted: #9ba293;
-  --faint: #6c7366;
+  --faint: #7f8679; /* 4.7:1 or better on every dark surface (WCAG AA) */
   --accent: #c6f23c;
   --accent-ink: #0b0e05;
   --accent-soft: #1c2510;
@@ -35,12 +35,12 @@
   --border-strong: #c7cbbc;
   --text: #11130f;
   --muted: #5b6154;
-  --faint: #868c7f;
-  --accent: #4b7a06;
+  --faint: #656b5e; /* 4.7:1 or better on every light surface (WCAG AA) */
+  --accent: #416a05; /* AA on every tinted banner */
   --accent-ink: #ffffff;
   --accent-soft: #e7f1d1;
   --glow: rgba(75, 122, 6, 0.18);
-  --ok: #3b7d1d;
+  --ok: #2f6b14; /* AA on --ok-soft and the page */
   --ok-soft: #e2f0d6;
   --warn: #946410;
   --warn-soft: #f5e9cd;
@@ -638,3 +638,111 @@ hr { border: 0; border-top: 1px solid var(--border); }
 .page-head .lede-short { font-size: 17px; color: var(--text); opacity: 0.85; }
 /* a batch the chain rejected after a fraud proof: hollow green, the system working */
 .strip .s-caught { background: transparent; box-shadow: inset 0 0 0 2px var(--ok); }
+
+/* =================================================================== polish layer (28 Nov)
+   Accessibility first (focus ring, skip link, tap targets), then depth and motion for controls
+   that read as thin-line wireframes. References: Scrolltide "Fullstop" (ink-flood pill hover),
+   "Lather" (eclipse theme switch, page flooded from the toggle), "Relay" (label rolls into a check).
+   Easing decelerates; nothing here moves under prefers-reduced-motion. */
+
+:root { --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); --focus: var(--accent); }
+
+/* ---- keyboard focus: one clear ring everywhere */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+.btn:focus-visible, .btn-ghost:focus-visible, .icon-btn:focus-visible, .tab:focus-visible { outline-offset: 3px; border-radius: 999px; }
+main:focus-visible { outline: none; }
+
+/* ---- skip link: first stop for keyboard users, hidden until focused */
+.skip-link {
+  position: absolute; left: 16px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: 999px;
+  background: var(--accent); color: var(--accent-ink); font-weight: 600; text-decoration: none;
+  transition: top 160ms var(--ease-out);
+}
+.skip-link:focus { top: 12px; }
+
+/* ---- headings promoted for order, kept at their old size */
+.h3-size { font-size: 13.5px; font-weight: 600; }
+.card .h3-size { margin-bottom: 10px; }
+
+/* ---- primary button: physical press */
+.btn, a.btn { transition: transform 120ms var(--ease-out), filter 150ms var(--ease-out), box-shadow 200ms var(--ease-out); }
+.btn:active:not(:disabled), a.btn:active { transform: translateY(1px) scale(0.985); filter: brightness(0.96); }
+
+/* ---- secondary buttons: filled surface, lit top edge, and an accent "ink flood" from a dot on hover */
+.btn-ghost {
+  position: relative; isolation: isolate; overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 92%, var(--text) 8%), var(--surface-2));
+  border-color: var(--border-strong);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 9%, transparent), 0 1px 2px rgb(0 0 0 / 0.35);
+  padding-right: 30px;
+  transition: color 220ms var(--ease-out), border-color 220ms var(--ease-out), transform 120ms var(--ease-out);
+}
+.btn-ghost::before {
+  content: ""; position: absolute; right: 14px; top: 50%; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent); transform: translateY(-50%) scale(1); z-index: -1;
+  transition: transform 460ms var(--ease-out);
+}
+.btn-ghost:hover { color: var(--accent-ink); border-color: var(--accent); text-decoration: none; }
+.btn-ghost:hover::before { transform: translateY(-50%) scale(70); }
+.btn-ghost:active { transform: translateY(1px); }
+
+/* ---- theme toggle: the eclipse mark */
+.theme-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; color: var(--text); }
+.theme-btn:hover { color: var(--accent); }
+.eclipse-icon .sun-core { transform-origin: 12px 12px; transition: transform 460ms var(--ease-out); }
+.eclipse-icon .sun-rays { transform-origin: 12px 12px; transition: transform 460ms var(--ease-out), opacity 300ms var(--ease-out); }
+.eclipse-icon .eclipse { transition: cx 460ms var(--ease-out), cy 460ms var(--ease-out); }
+.eclipse-icon.is-dark .sun-core { transform: scale(1.55); }
+.eclipse-icon.is-dark .sun-rays { transform: rotate(-45deg) scale(0.4); opacity: 0; }
+.eclipse-icon.is-dark .eclipse { cx: 16.5; cy: 7.5; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* ---- copy: a real tap target, and a check that draws itself */
+.copy {
+  display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; padding: 4px; margin: -4px 0;
+  border-radius: 6px; color: var(--faint); transition: color 150ms var(--ease-out), background 150ms var(--ease-out);
+}
+.copy:hover { color: var(--text); background: color-mix(in srgb, var(--text) 7%, transparent); }
+.copy.is-done { color: var(--accent); }
+.copy.is-done .check-path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw-check 320ms var(--ease-out) forwards; }
+@keyframes draw-check { to { stroke-dashoffset: 0; } }
+
+/* ---- nav caret */
+.caret { display: inline-block; vertical-align: -1px; opacity: 0.7; transition: transform 200ms var(--ease-out); }
+[aria-expanded="true"] > .caret, .open > .caret { transform: rotate(180deg); }
+
+/* ---- "How it works" expanders: chevron turns, content slides open where the browser can animate it */
+.more > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 14px 6px 10px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--border-strong); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent);
+  transition: border-color 200ms var(--ease-out), color 200ms var(--ease-out); }
+.more > summary::before, .more[open] > summary::before { content: none; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary:hover { border-color: var(--accent); color: var(--text); }
+.more-chevron { color: var(--accent); transform: rotate(-90deg); transition: transform 240ms var(--ease-out); }
+.more[open] .more-chevron { transform: rotate(0deg); }
+@supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  .more::details-content { block-size: 0; overflow: clip; transition: block-size 340ms var(--ease-out), content-visibility 340ms allow-discrete; }
+  .more[open]::details-content { block-size: auto; }
+}
+
+/* ---- small text links (breadcrumbs, footer) get a 24px hit area without looking bigger */
+.crumbs a, footer a { display: inline-block; padding-block: 4px; margin-block: -4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, a.btn, .btn-ghost, .btn-ghost::before, .copy, .caret, .more-chevron, .skip-link,
+  .eclipse-icon .sun-core, .eclipse-icon .sun-rays, .eclipse-icon .eclipse, .more::details-content { transition: none !important; }
+  .copy.is-done .check-path { animation: none; stroke-dashoffset: 0; }
+  .btn-ghost:hover::before { transform: translateY(-50%) scale(70); }
+}
+
+/* ---- wide tables: soft shadows at an edge that has more to scroll to (they move with the content) */
+.table-wrap {
+  background:
+    linear-gradient(to right, var(--surface) 30%, transparent) left center / 40px 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 30%, transparent) right center / 40px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.55), transparent) left center / 14px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.55), transparent) right center / 14px 100% no-repeat scroll,
+    var(--surface);
+}
+

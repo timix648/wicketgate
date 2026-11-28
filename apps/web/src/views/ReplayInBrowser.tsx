@@ -53,7 +53,7 @@ export function ReplayInBrowser({ rollupId, index }: { rollupId: string; index: 
   return (
     <div className="card section">
       <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-        <h3 style={{ margin: 0 }}>Re-execute it in your browser</h3>
+        <h2 className="h3-size" style={{ margin: 0 }}>Re-execute it in your browser</h2>
         <span className="spacer" />
         <label className="small"><input type="checkbox" checked={flip} onChange={(e) => setFlip(e.target.checked)} /> flip one byte in this batch first</label>
         <button className="btn" disabled={busy} onClick={run}>{busy ? "Re-executing…" : `Replay batches 0 to ${index}`}</button>

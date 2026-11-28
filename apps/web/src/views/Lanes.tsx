@@ -42,7 +42,7 @@ export function Lanes() {
       </div>
 
       <div className="grid stats">
-        <Stat label="Lanes" value={q.data ? rows.length : "…"} sub={`${outside} run by keys other than the Wicketgate admin keys`} />
+        <Stat label="Lanes" value={q.data ? rows.length : "…"} sub={`${outside} run by a separate test provider (our team, separate ML-DSA-87 keys); anyone can open more`} />
         <Stat label="Rollups served" value={q.data ? rollups : "…"} />
         <Stat label="Lane liquidity" value={q.data ? qor(liquidity) : "…"} unit="QOR" sub="held by the lanes, separate from the main pool" />
         <Stat label="Instant exits paid from lanes" value={q.data ? exits : "…"} sub={`${qor(lpEarned)} QOR earned by lane liquidity providers so far`} />
@@ -50,7 +50,7 @@ export function Lanes() {
 
       <div className="section grid two">
         <div className="card">
-          <h3>Who earns what</h3>
+          <h2 className="h3-size">Who earns what</h2>
           <p className="small" style={{ margin: 0 }}>Fee split: <strong>60%</strong> liquidity providers · <strong>30%</strong> watchers · <strong>10%</strong> whoever settles.</p>
           <More label="Where the fee goes">
             <p>Every instant exit pays a fee: the lane&apos;s base fee, rising to 3% as its liquidity is used. <strong>60%</strong> stays in the pool, so
@@ -62,7 +62,7 @@ export function Lanes() {
           </p>
         </div>
         <div className="card">
-          <h3>What protects liquidity providers</h3>
+          <h2 className="h3-size">What protects liquidity providers</h2>
           <p className="small" style={{ margin: 0 }}>Every QOR a pool advances is backed 1:1 by watcher stake that can be slashed.</p>
           <More label="Why users are never exposed">
             <p>A pool never advances more against a batch than the watcher stake it can lock behind it (it refuses with <code>CoverExceeded</code>), so

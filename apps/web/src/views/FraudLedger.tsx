@@ -5,10 +5,11 @@ import { repoFile } from "../lib/config";
 import { Hash, Loading, Pill, Stat, More } from "../components/ui";
 
 /** The staged forgery on our own rollup (PROOF.md, 26 Nov 2026): rejected 2 blocks, 3 s after it landed. */
+/** The organiser's first staged forgery at Workshop 4 (PROOF.md, 27 Nov), rejected by DAB0S in the next block. */
 const FASTEST = {
-  wrongBatch: "FB8FB1EE098A3727E9FF02A2383430E6F9D3BC931FD3D76A2427B70F00BAB2CB",
-  upheld: "17C74405745690F27DB5B0225C3B0EA447EF19D3674F03B1D3E1B15FA8E4545D",
-  heights: [10_805_906, 10_805_908] as const,
+  wrongBatch: "9B3745AD2FA3E7168FD171FD1024FB0467265C30F54728B4153BEBF40CCE6137",
+  upheld: "E5CA77A792210EA7D5D8F75457D122A3C01572035ADC32B1E63631AA133A8FA9",
+  heights: [10_864_875, 10_864_876] as const,
 };
 
 interface FraudRow {
@@ -57,19 +58,19 @@ export function FraudLedger() {
       <div className="section card lead">
         <div className="row" style={{ gap: 8, marginBottom: 6 }}>
           <Pill tone="ok">Fastest catch</Pill>
-          <span className="small muted">26 Nov 2026 · <span className="mono">wicketgate-pay</span> batch 39</span>
+          <span className="small muted">27 Nov 2026 · the organiser&apos;s rollup <span className="mono">qday-w4-zvtdw</span>, batch 1</span>
         </div>
-        <h2 style={{ marginBottom: 6 }}>Caught in 3 seconds: a forged batch on our own rollup, rejected 2 blocks after it landed</h2>
-        <p className="small" style={{ margin: 0, maxWidth: 900 }}>A forged batch on our own rollup, rejected two blocks after it landed.</p>
+        <h2 style={{ marginBottom: 6 }}>Rejected one block after it landed: the organiser&apos;s own staged forgery</h2>
+        <p className="small" style={{ margin: 0, maxWidth: 900 }}>QoreChain posted three forged batches at its Workshop 4; our watchers caught every one in the next block.</p>
         <More label="What happened">
-          <p>A staged forgery: a second submitter bonded 1,000 QOR and posted batch 39 with one byte of its state root flipped. W5, on Wicketgate&apos;s
-          independent reader, found it wrong the moment the chain announced it and sent the fraud proof; the chain upheld it two blocks later and slashed
-          the bond. W1 and W2, on the RDK reader, read the new entry 17 s later and confirmed it: two readers, so one slow reader did not matter.</p>
+          <p>During Workshop 4, QoreChain submitted three batches with wrong state roots to its own rollup. DAB0S, the watcher @da-b0s runs on his
+          own server, sent the fraud proof against the first two, and W2 against the third; the chain rejected each in the block after it landed and
+          slashed the bonds. On our own rollup, a staged forgery (wicketgate-pay batch 39, 26 Nov) was rejected 2 blocks after it landed.</p>
         </More>
         <div className="row small" style={{ gap: 14, marginTop: 10 }}>
           <span>wrong batch <Hash value={FASTEST.wrongBatch} tx /> at {FASTEST.heights[0].toLocaleString()}</span>
           <span>fraud upheld <Hash value={FASTEST.upheld} tx /> at {FASTEST.heights[1].toLocaleString()}</span>
-          <a href={repoFile("PROOF.md")} target="_blank" rel="noreferrer">PROOF.md, 26 Nov ↗</a>
+          <a href={repoFile("PROOF.md")} target="_blank" rel="noreferrer">PROOF.md, 27 Nov ↗</a>
         </div>
       </div>
 

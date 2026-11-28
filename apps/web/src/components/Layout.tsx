@@ -6,11 +6,13 @@ import { usePathname } from "next/navigation";
 import { NET, REPO_URL, FEED_BASE } from "../lib/config";
 import { useIndex, usePool } from "../lib/queries";
 import { ago } from "../lib/format";
+import { flushSync } from "react-dom";
+import { ChevronIcon, EclipseIcon } from "./icons";
 
 type Theme = "dark" | "light";
 
 /** Dark (the control room) unless the viewer picks light; the choice is remembered on this device. */
-function useTheme(): [Theme, () => void] {
+function useTheme(): [Theme, (e?: { clientX: number; clientY: number }) => void] {
   const [theme, setTheme] = useState<Theme>("dark");
   useEffect(() => {
     try {
@@ -25,7 +27,23 @@ function useTheme(): [Theme, () => void] {
       localStorage.setItem("wg-theme", theme);
     } catch {}
   }, [theme]);
-  return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
+  // The new theme spreads from the toggle in a circle (View Transitions), or switches at once where
+  // the browser lacks them or the visitor asked for reduced motion.
+  const toggle = (e?: { clientX: number; clientY: number }) => {
+    const next = () => setTheme((t) => (t === "dark" ? "light" : "dark"));
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
+    if (!doc.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return next();
+    const x = e?.clientX ?? window.innerWidth - 40, y = e?.clientY ?? 40;
+    const r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    const t = doc.startViewTransition(() => flushSync(next));
+    t.ready.then(() => {
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+        { duration: 520, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", pseudoElement: "::view-transition-new(root)" },
+      );
+    }).catch(() => {});
+  };
+  return [theme, toggle];
 }
 
 function Logo() {
@@ -80,7 +98,7 @@ function NavMenu({ group, pathname, open, onToggle }: { group: NavGroup; pathnam
   return (
     <div className="menu">
       <button className={`menu-btn${active ? " active" : ""}`} aria-expanded={open} aria-haspopup="true" onClick={onToggle}>
-        {group.label} <span aria-hidden="true" className="caret">▾</span>
+        {group.label} <ChevronIcon width={12} height={12} className="caret" />
       </button>
       {open && (
         <div className="menu-panel" role="menu">
@@ -159,6 +177,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <>
+      <a className="skip-link" href="#content">Skip to content</a>
       <header className="topbar">
         <div className="topbar-inner">
           <Link href="/" className="brand">
@@ -176,8 +195,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="live-dot" /> feed {ago(latest)}
               </span>
             )}
-            <button className="icon-btn" onClick={nextTheme} title={theme === "dark" ? "Switch to light" : "Switch to dark"} aria-label={`Theme: ${theme}`}>
-              {theme === "dark" ? "☾" : "☀"}
+            <button className="icon-btn theme-btn" onClick={(e) => nextTheme(e)} title={theme === "dark" ? "Switch to light" : "Switch to dark"} aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
+              <EclipseIcon dark={theme === "dark"} />
             </button>
             <Link href="/wallet" className={`btn btn-sm wallet-cta${isActive("/wallet", pathname) ? " active" : ""}`}>Wallet</Link>
             <button className="icon-btn menu-toggle" aria-expanded={mobileOpen} aria-label="Menu" onClick={() => setMobileOpen((v) => !v)}>
@@ -187,7 +206,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         {mobileOpen && <MobileNav pathname={pathname} onClose={() => setMobileOpen(false)} />}
       </header>
-      <main className="shell">
+      <main className="shell" id="content" tabIndex={-1}>
         <HealthNotice latest={latest} indexError={index.error} />
         {children}
         <footer className="footer">
