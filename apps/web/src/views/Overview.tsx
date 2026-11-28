@@ -45,6 +45,7 @@ export function Overview() {
   return (
     <div className="home">
       <section className="hero">
+        <Waves />
         <div>
           <h1>
             Leave a rollup in <em>seconds</em>,<br />
@@ -86,6 +87,34 @@ export function Overview() {
         {error ? <ErrorBox error={error} /> : isLoading && rollups.length === 0 ? <Loading /> : <ShortRollups rollups={rollups} />}
         <Link href="/r" className="text-link more-link">All {rollups.length || ""} rollups →</Link>
       </section>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------- hero: background lines
+
+/** Slow green lines behind the hero; each path repeats every half of its width, so the drift loops without a seam. */
+function Waves() {
+  const W = 2400;
+  const wave = (amp: number, period: number, phase: number, y: number) => {
+    let d = `M0,${y + amp * Math.sin(phase)}`;
+    for (let x = 20; x <= W; x += 20) d += `L${x},${(y + amp * Math.sin((x / period) * 2 * Math.PI + phase)).toFixed(1)}`;
+    return d;
+  };
+  const lines = [
+    { amp: 46, period: 600, phase: 0, y: 150, w: 1.6, o: 0.55, s: 38 },
+    { amp: 34, period: 400, phase: 1.2, y: 165, w: 1, o: 0.32, s: 30 },
+    { amp: 60, period: 1200, phase: 2.1, y: 140, w: 1, o: 0.22, s: 55 },
+    { amp: 22, period: 300, phase: 0.6, y: 175, w: 0.8, o: 0.18, s: 24 },
+    { amp: 52, period: 1200, phase: 4, y: 158, w: 0.8, o: 0.14, s: 70 },
+  ];
+  return (
+    <div className="hero-waves" aria-hidden="true">
+      <svg viewBox={`0 0 ${W} 300`} preserveAspectRatio="none">
+        {lines.map((l, i) => (
+          <path key={i} d={wave(l.amp, l.period, l.phase, l.y)} strokeWidth={l.w} opacity={l.o} vectorEffect="non-scaling-stroke" style={{ animationDuration: `${l.s}s` }} />
+        ))}
+      </svg>
     </div>
   );
 }
@@ -146,8 +175,16 @@ function OneExit() {
   const { traces, loading, error } = useTraces();
   const t = featured(traces);
   return (
-    <section className="home-section" id="one-exit">
-      <h2>One real exit, from the batch to the wallet.</h2>
+    <section className="home-section split" id="one-exit">
+      <div className="split-head">
+        <h2>One real exit, from the batch to the wallet.</h2>
+        {t && (
+          <>
+            <p className="sub">{t.rollupId} batch {t.batch.index}, {dateTime(t.start * 1000)}. Times in UTC, then counted from the batch. Each line is a transaction you can open.</p>
+            <Link href={`/follow/${t.exit.tx}`} className="text-link">Open the full trace, with every watcher →</Link>
+          </>
+        )}
+      </div>
       {error ? (
         <ErrorBox error={error} />
       ) : loading ? (
@@ -155,11 +192,7 @@ function OneExit() {
       ) : !t ? (
         <p className="muted">No instant exits yet.</p>
       ) : (
-        <>
-          <p className="sub">{t.rollupId} batch {t.batch.index}, {dateTime(t.start * 1000)}. Times in UTC, then counted from the batch. Each line is a transaction.</p>
-          <ExitTimeline trace={t} compact />
-          <Link href={`/follow/${t.exit.tx}`} className="text-link more-link">Follow it in full, or pick another exit →</Link>
-        </>
+        <ExitTimeline trace={t} compact />
       )}
     </section>
   );
@@ -193,6 +226,15 @@ function WaysBars({ m, live }: { m: NonNullable<Metrics>; live: ExitRow[] }) {
           <div className="time">{r.time}</div>
         </div>
       ))}
+      <div className="way axis" aria-hidden="true">
+        <span />
+        <div className="ticks">
+          {[["1 min", 60], ["1 hour", 3600], ["1 day", 86_400], ["7 days", 7 * 86_400]].map(([l, s]) => (
+            <span key={l as string} style={{ left: width(s as number) }}>{l}</span>
+          ))}
+        </div>
+        <span />
+      </div>
       <p className="ways-foot">Bars on a log scale; on a normal one the instant exit would be invisible. About {num((7 * 86_400) / fast, 0)} times faster than the default.</p>
     </div>
   );
@@ -214,9 +256,15 @@ function Caught() {
   const ref = useRef<HTMLDivElement>(null);
   const on = useReplay(ref);
   return (
-    <div className="caught">
-      <h2>QoreChain forged three batches at its own workshop. Each was rejected one block later.</h2>
-      <p className="sub">Workshop 4, 27 Nov. Any watcher could have sent the proof; ours got there first.</p>
+    <div className="caught split">
+      <div className="split-head">
+        <h2>QoreChain forged three batches at its own workshop. Each was rejected one block later.</h2>
+        <p className="sub">Workshop 4, 27 Nov. Any watcher could have sent the fraud proof; ours got there first.</p>
+        <p className="caught-foot">
+          <Link href="/fraud" className="text-link">Every fraud we caught →</Link>
+          <a href={repoFile("PROOF.md")} target="_blank" rel="noreferrer" className="text-link">PROOF.md ↗</a>
+        </p>
+      </div>
       <div className={`forgeries${on ? " on" : ""}`} ref={ref}>
         {WORKSHOP4.map((f, i) => (
           <div key={f.forged} className="forgery">
@@ -226,10 +274,6 @@ function Caught() {
           </div>
         ))}
       </div>
-      <p className="caught-foot">
-        <Link href="/fraud" className="text-link">Every fraud we caught →</Link>
-        <a href={repoFile("PROOF.md")} target="_blank" rel="noreferrer" className="text-link">PROOF.md ↗</a>
-      </p>
     </div>
   );
 }
@@ -277,6 +321,7 @@ function ShortRollups({ rollups }: { rollups: RollupFeed[] }) {
   const list = [...rollups].sort((a, b) => (a.rollupId === "wicketgate-pay" ? -1 : b.rollupId === "wicketgate-pay" ? 1 : last(b) - last(a))).slice(0, 5);
   return (
     <ul className="short-rollups">
+      <li className="head" aria-hidden="true"><span>Rollup</span><span>Re-run result</span><span>Instant exits</span><span>Last batch</span></li>
       {list.map((r) => {
         const s = status(r);
         return (

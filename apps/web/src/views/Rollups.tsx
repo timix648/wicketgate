@@ -3,10 +3,11 @@ import type { ReactNode } from "react";
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { batchState, isCaught, isWrong } from "../lib/feed";
+import { batchState, isCaught, isWrong, type Batch, type RollupFeed } from "../lib/feed";
+import { useTraces } from "./FollowExit";
 import { useAllRollups, useRollup } from "../lib/queries";
 import { feedFile } from "../lib/config";
-import { ago, dateTime, duration, qorFromUqor } from "../lib/format";
+import { ago, dateTime, duration, qorFromUqor, qorFromWei } from "../lib/format";
 import { BatchPill, ErrorBox, Hash, Loading, Pill, Stat, More } from "../components/ui";
 import { BatchStrip, StripLegend } from "../components/BatchStrip";
 import { RollupTable } from "../components/RollupTable";
@@ -91,9 +92,7 @@ export function RollupDetail() {
               . The pool never advances against a batch the watchers did not confirm.
             </span>
             {bad.some((b) => KNOWN_INCIDENTS[`${r.rollupId}:${b.index}`]) && (
-              <span className="small" style={{ display: "block", marginTop: 6 }}>
-                {bad.map((b) => KNOWN_INCIDENTS[`${r.rollupId}:${b.index}`]).filter(Boolean).map((n, i) => <span key={i}>{n}</span>)}
-              </span>
+              <span className="small" style={{ display: "block", marginTop: 6 }}>What happened is explained in the batch history below.</span>
             )}
           </div>
         </div>
@@ -151,12 +150,14 @@ export function RollupDetail() {
 
       <div className="section">
         <div className="section-head">
-          <h2>Batches</h2>
+          <h2>Batch history</h2>
           <StripLegend />
         </div>
-        <div className="card" style={{ marginBottom: 12 }}>
+        <div style={{ marginBottom: 18 }}>
           <BatchStrip rollup={r} max={240} />
         </div>
+        <History rollup={r} />
+        <h2 className="h3-size" style={{ margin: "36px 0 12px" }}>Every batch</h2>
         <div className="table-wrap">
           <table>
             <thead>
@@ -193,6 +194,38 @@ export function RollupDetail() {
         </div>
       </div>
     </>
+  );
+}
+
+/** The batches as runs: "Batches 1 to 11: all matched", then each wrong or caught batch on its own line. */
+function History({ rollup: r }: { rollup: RollupFeed }) {
+  const { traces } = useTraces();
+  const kind = (b: Batch) => (isCaught(b) ? "caught" : isWrong(b) ? "wrong" : "ok");
+  const runs: { kind: string; from: Batch; to: Batch }[] = [];
+  for (const b of r.batches) {
+    const last = runs.at(-1);
+    if (last && last.kind === "ok" && kind(b) === "ok") last.to = b;
+    else runs.push({ kind: kind(b), from: b, to: b });
+  }
+  const mine = traces.filter((t) => t.rollupId === r.rollupId);
+  return (
+    <ul className="history">
+      {runs.map((run) => {
+        const label = run.from === run.to ? `Batch ${run.from.index}` : `Batches ${run.from.index} to ${run.to.index}`;
+        const exit = run.kind === "ok" ? mine.find((t) => t.batch.index >= run.from.index && t.batch.index <= run.to.index) : undefined;
+        const when = run.from === run.to ? `, ${new Date(run.from.submittedTime * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : "";
+        return (
+          <li key={run.from.index} className={run.kind}>
+            <span className="range"><Link href={`/r/${r.rollupId}/${run.from.index}`}>{label}</Link>{run.kind !== "ok" && when}</span>
+            <span className="what">
+              {run.kind === "ok" ? "All matched when re-run." : run.kind === "caught" ? "Wrong, and rejected on chain by a fraud proof." : (KNOWN_INCIDENTS[`${r.rollupId}:${run.from.index}`] ?? `Does not match its re-execution${run.from.reason ? ` (${run.from.reason})` : ""}.`)}
+              {exit && <> Batch {exit.batch.index} paid {qorFromWei(exit.exit.amountWei, 3)} QOR {exit.exit.time ? `${Math.round(exit.exit.time - exit.start)} s` : ""} after it landed.</>}
+            </span>
+            {exit && <Link href={`/follow/${exit.exit.tx}`} className="text-link go">Follow batch {exit.batch.index} →</Link>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

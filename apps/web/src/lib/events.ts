@@ -135,6 +135,7 @@ export interface LiveExit {
   poolAddress: Address;
   status: ExitStatus;
   closedTx?: Hex;
+  closedBlock?: bigint;
   closedTime?: number;
   receivedWei?: bigint;
 }
@@ -165,6 +166,7 @@ export function deriveExits(log: EventLog): LiveExit[] {
       if (!x) continue;
       x.status = e.name === "Settled" ? "settled" : e.name === "Recovered" ? "recovered" : "defaulted";
       x.closedTx = e.tx;
+      x.closedBlock = e.block;
       x.closedTime = eventTime(log, e);
       x.receivedWei = e.args.receivedWei ?? e.args.slashedWei;
     }

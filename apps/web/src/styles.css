@@ -746,3 +746,60 @@ main:focus-visible { outline: none; }
   .home .spark { animation: none; clip-path: none; }
   .timeline *, .home .way .bar span, .stamp, .short-rollups a, .proof-row { transition: none !important; }
 }
+
+/* ---- 28 Nov: from the Claude Design pass ---- */
+.home .split { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 56px; align-items: start; }
+.home .split .split-head h2 { margin-bottom: 14px; }
+.home .split .split-head .sub { margin-bottom: 22px; }
+.home .split .timeline { margin-top: 6px; }
+.home .caught.split { border-left: 0; padding-left: 0; }
+.home .caught.split .forgeries { border-top: 1px solid var(--border); margin-top: 8px; }
+.home .caught .caught-foot { margin-top: 0; }
+.home .ways { gap: 0; }
+.home .way:not(.axis) { padding: 18px 0; border-bottom: 1px solid var(--border); }
+.home .way.axis { padding-top: 10px; }
+.home .way.axis .ticks { position: relative; height: 18px; }
+.home .way.axis .ticks span { position: absolute; transform: translateX(-50%); font: 500 12px var(--mono); color: var(--faint); white-space: nowrap; }
+.home .ways-foot { margin-top: 18px; }
+.short-rollups li.head { display: grid; grid-template-columns: 1.2fr 1.8fr 1fr 100px; gap: 16px; padding: 0 0 10px; border-bottom: 1px solid var(--border); font-size: 13.5px; color: var(--faint); }
+.short-rollups li.head span:last-child { text-align: right; }
+.timeline .blk { margin-left: 10px; font: 500 12.5px var(--mono); color: var(--faint); white-space: nowrap; }
+.follow-head h1 { font-size: clamp(32px, 4.6vw, 56px); max-width: 15em; }
+.follow { grid-template-columns: 340px minmax(0, 1fr); gap: 64px; }
+.follow .timeline { margin-top: 8px; }
+.summary { margin: 0 0 28px; border-top: 1px solid var(--border); }
+.summary > div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.summary dt { color: var(--muted); }
+.summary dd { margin: 0; text-align: right; }
+.lookup { display: grid; gap: 10px; }
+.lookup label { font-weight: 600; }
+.lookup .row { display: flex; gap: 8px; }
+.lookup .input { flex: 1; min-width: 0; }
+@media (max-width: 960px) {
+  .home .split { grid-template-columns: 1fr; gap: 28px; }
+  .follow { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .home .way.axis { display: none; }
+  .short-rollups li.head { display: none; }
+  .timeline .blk { display: block; margin: 2px 0 0; }
+}
+.history { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); max-width: 920px; }
+.history li { display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; gap: 20px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.history .range { font: 500 14px var(--mono); }
+.history .range a { color: var(--text); }
+.history .what { color: var(--muted); }
+.history li.wrong .range, .history li.wrong .range a { color: var(--bad); }
+.history li.wrong .what { color: var(--text); }
+.history li.caught .range a { color: var(--ok); }
+.history .go { white-space: nowrap; }
+@media (max-width: 720px) { .history li { grid-template-columns: 1fr; gap: 4px; } }
+/* the hero's slow background lines (kept quiet: low opacity, masked to the middle, off for reduced motion) */
+.home .hero { position: relative; isolation: isolate; }
+.hero-waves { position: absolute; top: -80px; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); z-index: -1; pointer-events: none; overflow: hidden; opacity: 0.75;
+  -webkit-mask-image: radial-gradient(ellipse 70% 70% at 50% 50%, #000 25%, transparent 75%); mask-image: radial-gradient(ellipse 70% 70% at 50% 50%, #000 25%, transparent 75%); }
+.hero-waves svg { position: absolute; left: 0; top: 22%; width: 200%; height: 66%; }
+.hero-waves path { fill: none; stroke: var(--accent); animation: drift linear infinite; }
+@keyframes drift { to { transform: translateX(-50%); } }
+@media (max-width: 720px) { .hero-waves { opacity: 0.4; } .hero-waves svg { top: 40%; height: 40%; } }
+@media (prefers-reduced-motion: reduce) { .hero-waves path { animation: none; } }

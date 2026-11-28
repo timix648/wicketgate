@@ -1,11 +1,14 @@
 "use client";
 // Follow an exit: one real withdrawal, step by step, from the batch landing to the chain repaying the pool.
+import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { parseAddress } from "../lib/address";
 import { useAllRollups, useEvents, useLaneEvents } from "../lib/queries";
-import { buildTraces, featured, offset } from "../lib/trace";
-import { dateTime, qorFromWei, short } from "../lib/format";
-import { ErrorBox, Hash, Loading } from "../components/ui";
+import { buildTraces, featured, type ExitTrace } from "../lib/trace";
+import { qorFromWei, short } from "../lib/format";
+import { watcherName } from "../lib/config";
+import { ErrorBox, Loading } from "../components/ui";
 import { ExitTimeline } from "../components/ExitTimeline";
 
 export function useTraces() {
@@ -16,53 +19,117 @@ export function useTraces() {
   return { traces, loading: !events.data || !rollups.length, error: events.error ?? error };
 }
 
+/** "59 seconds", "3 minutes": how long from the batch landing to the money. */
+function spoken(secs: number): string {
+  if (secs < 120) return `${Math.round(secs)} seconds`;
+  return `${Math.round(secs / 60)} minutes`;
+}
+
+const fullDate = (t: number) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
 export function FollowExit() {
   const { tx } = useParams<{ tx?: string }>() ?? {};
-  const router = useRouter();
   const { traces, loading, error } = useTraces();
   const t = tx ? traces.find((x) => x.exit.tx.toLowerCase() === tx.toLowerCase()) : featured(traces);
 
+  if (error) return <><Head /><ErrorBox error={error} /></>;
+  if (loading) return <><Head /><Loading lines={5} /></>;
+  if (!t)
+    return (
+      <>
+        <Head />
+        <p className="muted">
+          {tx ? <>No instant exit with transaction <code>{short(tx, 10, 6)}</code> was found. <Link href="/follow">Show the latest one →</Link></> : "No instant exits yet."}
+        </p>
+      </>
+    );
+
+  const secs = t.exit.time !== undefined ? t.exit.time - t.start : undefined;
   return (
     <>
-      <div className="page-head">
-        <h1>Follow an exit</h1>
-        <p>One real withdrawal, from the batch landing on QoreChain to money in the user&apos;s wallet. Each step is a transaction.</p>
+      <div className="crumbs"><Link href="/">Overview</Link> / <span>Follow an exit</span></div>
+      <div className="page-head under-crumbs follow-head">
+        <h1>
+          {qorFromWei(t.exit.amountWei, 3)} QOR, from the batch to the wallet{secs !== undefined ? <> in {spoken(secs)}</> : null}.
+        </h1>
+        <p>
+          {t.rollupId} batch {t.batch.index}, {fullDate(t.start)}, times in UTC. Every step below happened on QoreChain testnet; open any of them.
+        </p>
       </div>
-      {error ? (
-        <ErrorBox error={error} />
-      ) : loading ? (
-        <Loading lines={5} />
-      ) : !t ? (
-        <p className="muted">{tx ? <>No instant exit with transaction <code>{short(tx, 10, 6)}</code> was found. <Link href="/follow">Show the latest one →</Link></> : "No instant exits yet."}</p>
-      ) : (
-        <div className="follow">
-          <div>
-            <h2 className="follow-title">
-              {qorFromWei(t.exit.amountWei, 3)} QOR out of {t.rollupId}, paid {offset(t.start, t.exit.time).slice(1)} after its batch landed.
-            </h2>
-            <p className="muted small">{dateTime(t.start * 1000)} (times below in UTC, then counted from the batch)</p>
-            <ExitTimeline trace={t} />
-          </div>
-          <aside className="follow-side">
-            <dl className="kv">
-              <dt>Rollup, batch</dt><dd><Link href={`/r/${t.rollupId}/${t.batch.index}`}>{t.rollupId} #{t.batch.index}</Link></dd>
-              <dt>Paid to</dt><dd><Link href={`/track/${t.exit.beneficiary}`} className="hash">{short(t.exit.beneficiary, 6, 4)}</Link></dd>
-              <dt>Fee</dt><dd>{qorFromWei(t.exit.feeWei, 4)} QOR</dd>
-              <dt>Paid by</dt><dd>{t.exit.pool.startsWith("lane:") ? `the ${t.exit.pool.slice(5)} lane` : `main pool v${t.exit.pool}`}</dd>
-              <dt>Payment</dt><dd><Hash value={t.exit.tx} /></dd>
-            </dl>
-            <label className="small muted" htmlFor="pick">Another exit</label>
-            <select id="pick" className="input" value={t.exit.tx} onChange={(e) => router.push(`/follow/${e.target.value}`)}>
-              {traces.slice(0, 80).map((x) => (
-                <option key={`${x.exit.poolAddress}-${x.exit.id}`} value={x.exit.tx}>
-                  {qorFromWei(x.exit.amountWei, 2)} QOR, {x.rollupId} #{x.batch.index}, {x.exit.time ? dateTime(x.exit.time * 1000) : ""}
-                </option>
-              ))}
-            </select>
-            <p className="small muted">Every exit: <Link href="/exits">the full list →</Link></p>
-          </aside>
-        </div>
-      )}
+      <div className="follow">
+        <aside className="follow-side">
+          <Summary t={t} secs={secs} />
+          <Lookup traces={traces} />
+        </aside>
+        <ExitTimeline trace={t} />
+      </div>
     </>
+  );
+}
+
+function Head() {
+  return (
+    <div className="page-head">
+      <h1>Follow an exit</h1>
+      <p>One real withdrawal, from the batch landing on QoreChain to money in the user&apos;s wallet.</p>
+    </div>
+  );
+}
+
+function Summary({ t, secs }: { t: ExitTrace; secs?: number }) {
+  const locked = t.locks.reduce((a, l) => a + l.amountWei, 0n);
+  const repaid = t.exit.closedTime !== undefined ? t.exit.closedTime - t.start : undefined;
+  const signers = t.signers.map((s) => watcherName(s.watcher) ?? short(s.watcher, 6, 4));
+  const rows: [string, React.ReactNode][] = [
+    ["Rollup", <Link key="r" href={`/r/${t.rollupId}`} className="mono">{t.rollupId}</Link>],
+    ["Batch", <Link key="b" href={`/r/${t.rollupId}/${t.batch.index}`}>{t.batch.index}</Link>],
+    ["Paid to the user", <>{qorFromWei(t.exit.amountWei, 3)} QOR</>],
+    ["Batch to money", secs !== undefined ? <>{Math.round(secs)} s</> : "–"],
+    ["Signed by", signers.join(", ") || "–"],
+    ["Stake locked", locked > 0n ? <>{qorFromWei(locked, 2)} QOR</> : "–"],
+    ["Paid by", t.exit.pool.startsWith("lane:") ? `the ${t.exit.pool.slice(5)} lane` : `main pool v${t.exit.pool}`],
+    ["Repaid by the chain", repaid !== undefined ? <>+{Math.round(repaid / 60)} min</> : t.exit.status === "open" ? "not yet" : "–"],
+    ["Paid to", <Link key="p" href={`/track/${t.exit.beneficiary}`} className="mono">{short(t.exit.beneficiary, 6, 4)}</Link>],
+  ];
+  return (
+    <dl className="summary">
+      {rows.map(([k, v]) => (
+        <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+/** Open another exit by its payment transaction, a batch ("wicketgate-pay 30" or just "30"), or an address. */
+function Lookup({ traces }: { traces: ExitTrace[] }) {
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const [msg, setMsg] = useState<string>();
+  const go = () => {
+    const v = q.trim();
+    if (!v) return;
+    const hit = traces.find((x) => x.exit.tx.toLowerCase() === v.toLowerCase());
+    if (hit) return router.push(`/follow/${hit.exit.tx}`);
+    const m = v.match(/^(?:([a-z0-9-]+)\s*[#\s]\s*)?(\d+)$/i);
+    if (m) {
+      const id = m[1]?.toLowerCase();
+      const b = traces.find((x) => x.batch.index === Number(m[2]) && (!id || x.rollupId === id));
+      if (b) return router.push(`/follow/${b.exit.tx}`);
+      return setMsg(`No instant exit was paid from batch ${m[2]}${id ? ` of ${id}` : ""}.`);
+    }
+    const a = parseAddress(v);
+    if (a) return router.push(`/track/${a}`);
+    setMsg("Enter a payment transaction (0x…), a batch number, or an address.");
+  };
+  return (
+    <form className="lookup" onSubmit={(e) => { e.preventDefault(); go(); }}>
+      <label htmlFor="lookup">Follow another exit</label>
+      <div className="row">
+        <input id="lookup" className="input" value={q} onChange={(e) => { setQ(e.target.value); setMsg(undefined); }} placeholder="Batch, transaction or address" spellCheck={false} />
+        <button className="btn" type="submit">Open</button>
+      </div>
+      {msg && <p className="small" style={{ color: "var(--bad)", margin: 0 }}>{msg}</p>}
+      <p className="small muted" style={{ margin: 0 }}>All {traces.length} exits, with their transactions, are on the <Link href="/exits">exits page</Link>.</p>
+    </form>
   );
 }

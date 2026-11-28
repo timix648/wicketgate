@@ -8,7 +8,7 @@ import { dateTime, qorFromWei, short } from "../lib/format";
 import { offset, type ExitTrace } from "../lib/trace";
 import { Hash } from "./ui";
 
-interface Step { at: string; title: ReactNode; body?: ReactNode; tx?: string; big?: boolean }
+interface Step { at: string; title: ReactNode; body?: ReactNode; tx?: string; height?: bigint | number; big?: boolean }
 
 const who = (a: string) => watcherName(a) ?? short(a, 6, 4);
 const utc = (t: number) => new Date(t * 1000).toISOString().slice(11, 19);
@@ -21,6 +21,7 @@ function steps(t: ExitTrace, compact: boolean): Step[] {
     title: "The batch lands on QoreChain",
     body: <>{t.rollupId} batch {t.batch.index}{s?.pqVerified ? ", signed by the rollup with ML-DSA-87" : ""}.</>,
     tx: s?.tx,
+    height: s?.height,
   });
   const confirmAt = t.signers.findIndex((x) => x.confirms);
   t.signers.forEach((x, i) => {
@@ -34,6 +35,7 @@ function steps(t: ExitTrace, compact: boolean): Step[] {
         : <>{who(x.watcher)} re-runs it and signs</>,
       body: i === 0 ? "Same result from chain data alone, signed with a post-quantum key." : x.confirms ? "The pool contract checks every ML-DSA-87 signature itself." : undefined,
       tx: x.tx,
+      height: x.block,
     });
   });
   const locked = t.locks.reduce((a, l) => a + l.amountWei, 0n);
@@ -43,9 +45,10 @@ function steps(t: ExitTrace, compact: boolean): Step[] {
     title: <><b>{qorFromWei(t.exit.amountWei, 3)} QOR</b> lands in the user&apos;s wallet</>,
     body: locked > 0n ? <>Paid by the pool, with {qorFromWei(locked, 2)} QOR of the watchers&apos; stake locked behind it.</> : "Paid by the pool.",
     tx: t.exit.tx,
+    height: t.exit.block,
   });
   if (t.exit.status === "settled" || t.exit.status === "recovered")
-    out.push({ at: offset(t.start, t.exit.closedTime), title: "The chain repays the pool", body: "The challenge window closed and the withdrawal settled the normal way.", tx: t.exit.closedTx });
+    out.push({ at: offset(t.start, t.exit.closedTime), title: "The chain repays the pool", body: "The challenge window closed and the withdrawal settled the normal way. The money went to the pool, which had already paid the user.", tx: t.exit.closedTx, height: t.exit.closedBlock });
   else if (t.exit.status === "open")
     out.push({ at: "next", title: "The chain repays the pool", body: <>Once the challenge window closes, by {dateTime(Number(t.exit.dueBy) * 1000)} at the latest.</> });
   return out;
@@ -86,7 +89,12 @@ export function ExitTimeline({ trace, compact = false }: { trace: ExitTrace; com
             <span className="dot" aria-hidden="true" />
             <div>
               <h3>{s.title}</h3>
-              {(s.body || s.tx) && <p>{s.body} {s.tx && <Hash value={s.tx} tx />}</p>}
+              {(s.body || s.tx) && (
+                <p>
+                  {s.body} {s.tx && <Hash value={s.tx} tx />}
+                  {s.height !== undefined && <span className="blk">block {Number(s.height).toLocaleString("en-US")}</span>}
+                </p>
+              )}
             </div>
           </li>
         );
