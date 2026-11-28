@@ -135,6 +135,7 @@ const batchKeyOf = (rollupKey: Hex, i: number) =>
 const root32 = (r: string) => (r && r !== "0x" ? hex(r) : ZERO_ROOT);
 
 const BLIND_ALERT_S = Number(process.env.WICKETGATE_BLIND_ALERT_S ?? 180);
+const ROLLUP_LIMIT_MS = 10 * 60_000; // longest one rollup may hold up a round
 
 /** Seconds since the chain's latest block, or undefined if the RPC cannot be read. */
 async function chainStalledFor(): Promise<number | undefined> {
@@ -361,6 +362,20 @@ export class Watcher {
     }
   }
 
+  /**
+   * One rollup's check, bounded in time. A request the node accepts and never answers (seen on
+   * 28 Nov: a reply that never came froze every later rollup for an hour) must not stop the round:
+   * after the limit the round moves on and says so. Generous, because a genuine first read of a
+   * very large rollup takes minutes.
+   */
+  private bounded<T>(rollupId: string, p: Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`check took over ${ROLLUP_LIMIT_MS / 60_000} min; moving on, it is retried next round`)), ROLLUP_LIMIT_MS);
+    });
+    return Promise.race([p, limit]).finally(() => clearTimeout(timer));
+  }
+
   private async fullRound(): Promise<void> {
     const index: Record<string, unknown>[] = [];
     let rollups: string[];
@@ -374,10 +389,10 @@ export class Watcher {
       // between rollups, jump the queue for any rollup the chain just announced a batch on
       for (const u of [...this.urgent]) {
         this.urgent.delete(u);
-        await this.checkRollup(u).then(() => this.log(`[${u}] fast path: checked between rollups`)).catch(() => undefined);
+        await this.bounded(u, this.checkRollup(u)).then(() => this.log(`[${u}] fast path: checked between rollups`)).catch((e) => this.log(`[${u}] fast path between rollups: ${e?.message ?? e}`));
       }
       try {
-        const feed = await this.checkRollup(rollupId);
+        const feed = await this.bounded(rollupId, this.checkRollup(rollupId));
         const entry = { rollupId, updatedAt: feed.updatedAt, batches: feed.batches.length, file: `${rollupId}.json` };
         index.push(entry);
         this.upsertIndex(entry); // the site reads the index: keep it fresh rollup by rollup, not once a round
