@@ -32,7 +32,6 @@ export function Track() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Exits</div>
         <h1>Track an exit</h1>
         <p>Paste a <code>0x…</code> or <code>qor1…</code> address to follow its withdrawals.</p>
         <More>

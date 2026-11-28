@@ -25,7 +25,6 @@ export function Alerts() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Network</div>
         <h1>Rollup alerts</h1>
         <p>Get a signed alert the moment a batch on your rollup does not check out.</p>
         <More>

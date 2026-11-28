@@ -1,17 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
-import { batchState, type Batch, type RollupFeed } from "../lib/feed";
+import { useRef } from "react";
+import { isCaught, isWrong, type RollupFeed } from "../lib/feed";
 import { deriveExits, type LiveExit } from "../lib/events";
-import { useAllRollups, useBatchKeyMap, useEvents, useLaneEvents, useMetrics, usePool } from "../lib/queries";
-import { CONTRACTS, METRICS_SOURCE, repoFile } from "../lib/config";
-import { ago, dateTime, num, qorFromUqor, qorFromWei } from "../lib/format";
-import { BatchPill, ErrorBox, Hash, Loading, Pill, Stat } from "../components/ui";
-import { StripLegend } from "../components/BatchStrip";
-import { RollupTable } from "../components/RollupTable";
-import { Activity } from "../components/Activity";
+import { useAllRollups, useBatchKeyMap, useEvents, useLaneEvents, useMetrics } from "../lib/queries";
+import { METRICS_SOURCE, repoFile } from "../lib/config";
+import { ago, dateTime, num } from "../lib/format";
+import { featured } from "../lib/trace";
+import { ErrorBox, Hash, Loading } from "../components/ui";
+import { CountUp, useReplay } from "../components/motion";
+import { ExitTimeline } from "../components/ExitTimeline";
+import { useTraces } from "./FollowExit";
 
 type Metrics = ReturnType<typeof useMetrics>["data"];
 
@@ -21,7 +21,7 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-/** Every instant exit the pools and lanes paid, newest first, with its rollup and seconds from batch to money. */
+/** Every instant exit the pools and lanes paid, newest first, with seconds from batch to money. */
 function useLiveExits() {
   const events = useEvents();
   const lanes = useLaneEvents();
@@ -31,9 +31,9 @@ function useLiveExits() {
     : [];
   const rows = exits.map((x) => {
     const b = keys.get(x.batchKey.toLowerCase());
-    return { x, rollupId: b?.rollupId, secs: b && x.time ? x.time - b.submittedTime : undefined };
+    return { x, secs: b && x.time ? x.time - b.submittedTime : undefined };
   });
-  return { rows, loading: !events.data, error: events.error, attested: events.data?.events.filter((e) => e.name === "Attested").length };
+  return { rows, loading: !events.data, error: events.error };
 }
 
 export function Overview() {
@@ -41,260 +41,127 @@ export function Overview() {
   const { rollups, isLoading, error } = useAllRollups();
   const live = useLiveExits();
   const m = metrics.data;
-  const batches = rollups.flatMap((r) => r.batches);
-  const matching = batches.filter((b) => b.verdict === "match").length;
-  const repaid = live.rows.filter(({ x }) => x.status === "settled" || x.status === "recovered").length;
 
   return (
-    <>
-      <section className="cr-hero">
-        <Waves />
+    <div className="home">
+      <section className="hero">
         <div>
-          <span className="live-tag"><span className="live-dot" /> Live on QoreChain testnet</span>
           <h1>
             Leave a rollup in <em>seconds</em>,<br />
             <span className="dim">not seven days.</span>
           </h1>
-          <p className="lede">
-            Watchers re-check every rollup batch and sign it with post-quantum keys. A pool pays you from a checked batch straight away.
-          </p>
+          <p className="lede">Watchers re-check each batch and sign it with post-quantum keys. Then a pool pays you straight away.</p>
           <div className="hero-actions">
             <Link href="/wallet" className="btn">Withdraw instantly →</Link>
-            <Link href="/demo" className="btn-ghost">Watch one happen</Link>
-            <Link href="/proof" className="btn-ghost">See the proof</Link>
+            <a href="#one-exit" className="text-link">Follow a real exit</a>
           </div>
         </div>
-        <PaidCard rows={live.rows} loading={live.loading} error={live.error} m={m} />
+        <Paid rows={live.rows} loading={live.loading} error={live.error} m={m} />
       </section>
 
-      <ExitTicker rows={live.rows} />
+      <OneExit />
 
-      <section className="cr-section">
-        <Fig n="01" label="Control room" meta="real time · every rollup · one chain" />
-        <LiveStrip rollups={rollups} />
-      </section>
-
-      <section className="cr-section">
-        <Fig n="02" label="The way out" meta="batch on chain → money in hand, median" />
-        <h2 className="fig-title">The same withdrawal, three ways.</h2>
-        <p className="fig-sub">Log scale: on a normal one the instant exit would be invisible.</p>
+      <section className="home-section">
+        <h2>The same withdrawal, three ways.</h2>
+        <p className="sub">Median time from the batch landing to money in hand.</p>
         <Ways m={m} error={metrics.error} live={live.rows} />
       </section>
 
-      <section className="cr-section">
-        <Fig n="03" label="The machine" meta="what happens between the batch and the payout" />
-        <h2 className="fig-title">Nobody is trusted. Everything is re-checked.</h2>
-        <p className="fig-sub">Five steps, all on chain, counted live.</p>
-        <Machine
-          steps={[
-            { title: "Batch posted", body: "A rollup posts a batch to QoreChain.", live: batches.length ? <>{batches.length}<small>batches, {rollups.length} rollups</small></> : undefined },
-            { title: "Re-executed", body: "Every watcher replays it and checks the result.", live: batches.length ? <>{matching}<small>/ {batches.length} match</small></> : undefined },
-            { title: "Signed, post-quantum", body: "Two staked watchers sign it, post-quantum.", live: live.attested !== undefined ? <>{live.attested}<small>attestations</small></> : undefined },
-            { title: "Pool pays", body: "The pool pays you at once.", live: !live.loading ? <>{live.rows.length}<small>instant exits</small></> : undefined },
-            { title: "Chain repays", body: "When the batch is final, the pool is repaid.", live: !live.loading ? <>{repaid}<small>/ {live.rows.length} repaid</small></> : undefined },
-          ]}
-        />
+      <section className="home-section">
+        <Caught />
       </section>
 
-      <section className="cr-section">
-        <Fig n="04" label="Caught live" meta="27 Nov 2026 · QoreChain Workshop 4" />
-        <LeadFinding />
+      <section className="home-section">
+        <h2>Checked on chain, not claimed.</h2>
+        <p className="sub">
+          Recomputed from chain events {m ? <>{ago(m.generatedAt)}</> : null}, not typed in.{" "}
+          <a href={METRICS_SOURCE.href} target="_blank" rel="noreferrer">The numbers file ↗</a>
+        </p>
+        {metrics.error ? <ErrorBox error={metrics.error} /> : !m ? <Loading lines={2} /> : <Record m={m} />}
       </section>
 
-      <section className="cr-section">
-        <Fig n="05" label="By the numbers" meta={m ? `every pool version since 16 Nov · recomputed ${ago(m.generatedAt)}` : "every pool version since 16 Nov"} />
-        {metrics.error ? (
-          <ErrorBox error={metrics.error} />
-        ) : !m ? (
-          <Loading lines={2} />
-        ) : (
-          <div className="grid stats">
-            <Stat
-              label="Paid out instantly, all pools"
-              value={num(m.money.qorPaidInstantly, 0)}
-              unit="QOR"
-              sub={<>{m.speed.instantExits} exits · {m.money.advancesRepaid}/{m.money.advancesDue} repaid · {m.money.defaults} defaults</>}
-              source={METRICS_SOURCE}
-            />
-            <Stat
-              label="Batches re-executed"
-              value={<>{m.verification.matches}<small>/ {m.verification.batchesReExecuted} match</small></>}
-              sub={<>{m.verification.rollupsWatched} rollups, {m.verification.rollupsWeDoNotRun} not ours</>}
-              source={METRICS_SOURCE}
-            />
-            <Stat
-              label="Post-quantum attestations"
-              value={m.postQuantum.attestationsVerifiedOnChain}
-              sub="ML-DSA-87, checked by the contract"
-              source={METRICS_SOURCE}
-            />
-            <Stat
-              label="Lost by liquidity providers"
-              value={num(m.money.providerLossesQor, 0)}
-              unit="QOR"
-              sub={<>{num(m.money.feesQor, 3)} QOR earned in fees</>}
-              source={METRICS_SOURCE}
-            />
-          </div>
-        )}
+      <section className="home-section">
+        <h2>Every rollup on the chain, found on its own.</h2>
+        <p className="sub">Nobody registers a rollup with us. The watchers find each one and rebuild it from chain data.</p>
+        {error ? <ErrorBox error={error} /> : isLoading && rollups.length === 0 ? <Loading /> : <ShortRollups rollups={rollups} />}
+        <Link href="/r" className="text-link more-link">All {rollups.length || ""} rollups →</Link>
       </section>
-
-      <section className="cr-section">
-        <Fig n="06" label="Rollups being watched" meta={<StripLegend />} />
-        {error ? <ErrorBox error={error} /> : isLoading && rollups.length === 0 ? <Loading /> : <RollupTable rollups={rollups} />}
-      </section>
-
-      <section className="cr-section grid two" style={{ alignItems: "start", gap: 16 }}>
-        <div>
-          <Fig n="07" label="Pool activity" meta={<Link href="/exits">every exit →</Link>} />
-          <Activity limit={8} />
-        </div>
-        <div>
-          <Fig n="08" label="Latest batches" meta={<Link href="/r">all rollups →</Link>} />
-          {rollups.length > 0 ? <RecentBatches rollups={rollups} /> : <Loading lines={4} />}
-        </div>
-      </section>
-    </>
-  );
-}
-
-// ------------------------------------------------------------- pieces
-
-/** "FIG. 01 — CONTROL ROOM · …": the label over every home section. */
-function Fig({ n, label, meta }: { n: string; label: string; meta?: ReactNode }) {
-  return (
-    <div className="fig">
-      <span><b>Fig. {n}</b> — {label}</span>
-      <span className="rule" />
-      {meta && <span>{meta}</span>}
     </div>
   );
 }
 
-/** Slow green lines behind the hero; each path repeats every half of its width, so the drift loops without a seam. */
-function Waves() {
-  const W = 2400;
-  const wave = (amp: number, period: number, phase: number, y: number) => {
-    let d = `M0,${y + amp * Math.sin(phase)}`;
-    for (let x = 20; x <= W; x += 20) d += `L${x},${(y + amp * Math.sin((x / period) * 2 * Math.PI + phase)).toFixed(1)}`;
-    return d;
-  };
-  const lines = [
-    { amp: 46, period: 600, phase: 0, y: 150, w: 1.6, o: 0.55, s: 38 },
-    { amp: 34, period: 400, phase: 1.2, y: 165, w: 1, o: 0.32, s: 30 },
-    { amp: 60, period: 1200, phase: 2.1, y: 140, w: 1, o: 0.22, s: 55 },
-    { amp: 22, period: 300, phase: 0.6, y: 175, w: 0.8, o: 0.18, s: 24 },
-    { amp: 52, period: 800 * 1.5, phase: 4, y: 158, w: 0.8, o: 0.14, s: 70 },
-  ];
-  return (
-    <div className="cr-waves" aria-hidden="true">
-      <svg viewBox={`0 0 ${W} 300`} preserveAspectRatio="none">
-        {lines.map((l, i) => (
-          <path key={i} d={wave(l.amp, l.period, l.phase, l.y)} strokeWidth={l.w} opacity={l.o} vectorEffect="non-scaling-stroke" style={{ animationDuration: `${l.s}s` }} />
-        ))}
-      </svg>
-    </div>
-  );
-}
+// ------------------------------------------------------------- hero: money paid
 
 type ExitRow = ReturnType<typeof useLiveExits>["rows"][number];
 
-/** The glass card: QOR paid out instantly, read live from pool and lane events, and how it grew. */
-function PaidCard({ rows, loading, error, m }: { rows: ExitRow[]; loading: boolean; error: unknown; m: Metrics }) {
+function Paid({ rows, loading, error, m }: { rows: ExitRow[]; loading: boolean; error: unknown; m: Metrics }) {
+  if (error) return <ErrorBox error={error} />;
+  if (loading) return <Loading lines={3} />;
   const timed = rows.filter((r) => r.x.time).sort((a, b) => a.x.time! - b.x.time!);
   let total = 0n;
   const pts = timed.map((r) => ((total += r.x.amountWei), { t: r.x.time!, v: Number(total) / 1e18 }));
-  const secs = median(rows.map((r) => r.secs).filter((s): s is number => s !== undefined));
+  const secs = median(rows.map((r) => r.secs).filter((s): s is number => s !== undefined)) ?? m?.speed.medianSecondsFromBatchPostedToPaid;
   const repaid = rows.filter(({ x }) => x.status === "settled" || x.status === "recovered").length;
-  const fmt = (t: number) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-
+  const last = rows[0]?.x.time;
   return (
-    <div className="paid-card" aria-label="QOR paid out instantly">
-      <div className="cap">
-        <span className="live-dot" /> QOR paid out instantly · pools live now <span className="spacer" />
-        <Link href="/exits">all exits →</Link>
-      </div>
-      {error ? (
-        <div style={{ marginTop: 12 }}><ErrorBox error={error} /></div>
-      ) : loading ? (
-        <div style={{ marginTop: 14 }}><Loading lines={3} /></div>
-      ) : (
-        <>
-          <div className="big">{num(Number(total) / 1e18, 2)}<small>QOR</small></div>
-          <Sparkline pts={pts} />
-          {pts.length > 1 && (
-            <div className="spark-axis">
-              <span>{fmt(pts[0].t)}</span>
-              <span>{fmt((pts[0].t + pts[pts.length - 1].t) / 2)}</span>
-              <span>Now</span>
-            </div>
-          )}
-          <div className="paid-mini">
-            <div>
-              <div className="k">Batch → paid</div>
-              <div className="v hot">{secs !== undefined ? num(secs, 0) : m ? num(m.speed.medianSecondsFromBatchPostedToPaid, 0) : "…"}<small>s median</small></div>
-            </div>
-            <div>
-              <div className="k">Exits</div>
-              <div className="v">{rows.length}</div>
-            </div>
-            <div>
-              <div className="k">Repaid by chain</div>
-              <div className="v">{repaid}<small>/ {rows.length}</small></div>
-            </div>
-          </div>
-        </>
-      )}
+    <div className="paid" aria-label="QOR paid out instantly">
+      <div className="big"><CountUp value={Math.round(Number(total) / 1e18)} /><small>QOR</small></div>
+      <p className="under">
+        paid out instantly by the pools live now, in <b><CountUp value={rows.length} /> exits</b>
+        {secs !== undefined && <>, median <b>{num(secs, 0)} s</b></>}.{" "}
+        {repaid === rows.length ? "The chain repaid every one." : `${repaid} repaid by the chain so far.`}
+        {last && <> Last one {ago(last * 1000)}.</>}
+      </p>
+      <Sparkline pts={pts} />
     </div>
   );
 }
 
-/** Cumulative QOR over time: a glowing line over a fading fill. */
+/** Cumulative QOR paid out: a step line that draws itself once. */
 function Sparkline({ pts }: { pts: { t: number; v: number }[] }) {
-  if (pts.length < 2) return <div className="spark" />;
-  const W = 300, H = 100;
+  if (pts.length < 2) return null;
+  const W = 300, H = 84;
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t, v1 = pts[pts.length - 1].v || 1;
   const sx = (t: number) => ((t - t0) / (t1 - t0 || 1)) * W;
-  const sy = (v: number) => H - 6 - (v / v1) * (H - 12);
-  // a step line: the total only moves when an exit is paid
+  const sy = (v: number) => H - 4 - (v / v1) * (H - 8);
   let d = `M0,${sy(pts[0].v).toFixed(1)}`;
   for (let i = 1; i < pts.length; i++) d += `H${sx(pts[i].t).toFixed(1)}V${sy(pts[i].v).toFixed(1)}`;
   return (
-    <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Cumulative QOR paid out, ${pts.length} exits`}>
+    <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`QOR paid out over time, ${pts.length} exits`}>
       <defs>
         <linearGradient id="spark-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--accent)" stopOpacity="0.28" />
+          <stop offset="0" stopColor="var(--accent)" stopOpacity="0.2" />
           <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
         </linearGradient>
       </defs>
-      {[0.25, 0.5, 0.75].map((f) => <line key={f} x1={0} x2={W} y1={H * f} y2={H * f} stroke="var(--border)" strokeDasharray="2 4" vectorEffect="non-scaling-stroke" />)}
       <path d={`${d}V${H}H0Z`} fill="url(#spark-fill)" />
-      <path d={d} fill="none" stroke="var(--accent)" strokeWidth={2} vectorEffect="non-scaling-stroke" style={{ filter: "drop-shadow(0 0 6px var(--glow))" }} />
+      <path d={d} fill="none" stroke="var(--accent)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
 
-/** A strip of the latest exits rolling past: amount, rollup, seconds from batch to money. */
-function ExitTicker({ rows }: { rows: ExitRow[] }) {
-  const latest = rows.slice(0, 16);
-  if (!latest.length) return null;
-  const items = (hidden: boolean) =>
-    latest.map(({ x, rollupId, secs }) => (
-      <Link key={`${hidden ? "b" : "a"}-${x.tx}-${x.id}`} href={`/track/${x.beneficiary}`} className="tick" tabIndex={hidden ? -1 : undefined}>
-        <span className="amt">{qorFromWei(x.amountWei, 2)} QOR</span>
-        <span className="arrow">→</span>
-        <span>{rollupId ?? "rollup"}</span>
-        {secs !== undefined && <span className="secs">{num(secs, 0)} s</span>}
-        <span className="st">{x.status === "open" ? "awaiting repay" : x.status}</span>
-      </Link>
-    ));
+// ------------------------------------------------------------- one real exit
+
+function OneExit() {
+  const { traces, loading, error } = useTraces();
+  const t = featured(traces);
   return (
-    <div className="ticker" aria-label="Latest instant exits">
-      <div className="ticker-track">
-        <div style={{ display: "flex" }}>{items(false)}</div>
-        <div style={{ display: "flex" }} aria-hidden="true">{items(true)}</div>
-      </div>
-    </div>
+    <section className="home-section" id="one-exit">
+      <h2>One real exit, from the batch to the wallet.</h2>
+      {error ? (
+        <ErrorBox error={error} />
+      ) : loading ? (
+        <Loading lines={5} />
+      ) : !t ? (
+        <p className="muted">No instant exits yet.</p>
+      ) : (
+        <>
+          <p className="sub">{t.rollupId} batch {t.batch.index}, {dateTime(t.start * 1000)}. Times in UTC, then counted from the batch. Each line is a transaction.</p>
+          <ExitTimeline trace={t} compact />
+          <Link href={`/follow/${t.exit.tx}`} className="text-link more-link">Follow it in full, or pick another exit →</Link>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -303,97 +170,35 @@ function ExitTicker({ rows }: { rows: ExitRow[] }) {
 function Ways({ m, error, live }: { m: Metrics; error: unknown; live: ExitRow[] }) {
   if (error) return <ErrorBox error={error} />;
   if (!m) return <Loading lines={3} />;
-  // the instant row reads the pool's own events when they are loaded, so it agrees with the card above
-  const liveMed = median(live.map((r) => r.secs).filter((s): s is number => s !== undefined));
-  const fast = liveMed ?? m.speed.medianSecondsFromBatchPostedToPaid;
+  return <WaysBars m={m} live={live} />;
+}
+
+function WaysBars({ m, live }: { m: NonNullable<Metrics>; live: ExitRow[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const on = useReplay(ref);
+  const fast = median(live.map((r) => r.secs).filter((s): s is number => s !== undefined)) ?? m.speed.medianSecondsFromBatchPostedToPaid;
   const MAX = Math.log10(7 * 86_400);
   const width = (secs: number) => `${Math.max(3, (Math.log10(Math.max(secs, 1)) / MAX) * 100)}%`;
   const rows = [
-    { cls: "fast", what: "Wicketgate instant exit", how: "paid by the pool once two watchers confirm", secs: fast, time: <>{num(fast, 0)}<small>s</small></> },
-    { cls: "slow", what: "Normal withdrawal, testnet", how: "waits out the 1-hour challenge window", secs: m.speed.medianNormalPathSeconds, time: <>{num(m.speed.medianNormalPathSeconds / 60, 0)}<small>min</small></> },
-    { cls: "slow", what: "Normal withdrawal, chain default", how: "the 7-day window most rollups keep", secs: 7 * 86_400, time: <>7<small>days</small></> },
+    { cls: "fast", what: "Wicketgate", how: "pays once two watchers sign", secs: fast, time: <>{num(fast, 0)}<small>s</small></> },
+    { cls: "", what: "Normal, testnet", how: "waits out the 1 hour window", secs: m.speed.medianNormalPathSeconds, time: <>{num(m.speed.medianNormalPathSeconds / 60, 0)}<small>min</small></> },
+    { cls: "", what: "Normal, chain default", how: "the 7 day window most rollups keep", secs: 7 * 86_400, time: <>7<small>days</small></> },
   ];
   return (
-    <div className="ways">
+    <div className={`ways${on ? " on" : ""}`} ref={ref}>
       {rows.map((r) => (
         <div key={r.what} className={`way ${r.cls}`}>
-          <div><div className="what">{r.what}</div><div className="how">{r.how}</div></div>
-          <div className="track"><div className="fill" style={{ width: width(r.secs) }} /></div>
+          <div className="what">{r.what}<small>{r.how}</small></div>
+          <div className="bar"><span style={{ width: on ? width(r.secs) : 0 }} /></div>
           <div className="time">{r.time}</div>
         </div>
       ))}
-      <div className="ways-foot">
-        {liveMed !== undefined ? <>{live.length} exits, read live from pool events</> : <>{m.speed.instantExits} exits</>} · about {num((7 * 86_400) / fast, 0)}× faster than the default · normal path from{" "}
-        <a href={METRICS_SOURCE.href} target="_blank" rel="noreferrer">{METRICS_SOURCE.label} ↗</a>
-      </div>
+      <p className="ways-foot">Bars on a log scale; on a normal one the instant exit would be invisible. About {num((7 * 86_400) / fast, 0)} times faster than the default.</p>
     </div>
   );
 }
 
-// ------------------------------------------------------------- the machine
-
-function Machine({ steps }: { steps: { title: string; body: string; live?: ReactNode }[] }) {
-  return (
-    <div className="machine">
-      <span className="pulse" aria-hidden="true" />
-      {steps.map((s, i) => (
-        <div key={s.title} className="mstep">
-          <div className="n">0{i + 1}</div>
-          <h3>{s.title}</h3>
-          <p>{s.body}</p>
-          <div className="live">{s.live ?? <span className="faint">…</span>}</div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ------------------------------------------------------------- live status strip
-
-function LiveStrip({ rollups }: { rollups: RollupFeed[] }) {
-  const pool = usePool();
-  const events = useEvents();
-  const latest = rollups.map((r) => r.updatedAt).sort().at(-1);
-  const stale = latest ? Date.now() - new Date(latest).getTime() > 20 * 60_000 : false;
-  const batches = rollups.flatMap((r) => r.batches);
-  const matching = batches.filter((b) => b.verdict === "match").length;
-  // watchers that attested on the live pool in the last 24 hours
-  const dayAgo = Date.now() / 1000 - 86_400;
-  const signing = events.data
-    ? new Set(
-        events.data.events
-          .filter((e) => e.name === "Attested" && e.address.toLowerCase() === CONTRACTS.pool.toLowerCase() && (events.data!.blockTimes[String(e.block)] ?? 0) > dayAgo)
-          .map((e) => String(e.args.watcher).toLowerCase()),
-      ).size
-    : undefined;
-
-  return (
-    <div className="strip-live" role="status" aria-label="Live status">
-      <div>
-        <div className="eyebrow">QoreChain testnet</div>
-        <div className="v">{pool.data ? <>#{pool.data.block.toLocaleString()}</> : "…"}<small>block</small></div>
-      </div>
-      <div>
-        <div className="eyebrow">Watcher feed</div>
-        <div className={`v ${latest ? (stale ? "warn" : "ok") : ""}`}>{latest ? ago(latest) : "…"}</div>
-      </div>
-      <div>
-        <div className="eyebrow">Watchers signing</div>
-        <div className="v">{signing ?? "…"}<small>in the last 24 h</small></div>
-      </div>
-      <div>
-        <div className="eyebrow">Batches verified</div>
-        <div className="v">{batches.length ? <>{matching}<small>/ {batches.length} match</small></> : "…"}</div>
-      </div>
-      <div>
-        <div className="eyebrow">Ready to pay out</div>
-        <div className="v">{pool.data ? <>{qorFromWei(pool.data.idleLiquidity, 0)}<small>QOR idle</small></> : "…"}</div>
-      </div>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------- lead finding
+// ------------------------------------------------------------- caught live
 
 /**
  * QoreChain's own Workshop 4 (27 Nov 2026): the organiser staged three forged batches on its rollup
@@ -405,67 +210,86 @@ const WORKSHOP4 = [
   { forged: "42C9220E9A649D5254E286A0FFD9F015DF352C86BE2A82554920424ADB1DBD7C", rejected: "4598867D19BCA3407176832FE32A263AE52FE44507C473E4AFDB152E65A81B40", by: "W2" },
 ];
 
-function LeadFinding() {
+function Caught() {
+  const ref = useRef<HTMLDivElement>(null);
+  const on = useReplay(ref);
   return (
     <div className="caught">
-      <Pill tone="ok">Caught live</Pill>
-      <h2>The organiser staged three forged batches. Each was rejected <em>one block</em> after it landed.</h2>
-      <p>
-        At its Workshop 4, QoreChain posted three forged batches to its own rollup. Our watchers caught every one in the next block.
-      </p>
-      <div className="forgeries">
+      <h2>QoreChain forged three batches at its own workshop. Each was rejected one block later.</h2>
+      <p className="sub">Workshop 4, 27 Nov. Any watcher could have sent the proof; ours got there first.</p>
+      <div className={`forgeries${on ? " on" : ""}`} ref={ref}>
         {WORKSHOP4.map((f, i) => (
           <div key={f.forged} className="forgery">
             <span className="k">Forgery {i + 1}</span>
-            <span className="muted">forged <Hash value={f.forged} tx /></span>
-            <span className="muted">rejected by <strong className="hot">{f.by}</strong> <Hash value={f.rejected} tx /></span>
-            <span className="blk">+1 block</span>
+            <span className="muted"><Hash value={f.forged} tx /> rejected by <strong>{f.by}</strong> in <Hash value={f.rejected} tx /></span>
+            <span className="stamp" style={{ transitionDelay: on ? `${i * 0.22}s` : "0s" }}>+1 block</span>
           </div>
         ))}
       </div>
-      <p className="tally">
-        On other teams&apos; rollups, <strong>13 of the 17</strong> fraud proofs ever upheld came from our watchers.
+      <p className="caught-foot">
+        <Link href="/fraud" className="text-link">Every fraud we caught →</Link>
+        <a href={repoFile("PROOF.md")} target="_blank" rel="noreferrer" className="text-link">PROOF.md ↗</a>
       </p>
-      <div className="facts">
-        <Link href="/fraud">Every fraud caught →</Link>
-        <a href={repoFile("PROOF.md")} target="_blank" rel="noreferrer">PROOF.md ↗</a>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------- the record
+
+function Record({ m }: { m: NonNullable<Metrics> }) {
+  return (
+    <div className="record">
+      <div>
+        <div className="n"><CountUp value={m.verification.matches} /><small>/ {num(m.verification.batchesReExecuted, 0)}</small></div>
+        <p>batches matched when re-run, across {m.verification.rollupsWatched} rollups ({m.verification.rollupsWeDoNotRun} not ours)</p>
+      </div>
+      <div>
+        <div className="n"><CountUp value={13} /><small>/ 17</small></div>
+        <p>fraud proofs ever upheld on other teams&apos; rollups came from our watchers</p>
+      </div>
+      <div>
+        <div className="n"><CountUp value={m.postQuantum.attestationsVerifiedOnChain} /></div>
+        <p>post-quantum signatures checked by the pool contract</p>
+      </div>
+      <div>
+        <div className="n">{num(m.money.providerLossesQor, 0)}<small>QOR</small></div>
+        <p>lost by liquidity providers, {num(m.money.feesQor, 2)} QOR earned in fees</p>
       </div>
     </div>
   );
 }
 
-function RecentBatches({ rollups }: { rollups: RollupFeed[] }) {
-  const router = useRouter();
-  const rows: { rollupId: string; b: Batch }[] = rollups
-    .flatMap((r) => r.batches.map((b) => ({ rollupId: r.rollupId, b })))
-    .sort((x, y) => y.b.submittedTime - x.b.submittedTime)
-    .slice(0, 8);
+// ------------------------------------------------------------- rollups
+
+function status(r: RollupFeed): { text: string; bad: boolean } {
+  const n = r.batches.length;
+  const wrong = r.batches.filter(isWrong);
+  const caught = r.batches.filter(isCaught).length;
+  const ok = n - wrong.length - caught;
+  if (!n) return { text: "No batches yet", bad: false };
+  const tail = caught ? `, ${caught} caught` : "";
+  if (wrong.length) return { text: `${ok} of ${n} match; batch ${wrong.map((b) => b.index).join(", ")} wrong${tail}`, bad: true };
+  return { text: `All ${num(ok, 0)} match${tail}`, bad: false };
+}
+
+function ShortRollups({ rollups }: { rollups: RollupFeed[] }) {
+  const last = (r: RollupFeed) => r.batches.at(-1)?.submittedTime ?? 0;
+  const list = [...rollups].sort((a, b) => (a.rollupId === "wicketgate-pay" ? -1 : b.rollupId === "wicketgate-pay" ? 1 : last(b) - last(a))).slice(0, 5);
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Batch</th>
-            <th>When</th>
-            <th className="num">Out</th>
-            <th>Verdict</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ rollupId, b }) => {
-            const total = (b.withdrawals ?? []).reduce((s, w) => s + Number(w.amountUqor), 0);
-            const to = `/r/${rollupId}/${b.index}`;
-            return (
-              <tr key={`${rollupId}-${b.index}`} className="link" onClick={() => router.push(to)}>
-                <td><Link href={to} onClick={(e) => e.stopPropagation()} className="mono">{rollupId}</Link> <span className="muted">#{b.index}</span></td>
-                <td className="muted" title={dateTime(b.submittedTime * 1000)}>{ago(b.submittedTime * 1000)}</td>
-                <td className="num">{b.withdrawals?.length ? `${qorFromUqor(total)} QOR` : <span className="faint">–</span>}</td>
-                <td><BatchPill state={batchState(b)} /></td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <ul className="short-rollups">
+      {list.map((r) => {
+        const s = status(r);
+        return (
+          <li key={r.rollupId}>
+            <Link href={`/r/${r.rollupId}`}>
+              <span className="id">{r.rollupId}</span>
+              <span className={s.bad ? "st bad" : "st"}>{s.text}</span>
+              <span className={r.lane?.enabled ? "lane yes" : "lane"}>{r.lane?.enabled ? "Exit lane open" : "Watched"}</span>
+              <span className="when">{last(r) ? ago(last(r) * 1000) : "–"}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

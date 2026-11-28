@@ -52,7 +52,6 @@ export function Watchers() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Network</div>
         <h1>Watchers</h1>
         <p>Watchers re-check each batch, sign it with a post-quantum key, and put stake behind what they sign.</p>
         <More>

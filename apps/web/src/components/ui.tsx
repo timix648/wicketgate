@@ -136,7 +136,7 @@ export function ErrorBox({ error }: { error: unknown }) {
 }
 
 /** The long explanation, folded away: the page leads with one short line and keeps the detail one click off. */
-export function More({ label = "How it works", children }: { label?: string; children: ReactNode }) {
+export function More({ label = "More detail", children }: { label?: string; children: ReactNode }) {
   return (
     <details className="more">
       <summary><ChevronIcon width={14} height={14} className="more-chevron" />{label}</summary>

@@ -1,12 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Red_Hat_Mono, Schibsted_Grotesk } from "next/font/google";
 import { Providers } from "./providers";
 import { Shell } from "../components/Layout";
 import "../styles.css";
 
-const sans = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
+// Schibsted Grotesk (a newspaper house face) and Red Hat Mono: readable, and not the Inter/JetBrains pair
+// most generated sites use.
+const sans = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
+const mono = Red_Hat_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Wicketgate Board", template: "%s · Wicketgate" },

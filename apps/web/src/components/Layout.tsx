@@ -118,6 +118,7 @@ function MobileNav({ pathname, onClose }: { pathname: string; onClose: () => voi
   return (
     <div className="mobile-nav" role="dialog" aria-label="Menu">
       <Link href="/" className={isActive("/", pathname) ? "active" : undefined} onClick={onClose}>Overview</Link>
+      <Link href="/follow" className={isActive("/follow", pathname) ? "active" : undefined} onClick={onClose}>Follow an exit</Link>
       {NAV_GROUPS.map((g) => (
         <div key={g.label} className="mobile-group">
           <div className="mobile-label">{g.label}</div>
@@ -185,6 +186,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </Link>
           <nav className="nav" aria-label="Main">
             <Link href="/" className={`nav-link${isActive("/", pathname) ? " active" : ""}`} aria-current={isActive("/", pathname) ? "page" : undefined}>Overview</Link>
+            <Link href="/follow" className={`nav-link${isActive("/follow", pathname) ? " active" : ""}`} aria-current={isActive("/follow", pathname) ? "page" : undefined}>Follow an exit</Link>
             {NAV_GROUPS.map((g) => (
               <NavMenu key={g.label} group={g} pathname={pathname} open={openMenu === g.label} onToggle={() => setOpenMenu((o) => (o === g.label ? undefined : g.label))} />
             ))}
@@ -210,7 +212,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <HealthNotice latest={latest} indexError={index.error} />
         {children}
         <footer className="footer">
-          <span>{NET.name}, EVM chain id {NET.evmChainId}</span>
+          <span title={`${NET.name}, EVM chain id ${NET.evmChainId}`}><strong>QoreChain testnet.</strong> Mainnet coming soon.</span>
           <a href={REPO_URL} target="_blank" rel="noreferrer">Source</a>
           <a href={FEED_BASE.replace("raw.githubusercontent.com", "github.com").replace("/main", "/tree/main")} target="_blank" rel="noreferrer">Watcher feed</a>
           <a href={`${REPO_URL}/blob/main/PROOF.md`} target="_blank" rel="noreferrer">Proof</a>

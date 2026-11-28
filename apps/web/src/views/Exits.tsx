@@ -50,7 +50,6 @@ export function Exits() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Exits</div>
         <h1>Instant exits</h1>
         <p>Every exit the pools paid early, and whether the chain has paid them back yet.</p>
         <More>

@@ -31,7 +31,6 @@ export function Lanes() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Network</div>
         <h1>Lanes</h1>
         <p>Anyone can open an exit lane for any rollup, without asking us. Lanes compete on fees.</p>
         <More>
@@ -51,7 +50,7 @@ export function Lanes() {
       <div className="section grid two">
         <div className="card">
           <h2 className="h3-size">Who earns what</h2>
-          <p className="small" style={{ margin: 0 }}>Fee split: <strong>60%</strong> liquidity providers · <strong>30%</strong> watchers · <strong>10%</strong> whoever settles.</p>
+          <p className="small" style={{ margin: 0 }}>Fee split: <strong>60%</strong> to liquidity providers, <strong>30%</strong> to watchers and <strong>10%</strong> to whoever settles.</p>
           <More label="Where the fee goes">
             <p>Every instant exit pays a fee: the lane&apos;s base fee, rising to 3% as its liquidity is used. <strong>60%</strong> stays in the pool, so
             each liquidity provider&apos;s shares grow; <strong>30%</strong> goes to the watchers whose stake backed the batch; <strong>10%</strong> goes
@@ -76,8 +75,8 @@ export function Lanes() {
         <div className="section-head">
           <h2>Every lane</h2>
           <p>
-            LaneHub <Hash value={LANE_HUB.address} /> · deployed in <Hash value={LANE_HUB.deployTx} tx /> · accepts only pool code hashing to{" "}
-            <span className="mono">{LANE_HUB.poolCodeHash.slice(0, 18)}…</span> ·{" "}
+            LaneHub <Hash value={LANE_HUB.address} />, deployed in <Hash value={LANE_HUB.deployTx} tx />, accepts only pool code hashing to{" "}
+            <span className="mono">{LANE_HUB.poolCodeHash.slice(0, 18)}…</span>.{" "}
             <a href={`${REPO_URL}/blob/main/docs/LANES.md`} target="_blank" rel="noreferrer">how to open one ↗</a>
           </p>
         </div>

@@ -56,7 +56,6 @@ export function Demo() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Exits</div>
         <h1>Try a live instant exit</h1>
         <p>One click, no wallet: watch a real 0.5 QOR withdrawal get paid in seconds instead of an hour.</p>
         <More>

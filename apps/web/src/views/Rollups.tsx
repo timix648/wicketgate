@@ -28,7 +28,6 @@ export function RollupList() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Network</div>
         <h1>Rollups</h1>
         <p>Every rollup on QoreChain, rebuilt and re-checked by our watchers.</p>
         <More>

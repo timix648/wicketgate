@@ -115,7 +115,6 @@ export function Wallet() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Use</div>
         <h1>Wallet</h1>
         <p>QoreX signs only your deposit. Everything after that is signed in this browser and needs no recovery phrase.</p>
         <More>
@@ -785,7 +784,7 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
       {exit.sealedText && <div style={{ marginTop: 10 }}><SealedBadge exit={exit} /></div>}
       {paid && (
         <div className="moves">
-          <div className="eyebrow">Use the money</div>
+          <p className="moves-title">Use the money</p>
           <div className="moves-grid">
             <ForwardOverIbc exit={exit} />
             <SwapIntoToken exit={exit} />
@@ -794,7 +793,7 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
         </div>
       )}
       <p className="small muted" style={{ margin: "10px 0 0" }}>
-        {exit.poolLabel ? <>From the {exit.poolLabel} · </> : null}Exit address <Hash value={exit.exitAddr} /> (saved in this browser) · <Link href={`/track/${exit.exitAddr}`}>track it</Link>
+        {exit.poolLabel ? <>From the {exit.poolLabel}. </> : null}Exit address <Hash value={exit.exitAddr} /> (saved in this browser) · <Link href={`/track/${exit.exitAddr}`}>track it</Link>
       </p>
     </div>
   );

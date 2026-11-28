@@ -130,8 +130,9 @@ export interface LiveExit {
   tx: Hex;
   block: bigint;
   time?: number;
-  /** The pool deployment that paid it, e.g. "3.1". */
+  /** The pool deployment that paid it, e.g. "3.1", and its contract. */
   pool: string;
+  poolAddress: Address;
   status: ExitStatus;
   closedTx?: Hex;
   closedTime?: number;
@@ -156,6 +157,7 @@ export function deriveExits(log: EventLog): LiveExit[] {
         block: e.block,
         time: eventTime(log, e),
         pool: poolOf(e.address)?.version ?? "?",
+        poolAddress: e.address,
         status: "open",
       });
     } else if (e.name === "Settled" || e.name === "Recovered" || e.name === "Defaulted") {

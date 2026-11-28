@@ -108,7 +108,6 @@ export function Pool() {
   return (
     <>
       <div className="page-head">
-        <div className="eyebrow">Network</div>
         <h1>Pool</h1>
         <p>Fund the instant exits and earn the fee. If something goes wrong, watcher stake pays the pool back first.</p>
         <More>
