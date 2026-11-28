@@ -36,3 +36,11 @@ export const EclipseIcon = ({ dark }: { dark: boolean }) => (
     </g>
   </svg>
 );
+
+/** A seal with a check: the "verified" mark beside a batch that re-executed to what was submitted. */
+export const VerifiedIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg width={16} height={16} viewBox="0 0 24 24" aria-hidden="true" focusable="false" {...p}>
+    <polygon points="12.00,1.00 15.56,3.41 19.78,4.22 20.59,8.44 23.00,12.00 20.59,15.56 19.78,19.78 15.56,20.59 12.00,23.00 8.44,20.59 4.22,19.78 3.41,15.56 1.00,12.00 3.41,8.44 4.22,4.22 8.44,3.41" fill="currentColor" stroke="currentColor" strokeWidth={2.2} strokeLinejoin="round" />
+    <path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="var(--bg)" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);

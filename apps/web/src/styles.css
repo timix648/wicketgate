@@ -803,3 +803,6 @@ main:focus-visible { outline: none; }
 @keyframes drift { to { transform: translateX(-50%); } }
 @media (max-width: 720px) { .hero-waves { opacity: 0.4; } .hero-waves svg { top: 40%; height: 40%; } }
 @media (prefers-reduced-motion: reduce) { .hero-waves path { animation: none; } }
+/* a matched batch: green seal and the word, no pill */
+.verified { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.verified svg { flex: none; }

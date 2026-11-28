@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { BatchState } from "../lib/feed";
 import { watcherName } from "../lib/config";
 import { explorerTx, short } from "../lib/format";
-import { CheckIcon, ChevronIcon, CopyIcon } from "./icons";
+import { CheckIcon, ChevronIcon, CopyIcon, VerifiedIcon } from "./icons";
 
 /**
  * Where a figure comes from. `href` opens the data file, page or transaction behind it; a figure
@@ -56,7 +56,7 @@ export function Pill({ tone, children, title }: { tone: "ok" | "warn" | "bad" | 
 }
 
 const STATE_LABEL: Record<BatchState, [string, "ok" | "warn" | "bad" | "info"]> = {
-  match: ["Verified, final", "ok"],
+  match: ["Verified", "ok"],
   confirmed: ["Confirmed by watchers", "info"],
   pending: ["In challenge window", "warn"],
   contested: ["Contested", "bad"],
@@ -66,6 +66,8 @@ const STATE_LABEL: Record<BatchState, [string, "ok" | "warn" | "bad" | "info"]> 
 
 export function BatchPill({ state }: { state: BatchState }) {
   const [label, tone] = STATE_LABEL[state];
+  // the common case reads like a verified badge: a green seal and one word, no box
+  if (state === "match") return <span className="verified" title="Re-executed to exactly what was submitted, and final"><VerifiedIcon />{label}</span>;
   return <Pill tone={tone}>{label}</Pill>;
 }
 

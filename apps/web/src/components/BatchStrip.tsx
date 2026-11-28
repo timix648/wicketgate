@@ -36,7 +36,7 @@ export function BatchStrip({ rollup, linked = true, max }: { rollup: RollupFeed;
 export function StripLegend() {
   return (
     <div className="legend">
-      <span><i style={{ background: "var(--ok)", opacity: 0.75 }} />Verified, final</span>
+      <span><i style={{ background: "var(--ok)", opacity: 0.75 }} />Verified</span>
       <span><i style={{ background: "var(--info)" }} />Confirmed, in window</span>
       <span><i style={{ background: "var(--warn)" }} />Awaiting watchers</span>
       <span><i style={{ boxShadow: "inset 0 0 0 2px var(--ok)" }} />Caught by a fraud proof</span>
