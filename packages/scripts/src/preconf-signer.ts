@@ -65,7 +65,9 @@ async function main() {
       if (req.method === "POST" && req.url === "/sign") {
         let raw = "";
         for await (const c of req) { raw += c; if (raw.length > 4096) return send(413, { error: "too large" }); }
-        const r = await sign(JSON.parse(raw || "{}"));
+        let body: unknown;
+        try { body = JSON.parse(raw || "{}"); } catch { return send(400, { error: "the body is not JSON" }); }
+        const r = await sign(body);
         return send(r.code, r.out);
       }
       send(404, { error: "not found" });
