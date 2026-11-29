@@ -71,7 +71,7 @@ async function main() {
   // --lanes <dir>: attest each rollup to its own LaneHub lane (deployments/lanes/<rollup>.json)
   const lanesDir = arg("lanes");
   const pools: Record<string, Address> = {};
-  if (lanesDir) for (const f of readdirSync(lanesDir).filter((x) => x.endsWith(".json"))) {
+  if (lanesDir) for (const f of readdirSync(lanesDir).filter((x) => x.endsWith(".json") && x !== "index.json")) {
     const d = JSON.parse(readFileSync(resolve(lanesDir, f), "utf8"));
     for (const id of Object.keys(d.lanes ?? {})) pools[id] = d.pool;
   }
@@ -94,6 +94,23 @@ async function main() {
   const reader = (arg("reader", "rdk") as "rdk" | "independent");
   if (reader !== "rdk" && reader !== "independent") throw new Error("--reader must be rdk or independent");
   const w = new Watcher({ rollups, mode, me, pool: lanesDir ? undefined : pool, ...(lanesDir ? { pools } : {}), feedDir, reader });
+  // lanes opened later (a visitor's request, the lane scout) are picked up without a restart: the
+  // watcher reads its rollup list and pool map live, so new entries are added to both in place
+  if (lanesDir && !arg("rollup")) setInterval(() => {
+    try {
+      for (const f of readdirSync(lanesDir).filter((x) => x.endsWith(".json") && x !== "index.json")) {
+        const d = JSON.parse(readFileSync(resolve(lanesDir, f), "utf8"));
+        for (const id of Object.keys(d.lanes ?? {})) {
+          if (pools[id]) continue;
+          pools[id] = d.pool;
+          rollups.push(id);
+          console.log(`${new Date().toISOString()} new lane for ${id} (${d.pool}): attesting to it from now on`);
+        }
+      }
+    } catch (e: any) {
+      console.log(`lane rescan failed: ${e?.message ?? e}`);
+    }
+  }, 5 * 60_000);
   console.log(`wicketgate watcher: mode=${mode} reader=${reader} rollups=${rollups.join(",")} feed=${feedDir}${me ? ` as ${me.evm}` : ""}`);
   // fast path: the chain's websocket announces each submitted batch, so it is checked in seconds
   // instead of at its turn in the round; polling stays as the fallback if the socket drops

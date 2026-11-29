@@ -7,6 +7,7 @@ import { CONTRACTS } from "../lib/config";
 import deployments from "../../../../deployments/diana.json";
 import { REPO_URL } from "../lib/config";
 import { ErrorBox, Hash, Loading, Pill, Stat, More } from "../components/ui";
+import { RequestLane } from "../components/RequestLane";
 
 export function Lanes() {
   const q = useQuery({ queryKey: ["lanes"], queryFn: fetchLanesCached, refetchInterval: 60_000 });
@@ -39,6 +40,8 @@ export function Lanes() {
           lane can only lose what was put into it. Lanes serving the same rollup compete on fees; the hub has no owner. Read live from the chain.</p>
         </More>
       </div>
+
+      <div className="section"><RequestLane served={new Set(rows.map((r) => r.rollupId))} /></div>
 
       <div className="grid stats">
         <Stat label="Lanes" value={q.data ? rows.length : "…"} sub={`${outside} run by a separate test provider (our team, separate ML-DSA-87 keys); anyone can open more`} />
