@@ -10,7 +10,7 @@
 //      MsgDepositToRollup with a hybrid secp256k1 + ML-DSA-87 signature (registering its ML-DSA-87
 //      key the first time), crediting the user's own rollup account.
 //
-// The deposit key holds money only between the two steps, it is restored by the same backup file as
+// The deposit key holds money only between the two steps (the unspent fee buffer goes straight back), it is restored by the same backup file as
 // the rollup key, and it is used for nothing but deposits into this account. When QoreX can sign the
 // deposit itself, the wallet uses QoreX directly and this path is never taken.
 import { createRdkRegistry, depositToRollupMsg } from "@qorechain/rdk";
@@ -126,6 +126,40 @@ async function sendFromDepositKey(k: DepositKey, messages: { typeUrl: string; va
   return res.txhash;
 }
 
+/**
+ * Send whatever is left on the deposit key, less the fee of this transfer, back to the user's QoreX
+ * address, so the key holds nothing between deposits. Skipped when the rest would not cover the fee.
+ */
+async function returnLeftover(k: DepositKey, to: string): Promise<string | undefined> {
+  const left = await balanceUqor(k.address);
+  const info = await rest<{ account?: { account_number: string; sequence: string } }>(`cosmos/auth/v1beta1/accounts/${k.address}`);
+  if (!info.json.account || left <= 0n) return undefined;
+  const signer = await directSignerFromPrivateKey(k.privateKey, "qor");
+  const build = (gas: number, amount: bigint) =>
+    buildHybridTx({
+      registry: qorechainRegistry() as any,
+      signer,
+      pqcKeypair: k.pqc,
+      includePqcPublicKey: false,
+      messages: [{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: k.address, toAddress: to, amount: [{ denom: "uqor", amount: amount.toString() }] } }] as any,
+      fee: { amount: [{ denom: "uqor", amount: String(Math.ceil(gas * GAS_PRICE)) }], gas: String(gas) },
+      chainId: NET.chainId,
+      accountNumber: BigInt(info.json.account!.account_number),
+      sequence: BigInt(info.json.account!.sequence),
+      rest: REST,
+    });
+  const sim = await rest<{ gas_info?: { gas_used: string } }>("cosmos/tx/v1beta1/simulate", { tx_bytes: b64((await build(400_000, 1n)).txRawBytes) });
+  if (!sim.json.gas_info) return undefined;
+  const gas = Math.ceil(Number(sim.json.gas_info.gas_used) * 1.3) + 5_000;
+  const fee = BigInt(Math.ceil(gas * GAS_PRICE));
+  if (left <= fee * 2n) return undefined; // not worth a transaction
+  const sent = await rest<{ tx_response?: { txhash: string; code: number } }>("cosmos/tx/v1beta1/txs", { tx_bytes: b64((await build(gas, left - fee)).txRawBytes), mode: "BROADCAST_MODE_SYNC" });
+  const res = sent.json.tx_response;
+  if (!res || res.code) return undefined;
+  await confirmed(res.txhash, "return of the leftover").catch(() => undefined);
+  return res.txhash;
+}
+
 /** True when QoreX refused the deposit only because it cannot display the message type. */
 export const qorexCannotShowDeposit = (e: unknown) => /cannot show what \/qorechain\.rdk\.v1\.MsgDepositToRollup/.test(String((e as any)?.message ?? e));
 
@@ -139,7 +173,7 @@ export async function depositThroughKey(input: {
   rollupId: string;
   amountUqor: bigint;
   onStage?: (stage: DepositStage, detail?: string) => void;
-}): Promise<{ depositKey: string; transferTx?: string; registerTx?: string; depositTx: string }> {
+}): Promise<{ depositKey: string; transferTx?: string; registerTx?: string; depositTx: string; returnTx?: string }> {
   const k = await depositKey(input.keys);
   const registered = await pqcRegistered(k.address);
   const need = input.amountUqor + DEPOSIT_FEE_UQOR + (registered ? 0n : REGISTER_FEE_UQOR);
@@ -180,5 +214,7 @@ export async function depositThroughKey(input: {
     registering: false,
     what: "deposit",
   });
-  return { depositKey: k.address, transferTx, registerTx, depositTx };
+  // the key keeps nothing between deposits: the fee buffer not spent goes back to the user's wallet
+  const returnTx = await returnLeftover(k, input.native).catch(() => undefined);
+  return { depositKey: k.address, transferTx, registerTx, depositTx, returnTx };
 }
