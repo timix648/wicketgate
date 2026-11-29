@@ -58,8 +58,15 @@ async function main() {
   };
   await refresh();
   setInterval(() => refresh().catch((e) => log(`refresh: ${e?.message ?? e}`)), 120_000);
-  // replay the rollups we vouch for up front, and keep every followed replay warm
-  for (const [id, r] of ready) if (r.ready) log(`${id}: replayed inbox to ${await follower(id).catchUp()} (${r.reason})`);
+  // replay the rollups we vouch for in the background, ours first (small and most used), while the
+  // server already answers: a rollup still replaying answers 404 ("not in the inbox yet") meanwhile
+  void (async () => {
+    const order = [...ready.values()].filter((r) => r.ready).sort((a, b) => Number(b.ours) - Number(a.ours));
+    for (const r of order) {
+      const t0 = Date.now();
+      await follower(r.rollupId).catchUp().then((h) => log(`${r.rollupId}: replayed inbox to ${h} in ${Math.round((Date.now() - t0) / 1000)} s (${r.reason})`), (e) => log(`${r.rollupId}: replay failed: ${e?.message ?? e}`));
+    }
+  })();
   setInterval(() => { for (const f of followers.values()) f.catchUp().catch((e) => log(`${f.rollupId}: ${e?.message ?? e}`)); }, 15_000);
   /** Signed but possibly not yet settled, per rollup: inbox index -> amount and deadline. */
   const outstanding = new Map<string, Map<number, { uqor: bigint; deadline: bigint }>>();

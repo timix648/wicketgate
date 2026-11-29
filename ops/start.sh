@@ -47,6 +47,9 @@ start wicketgate-agent "$ROOT/packages/scripts" "npx tsx src/agent.ts --interval
 start wicketgate-demo "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/demo-runner.ts" demo
 # Based pre-confirmations: two pre-confirmers, each under its own bonded key and with its own replay
 # of the inbox, vouch for withdrawals before any batch; the keeper settles PreconfPool once batches finalise.
-start wicketgate-preconf-1 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.ts --as PRECONF_1 --port 8791" preconf-1
+start wicketgate-preconf-1 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.ts --as PRECONF_1 --port 8791 --status-file $HOME/.wicketgate/feed-w5/preconf-status.json" preconf-1
 start wicketgate-preconf-2 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.ts --as PRECONF_2 --port 8792" preconf-2
 start wicketgate-preconf-keeper "$ROOT/packages/scripts" "npx tsx src/preconf-keeper.ts --interval 30" preconf-keeper
+# Relay for every rollup without an operator of ours (posts users' transactions, pays their exits),
+# polling the app once for all of them; sealed requests open with ADMIN_A's ML-KEM key.
+start wicketgate-relay-all "$ROOT/packages/operator" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/cli.ts --rollup all --relay-only --seal-as ADMIN_A --as PRECONF_2 --skip wicketgate-pay --interval 30" relay-all
