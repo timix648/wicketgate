@@ -16,5 +16,7 @@
     }
   ],
   "deployedAt": "2026-11-28T23:52:04.129Z",
-  "replaces": "deployments/preconf-v0.json (no claim path for unconfirmed withdrawals)"
+  "replaces": "deployments/preconf-v0.json (no claim path for unconfirmed withdrawals)",
+  "signerBoard": "0x24ecd5664110d2d488863ff9e49caa33da79e327",
+  "signerBoardBlock": 10977794
 }

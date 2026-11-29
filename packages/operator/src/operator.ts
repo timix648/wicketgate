@@ -39,6 +39,7 @@ import { deriveSealKeys, type SealKeyPair } from "@qorechain/qoreseal";
 import { EXIT_OPERATOR, mlkemFingerprint, openExitRequest } from "@wicketgate/core/sealed-exit";
 import { join } from "node:path";
 import { STATE_DIR } from "@wicketgate/core/env";
+import { collectSignatures } from "@wicketgate/core/preconf-signers";
 
 export interface OperatorConfig {
   rollupId: string;
@@ -357,14 +358,13 @@ export class Operator {
     if (taken !== ZERO) return done(it.id, { status: "failed", error: "this exit was already pre-confirmed or collected" });
     const deadline = Math.floor(Date.now() / 1000) + 4 * 3600; // the batch finalises ~85 min after it is submitted
     const body = JSON.stringify({ rollupId, beneficiary: it.beneficiary, salt: it.salt, amountUqor: it.amountUqor, deadline });
-    const sigs = await Promise.all(this.signers.map(async (u) => {
-      const res = await fetch(`${u}/sign`, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(20_000) });
-      return { code: res.status, j: (await res.json().catch(() => ({}))) as any };
-    }));
-    if (sigs.some((s) => s.code === 404)) return; // not in the inbox yet: keep it queued
-    const bad = sigs.find((s) => s.code !== 200);
-    if (bad) return done(it.id, { status: "failed", error: `a pre-confirmer refused (${bad.j.error ?? bad.code}); the withdrawal is collected for you with claimUnconfirmed once its batch finalises` });
-    const [a, b] = sigs.map((s) => s.j);
+    const { sigs, answers } = await collectSignatures(body);
+    if (sigs.length < 2) {
+      if (answers.some((x) => x.code === 404 || x.code === 0)) return; // not in their replay yet, or a signer is restarting: keep it queued
+      const why = answers.map((x) => x.body?.error).filter(Boolean)[0] ?? "no two pre-confirmers vouched";
+      return done(it.id, { status: "failed", error: `the pre-confirmers did not vouch (${why}); the withdrawal is collected for you with claimUnconfirmed once its batch finalises` });
+    }
+    const [a, b] = sigs;
     if (a.inboxIndex !== b.inboxIndex) return done(it.id, { status: "failed", error: "the pre-confirmers disagree on the inbox entry" });
     const terms = { rollupKey: keccak256(toHex(rollupId)), inboxIndex: BigInt(a.inboxIndex), beneficiary: it.beneficiary, amountUqor: BigInt(it.amountUqor), salt: it.salt, deadline: BigInt(deadline) };
     const args = [terms, a.signer, a.signature, b.signer, b.signature];

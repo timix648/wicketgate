@@ -49,6 +49,7 @@ start wicketgate-demo "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/r
 # of the inbox, vouch for withdrawals before any batch; the keeper settles PreconfPool once batches finalise.
 start wicketgate-preconf-1 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.ts --as PRECONF_1 --port 8791 --status-file $HOME/.wicketgate/feed-w5/preconf-status.json" preconf-1
 start wicketgate-preconf-2 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.ts --as PRECONF_2 --port 8792" preconf-2
+start wicketgate-preconf-3 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.ts --as PRECONF_3 --port 8793 --rollup wicketgate-pay" preconf-3
 start wicketgate-preconf-keeper "$ROOT/packages/scripts" "npx tsx src/preconf-keeper.ts --interval 30" preconf-keeper
 # Relay for every rollup without an operator of ours (posts users' transactions, pays their exits),
 # polling the app once for all of them; sealed requests open with ADMIN_A's ML-KEM key.

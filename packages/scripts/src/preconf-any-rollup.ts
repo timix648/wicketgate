@@ -12,6 +12,7 @@ import { account, ledgerKey, NET, STATE_DIR } from "@wicketgate/core/env";
 import { explorerTx, sendNative } from "@wicketgate/core/chain";
 import { artifact, closeWindow, openWindow, publicClient, walletFor, windowBudget, withAccountLock } from "@wicketgate/core/evm";
 import { rollupKeyOf } from "@wicketgate/core/preconf";
+import { collectSignatures } from "@wicketgate/core/preconf-signers";
 
 const rollupId = process.argv[2];
 const amountUqor = BigInt(Math.round(Number(process.argv[3] ?? "0.5") * 1e6));
@@ -44,18 +45,15 @@ async function main() {
 
   const deadline = Math.floor(Date.now() / 1000) + 4 * 3600;
   const body = JSON.stringify({ rollupId, beneficiary: D.evm, salt, amountUqor: amountUqor.toString(), deadline });
-  const sigs: any[] = SIGNERS.map(() => undefined);
+  let sigs: any[] = [];
   let why = "";
-  for (let i = 0; i < 90 && sigs.some((x) => !x); i++) {
-    await Promise.all(SIGNERS.map(async (u, k) => {
-      if (sigs[k]) return;
-      const r = await fetch(`${u}/sign`, { method: "POST", headers: { "content-type": "application/json" }, body });
-      const j: any = await r.json().catch(() => ({}));
-      if (r.ok) sigs[k] = j; else why = `${r.status} ${j.error}`;
-    }));
-    if (sigs.some((x) => !x)) await new Promise((r) => setTimeout(r, 1000));
+  for (let i = 0; i < 90 && sigs.length < 2; i++) {
+    const r = await collectSignatures(body);
+    sigs = r.sigs;
+    why = r.answers.map((x) => `${x.code} ${x.body?.error ?? ""}`).join("; ");
+    if (sigs.length < 2) await new Promise((res) => setTimeout(res, 1000));
   }
-  if (sigs.some((x) => !x)) throw new Error(`the pre-confirmers did not vouch: ${why}`);
+  if (sigs.length < 2) throw new Error(`the pre-confirmers did not vouch: ${why}`);
   const [a, b] = sigs;
   console.log(`[${at()}] both pre-confirmers vouched for inbox entry ${a.inboxIndex} (${a.signer.slice(0, 10)}, ${b.signer.slice(0, 10)})`);
 

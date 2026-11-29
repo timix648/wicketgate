@@ -23,6 +23,8 @@ const ROLE = arg("as")!;
 const PORT = Number(arg("port", "8791"));
 const ROLLUPS = arg("rollup", "all")!;
 const STATUS_FILE = arg("status-file");
+/** 127.0.0.1 by default; 0.0.0.0 for a pre-confirmer that others reach (put it behind https). */
+const HOST = arg("host", "127.0.0.1")!;
 /** What the signers may have outstanding, unbatched, on one rollup we do not batch ourselves. */
 const PER_ROLLUP_CAP_UQOR = 4_000_000n;
 /** Accounts whose submitter bonds mean "we batch this rollup": the team's operators. */
@@ -123,6 +125,6 @@ async function main() {
     } catch (e: any) {
       send(500, { error: String(e?.message ?? e).slice(0, 200) });
     }
-  }).listen(PORT, "127.0.0.1", () => log(`listening on 127.0.0.1:${PORT} for ${POOL}`));
+  }).listen(PORT, HOST, () => log(`listening on ${HOST}:${PORT} for ${POOL}`));
 }
 main().catch((e) => { console.error(e?.message ?? e); process.exit(1); });

@@ -22,6 +22,7 @@ import { sendNative } from "@wicketgate/core/chain";
 import { artifact, closeWindow, openWindow, publicClient, walletFor, windowBudget, withAccountLock } from "@wicketgate/core/evm";
 import { verifyExitProof, exitLeaf } from "@wicketgate/core/exit-tree";
 import { rollupKeyOf } from "@wicketgate/core/preconf";
+import { collectSignatures } from "@wicketgate/core/preconf-signers";
 
 const ROLLUP = "wicketgate-pay";
 const AMOUNT_UQOR = 500_000n;
@@ -146,19 +147,17 @@ async function runOne(id: string) {
 async function preconfirmed(id: string, D: any, pool: Address, salt: Hex, exitAddr: Address, postedAt: number) {
   const deadline = now() + 4 * 3600; // the batch finalises about 85 minutes after it is submitted
   const body = JSON.stringify({ rollupId: ROLLUP, beneficiary: D.evm, salt, amountUqor: AMOUNT_UQOR.toString(), deadline });
-  const sigs: ({ signer: Address; inboxIndex: number; height: number; signature: Hex } | undefined)[] = SIGNERS.map(() => undefined);
+  // any two bonded pre-confirmers: ours, or anyone listed on SignerBoard
+  let sigs: { signer: Address; inboxIndex: number; height: number; signature: Hex }[] = [];
   let why = "";
-  for (let t = 0; t < 60 && sigs.some((x) => !x); t++) {
-    await Promise.all(SIGNERS.map(async (u, k) => {
-      if (sigs[k]) return;
-      const res = await fetch(`${u}/sign`, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(20_000) }).catch((e) => ({ ok: false, status: 0, json: async () => ({ error: String(e?.message ?? e) }) }) as any);
-      const j = await res.json().catch(() => ({}));
-      if (res.ok) sigs[k] = j; else why = j.error ?? `HTTP ${res.status}`;
-    }));
-    if (sigs.some((x) => !x)) await sleep(1000);
+  for (let t = 0; t < 60 && sigs.length < 2; t++) {
+    const r = await collectSignatures(body);
+    sigs = r.sigs;
+    why = r.answers.map((x) => `${x.code} ${x.body?.error ?? ""}`).join("; ");
+    if (sigs.length < 2) await sleep(1000);
   }
-  if (sigs.some((x) => !x)) throw new Error(`the pre-confirmers did not vouch within a minute (${why}); the withdrawal is collected for you with claimUnconfirmed once its batch finalises`);
-  const [a, b] = sigs as NonNullable<(typeof sigs)[number]>[];
+  if (sigs.length < 2) throw new Error(`the pre-confirmers did not vouch within a minute (${why}); the withdrawal is collected for you with claimUnconfirmed once its batch finalises`);
+  const [a, b] = sigs;
   if (a.inboxIndex !== b.inboxIndex) throw new Error("the two pre-confirmers disagree on the inbox entry");
   const batchNow = () => feed().batches?.find((x: any) => Number(x.inboxStart) < a.inboxIndex && a.inboxIndex <= Number(x.inboxEnd));
   await report(id, "running", { preconfirmed: { at: now(), inboxIndex: a.inboxIndex, height: a.height, signers: [a.signer, b.signer], signature: "ML-DSA-87, verified on chain by pqcVerify", batchExists: !!batchNow() } });
