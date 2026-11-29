@@ -51,7 +51,15 @@ import {
 import { Hash, Loading, Pill, More } from "../components/ui";
 
 const DEFAULT_ROLLUP = "wicketgate-pay";
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** QoreX's own refusals, put into words a first-time visitor can act on. */
+function plainQorexError(m: string): string {
+  if (/does not match the active network qorechain-vladi/.test(m))
+    return "QoreX is on mainnet. Wicketgate runs on testnet: in QoreX, tap the version number at the bottom seven times to turn on Developer mode, choose Switch to testnet (diana), then try again.";
+  if (/cannot show what \/qorechain\.rdk\.v1\.MsgDepositToRollup does/.test(m))
+    return "This QoreX version cannot sign rollup deposits yet (it does not know the deposit message). Use Get 2 test QOR below: our demo account deposits them into your rollup account.";
+  return m;
+}
+const errText = (e: unknown) => plainQorexError(e instanceof Error ? e.message : String(e));
 
 export function Wallet() {
   const { address: evm, isConnected } = useAccount();
@@ -591,6 +599,7 @@ function Actions(props: {
         </button>
       </div>
       {amount && !uqor && <p className="small" style={{ color: "var(--bad)", margin: 0 }}>Enter an amount like 2 or 0.5 (up to 6 decimals).</p>}
+      {tab === "deposit" && rollupId === "wicketgate-pay" && <TestFunds accountId={keys.accountId} />}
       {tab === "withdraw" && uqor && uqor > 0n && (
         <div className="small">
           {route.isLoading ? (
@@ -845,6 +854,39 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
       <p className="small muted" style={{ margin: "10px 0 0" }}>
         {exit.poolLabel ? <>From the {exit.poolLabel}. </> : null}Exit address <Hash value={exit.exitAddr} /> (saved in this browser) · <Link href={`/track/${exit.exitAddr}`}>track it</Link>
       </p>
+    </div>
+  );
+}
+
+/**
+ * Test funds for a first visit: QoreX 0.4.5 cannot sign a rollup deposit yet, so the team's demo
+ * account deposits 2 test QOR into this rollup account (once per account). Nothing is held for the
+ * visitor: the deposit is credited to their account on the rollup when the next batch carries it.
+ */
+function TestFunds({ accountId }: { accountId: string }) {
+  const [state, setState] = useState<{ id?: string; status?: string; txHash?: string | null; error?: string | null }>({});
+  useEffect(() => {
+    if (!state.id || state.status === "done" || state.status === "failed") return;
+    const t = setInterval(async () => {
+      const r = await fetch(`/api/drip/${state.id}`);
+      if (!r.ok) return;
+      const j = await r.json();
+      setState((s) => ({ ...s, status: j.status, txHash: j.txHash, error: j.error }));
+    }, 3000);
+    return () => clearInterval(t);
+  }, [state.id, state.status]);
+  const ask = async () => {
+    setState({ status: "asking" });
+    const r = await fetch("/api/drip", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ accountId }) });
+    const j = await r.json().catch(() => ({}));
+    setState(r.ok ? { id: j.id, status: "queued" } : { status: "failed", error: j.error ?? `HTTP ${r.status}` });
+  };
+  return (
+    <div className="small muted" style={{ marginTop: 4 }}>
+      {!state.status && <>No test QOR in QoreX, or QoreX will not sign the deposit? <button className="btn ghost small" onClick={ask}>Get 2 test QOR</button> deposited into this rollup account by our demo account.</>}
+      {(state.status === "asking" || state.status === "queued") && <>Asking the demo account to deposit 2 test QOR into your rollup account…</>}
+      {state.status === "done" && <>Deposited 2 test QOR into your rollup account{state.txHash && <> (<Hash value={state.txHash} tx />)</>}. Your balance shows it once the next batch carries it, usually within a minute or two.</>}
+      {state.status === "failed" && <span style={{ color: "var(--bad)" }}>No test funds: {state.error}</span>}
     </div>
   );
 }

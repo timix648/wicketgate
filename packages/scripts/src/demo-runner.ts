@@ -16,7 +16,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { encodeAbiParameters, keccak256, toHex, type Address, type Hex } from "viem";
-import { postRollupDataMsg, signQledgerTx, encodeQledgerTx, hexToBech32, bytesToHex } from "@qorechain/rdk";
+import { postRollupDataMsg, signQledgerTx, encodeQledgerTx, hexToBech32, bytesToHex, depositToRollupMsg, hexToBytes } from "@qorechain/rdk";
 import { account, ledgerKey, NET, STATE_DIR } from "@wicketgate/core/env";
 import { sendNative } from "@wicketgate/core/chain";
 import { artifact, closeWindow, openWindow, publicClient, walletFor, windowBudget, withAccountLock } from "@wicketgate/core/evm";
@@ -185,7 +185,31 @@ async function preconfirmed(id: string, D: any, pool: Address, salt: Hex, exitAd
   }
 }
 
+/**
+ * Test funds: QoreX 0.4.5 cannot sign MsgDepositToRollup, so a visitor's own wallet cannot fund their
+ * rollup account. The DEMO account deposits 2 test QOR into it instead (the app limits this to once
+ * per account and 10 an hour).
+ */
+const DRIP_UQOR = 2_000_000n;
+async function drips() {
+  const jobs = (await (await fetch(`${RELAY}/drip/pending`, { headers: H })).json()) as { id: string; accountId: string }[];
+  for (const j of jobs) {
+    const done = (body: Record<string, unknown>) => fetch(`${RELAY}/drip/done`, { method: "POST", headers: H, body: JSON.stringify({ id: j.id, ...body }) }).catch(() => undefined);
+    try {
+      if (!/^[0-9a-f]{64}$/.test(String(j.accountId))) { await done({ status: "failed", error: "malformed account id" }); continue; }
+      const D = await account("DEMO");
+      const r = await withAccountLock(D, () => sendNative(D, [depositToRollupMsg({ depositor: D.cosmos, rollupId: ROLLUP, account: hexToBytes(`0x${j.accountId}`), amount: DRIP_UQOR.toString() })], { gas: 500_000 }));
+      await done({ status: "done", txHash: r.transactionHash });
+      log(`drip ${j.id}: deposited 2 QOR into ${j.accountId.slice(0, 12)}… (${r.transactionHash})`);
+    } catch (e: any) {
+      await done({ status: "failed", error: String(e?.shortMessage ?? e?.message ?? e).slice(0, 200) });
+      log(`drip ${j.id} failed: ${e?.shortMessage ?? e?.message ?? e}`);
+    }
+  }
+}
+
 for (;;) {
+  await drips().catch((e) => log(`drip poll failed: ${e?.message ?? e}`));
   try {
     const jobs = (await (await fetch(`${RELAY}/demo/pending`, { headers: H })).json()) as { id: string }[];
     for (const j of jobs) {
