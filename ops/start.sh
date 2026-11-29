@@ -54,3 +54,5 @@ start wicketgate-preconf-keeper "$ROOT/packages/scripts" "npx tsx src/preconf-ke
 # Relay for every rollup without an operator of ours (posts users' transactions, pays their exits),
 # polling the app once for all of them; sealed requests open with ADMIN_A's ML-KEM key.
 start wicketgate-relay-all "$ROOT/packages/operator" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/cli.ts --rollup all --relay-only --seal-as ADMIN_A --as PRECONF_2 --skip wicketgate-pay --interval 30" relay-all
+# Lanes visitors request on /lanes: checks the rollup, opens the lane, stakes two watchers.
+start wicketgate-lane-desk "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/lane-desk.ts" lane-desk
