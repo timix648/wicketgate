@@ -38,6 +38,7 @@ Any rollup can pay withdrawals early by trusting a few watchtowers. Wicketgate i
 | Post-quantum | Signatures checked | ML-DSA-87 checked on chain for **every attestation, every admin action, every lane's settings and every AI-agent move**; exit requests sealed in the browser with **ML-KEM-1024** to the operator's on-chain key |
 
 **Also live** (each with its transaction in [PROOF.md](PROOF.md)):
+- **Paid before the batch exists:** `PreconfPool` `0x6fd5ff4b…`. A based rollup's inbox fixes what each entry does, so two bonded pre-confirmers replay it and sign the withdrawal with ML-DSA-87 the moment it is posted; the pool pays at once and their bonds cover it if they are wrong. A live exit was paid **6 s after posting, with no batch yet** (the batch path took 59 s), and settled on its own when the batch finalised ([how](#paid-before-the-batch-exists-based-pre-confirmations)).
 - **Permissionless lanes:** `LaneHub` `0xca544af3…`, no owner or admin; lanes for `wicketgate-pay`, `skyproof-1`, `ledgerpump` and `vigil-pay-1`, settled by a lane keeper ([docs/LANES.md](docs/LANES.md)).
 - **Cheapest-lane routing:** a 1 QOR exit quoted 0.083 QOR at the main pool and 0.003 QOR at a lane; it was routed, sealed and paid from the lane.
 - **AI-managed liquidity:** `AgentVault` `0x3d66b87a…`, an agent that rebalances 20 QOR by fee yield and risk, each move ML-DSA-87 signed and verified on chain. Plus an MCP server that gives any AI assistant QoreChain's own MCP tools and Wicketgate's ([docs/AGENT.md](docs/AGENT.md)).
@@ -90,6 +91,7 @@ Everything runs on the `qorechain-diana` testnet (EVM chain id 9800). Contracts:
 | WatcherRegistry v3.1 | `0x902ba28daae5d80f049f71d78637bcb52bf4e06e` |
 | LaneHub (permissionless lanes) | `0xca544af3304a19874299a02703c5c67b4b5fff9a` |
 | AgentVault (AI-managed liquidity) | `0x3d66b87ad3615121ceaa90db809d8c946236a8f1` |
+| PreconfPool (paid before the batch exists, 29 Nov) | `0x6fd5ff4b65daa67552140c832619164544501f54` |
 | Directory, MemoBoard | `0x253d03e0884116326db93bd122d4414ef2a0071b`, `0x175fd018656a831b297e35edfde098d695372543` |
 | ExitPool v2.1, WatcherRegistry v2.1 (retired; Wicketgate 3's drill stake stays here) | `0xc5350ba167a5ac3c3302859ab8b0c8f792ff8b9a`, `0x0d3e791d4b71f57ab95f501e60a8572b9cab20ad` |
 | Lane pools (one per rollup, each with its own registry) | listed in [deployments/lanes/](deployments/lanes/) and live at [/lanes](https://wicketgate-psi.vercel.app/lanes) |
@@ -107,6 +109,7 @@ Accounts (all hold ML-DSA-87 keys registered with proof of possession):
 | KEEPER | `qor1jm8qhyh4s6kevmz5ug9rrw79lfpjxn5wmhmu76` | `0x96Ce0B92f586AD966C54E20a31BBC5FA43234E8e` |
 | LANE_A, LANE_B: the team-run test lane provider | `qor1qajdyn7yn6sfpjeqv4sn4r6ad6xzv4jqa5f3f8`, `qor12hulq8cq4etq0r5m8u8j0u3zezw0ulhcc9njkx` | `0x0764d24FC49eA090Cb2065613a8F5d6E8C265640`, `0x55f9F01f00AE56078E9B3F0F27F222C89CfE7Ef8` |
 | AGENT, VAULT_OWNER: the liquidity agent and its vault's owner | `qor1mhku2ys9r6hhncntedm9jf38vyw49vd9ceu744`, `qor1xhqwahp2cp5dk0j57g55yfnfrf0rgpldw8f84q` | `0xDdEdc512051eaF79E26bCb76592627611d52b1A5`, `0x35C0eEdC2Ac068db3e54f2294226691a5e3407ED` |
+| PRECONF_1, PRECONF_2: the two bonded pre-confirmers (6 QOR bond each in PreconfPool; PRECONF_2 also serves the preview app's queues) | `qor1t3l3gvvuakaf7jqhkec9fzayk624r2arnu2jta`, `qor1salc723xv83xvmw4zfcm8uxcxcv9x25q4u5vsf` | `0x5C7f14319CEDBa9F4817b670548bA4b69551aBA3`, `0x877f8F2A2661e2666dd51271b3f0D83618532A80` |
 | DEMO: the one-click live exit | `qor1tajx6d8h8wn632vncpc3m0zrand460mgngqsg6` | `0x5f646d34f73BA7a8A993c0711DBc43EcdB5D3F68` |
 
 Our rollup is `wicketgate-pay`.
@@ -159,6 +162,19 @@ What changed, the same day and since:
 - We added a third watcher, **Wicketgate 5, on a second reader written from scratch** that finds each post by the hash the chain committed to, wherever it sits; it is fuzzed against random wrappers ([docs/FUZZ.md](docs/FUZZ.md)). One reader bug can no longer blind every watcher, and the pool needs two watchers to agree.
 - Since then, no wrong batch on any rollup we watch has finalised: batch 12 is still the only mismatch in all 2,179 batches, and **15 of the 21 fraud proofs QoreChain has upheld on other teams' rollups were sent by our watchers** (28 Nov), Wicketgate 5's and Wicketgate 6's included.
 - **On 26 November we staged the same kind of attack on `wicketgate-pay` again** (batch 39, its state root forged): Wicketgate 5 found it 0 ms after the chain announced it, and the chain rejected it **2 blocks, 3 seconds** after it landed ([how](#how-a-watcher-catches-a-lie-in-3-seconds), [PROOF.md](PROOF.md)).
+
+### Paid before the batch exists: based pre-confirmations
+
+`wicketgate-pay` is a **based** rollup: its transactions are posted to an inbox on QoreChain, and what each entry does is fixed the moment its block is final. The next batch must commit to exactly that, or it is challenged. So nobody has to wait for the batch to know a withdrawal is real.
+
+1. The wallet signs a withdrawal to an exit address that only `PreconfPool` can sweep, and the relay posts it to the inbox.
+2. Two pre-confirmers, each under its own key and each replaying the inbox itself (`packages/core/src/preconf.ts`), find the entry that makes exactly that withdrawal and sign the terms with ML-DSA-87.
+3. `PreconfPool.pay` checks both signatures on chain with `pqcVerify`, locks half the payout from each signer's bond, and pays the user at once.
+4. When the batch finalises, a keeper executes the withdrawal to the exit address and calls `settle`: the pool is repaid, fee included, and the bonds unlock. If the withdrawal never arrives by the deadline, `markDefault` takes the two signers' bonds instead; the pool's liquidity is never what is at risk. A withdrawal nobody pre-confirmed still reaches its owner through `claimUnconfirmed`.
+
+Proof, all on chain: inbox entry 131 was posted at height 10,938,175 and paid by `pay` in `0xb56c188c…92a7c` **6 seconds later, before any batch carried it**; batch 44 carried it afterwards and the keeper settled it in `0x790812a5…46c8`. A visitor's exit (inbox 132) went the same way. Replaying the inbox one entry at a time reproduces the state root of all 44 batches of `wicketgate-pay` and the withdrawals root of 43; the 44th is batch 12, the [one batch that got through](#the-one-batch-that-got-through), and the keeper refuses to execute from it. Contract and tests: `contracts/src/PreconfPool.sol`, 16 tests including a fuzz test that the pool never loses.
+
+Today the pre-confirmers serve `wicketgate-pay`; other rollups use the batch-confirmed pools, and the wallet and the agent plugin's `wicketgate_quote_exit` choose between them automatically.
 
 ### How a watcher catches a lie in 3 seconds
 
@@ -416,6 +432,7 @@ Compiler settings, for anyone rebuilding the contracts: solc 0.8.24, optimizer o
 | ExitPool (v2.1, retired 20 Nov) | `0xc5350ba167a5ac3c3302859ab8b0c8f792ff8b9a` |
 | Directory | `0x253d03e0884116326db93bd122d4414ef2a0071b` |
 | MemoBoard | `0x175fd018656a831b297e35edfde098d695372543` |
+| PreconfPool (live since 29 Nov, deploy block 10,937,908) | `0x6fd5ff4b65daa67552140c832619164544501f54` |
 | Our rollup | `wicketgate-pay` (based, optimistic, `qledger-v1`) |
 
 **Q-Day Drill:** our drill account is watcher Wicketgate 3 (`0xAC82Ffe5610f14d09eF451E5c71254Be9164cc88`), registered with the two v2.1 contracts above. It holds 50 QOR of stake there; the v2.1 pool held 400 QOR on drill day. Its classical key alone can sign nothing our contracts accept, and it cannot open an EVM window. A monitor logs its balance, sequence, window and stake every minute (see [THREAT_MODEL.md](THREAT_MODEL.md)).
