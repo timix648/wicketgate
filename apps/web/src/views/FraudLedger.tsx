@@ -113,10 +113,10 @@ export function FraudLedger() {
                       <tr key={x.tx}>
                         <td className="muted">{x.time.replace("T", " ").slice(0, 16)}</td>
                         <td><span className="mono">{x.rollupId}</span> <span className="muted">#{x.batch}</span></td>
-                        <td>{x.ours ? <Pill tone="ok">Wicketgate {x.ours}</Pill> : <Hash value={x.challenger} />}</td>
+                        <td>{x.ours ? <Pill tone="ok">{x.ours}</Pill> : <Hash value={x.challenger} />}</td>
                         <td className="num">
                           {r.secs !== undefined ? (
-                            <>{r.secs.toLocaleString()} s{r.blocks !== undefined && <span className="muted"> · {r.blocks} blocks</span>}</>
+                            <>{r.secs.toLocaleString()} s{r.blocks !== undefined && <span className="muted"> · {r.blocks} {r.blocks === 1 ? "block" : "blocks"}</span>}</>
                           ) : (
                             <span className="faint" title="The API does not carry the bad batch's time for this row yet">–</span>
                           )}
