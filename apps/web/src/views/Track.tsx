@@ -9,7 +9,8 @@ import { parseAddress } from "../lib/address";
 import { client } from "../lib/chain";
 import { deriveExits, type LiveExit } from "../lib/events";
 import { batchState, isCaught, type Batch, type RollupFeed, type Withdrawal } from "../lib/feed";
-import { useAllRollups, useEvents } from "../lib/queries";
+import { useAllRollups, useEvents, usePreconfs } from "../lib/queries";
+import { PreconfPill, PreconfSteps } from "../components/Preconf";
 import { ago, dateTime, duration, qorFromUqor, qorFromWei } from "../lib/format";
 import { ErrorBox, Hash, Loading, Pill, More } from "../components/ui";
 import { ExitStatusPill } from "./Exits";
@@ -67,12 +68,13 @@ export function Track() {
 function Results({ address }: { address: Address }) {
   const { rollups, isLoading: feedLoading, error: feedError } = useAllRollups();
   const events = useEvents();
+  const preconf = usePreconfs();
   const balance = useQuery({ queryKey: ["balance", address], queryFn: () => client.getBalance({ address }), refetchInterval: 30_000 });
   const a = address.toLowerCase();
 
   if (feedError) return <div className="section"><ErrorBox error={feedError} /></div>;
   if (events.error) return <div className="section"><ErrorBox error={events.error} /></div>;
-  if ((feedLoading && !rollups.length) || !events.data) return <div className="section"><Loading lines={4} /></div>;
+  if ((feedLoading && !rollups.length) || !events.data || preconf.loading) return <div className="section"><Loading lines={4} /></div>;
 
   const exits = deriveExits(events.data);
   const byExitAddr = new Map(exits.map((x) => [x.exitAddr.toLowerCase(), x]));
@@ -80,12 +82,16 @@ function Results({ address }: { address: Address }) {
   // Withdrawals in the feed that pay this address (it is an exit address), or that pay an
   // exit address whose advance went to this beneficiary.
   const asBeneficiary = new Set(exits.filter((x) => x.beneficiary.toLowerCase() === a).map((x) => x.exitAddr.toLowerCase()));
+  // A pre-confirmed exit is shown as its own story; once its withdrawal is batched it is not listed a
+  // second time (there it would read as still waiting to be paid).
+  const early = preconf.exits.filter((x) => x.beneficiary.toLowerCase() === a || x.exitAddr.toLowerCase() === a);
+  const earlyAddrs = new Set(preconf.exits.map((x) => x.exitAddr.toLowerCase()));
   const found: Found[] = [];
   for (const r of rollups)
     for (const b of r.batches)
       for (const w of b.withdrawals ?? []) {
         const to = w.recipientEvm.toLowerCase();
-        if (to === a || asBeneficiary.has(to)) found.push({ rollup: r, batch: b, withdrawal: w, exit: byExitAddr.get(to) });
+        if (!earlyAddrs.has(to) && (to === a || asBeneficiary.has(to))) found.push({ rollup: r, batch: b, withdrawal: w, exit: byExitAddr.get(to) });
       }
   // Exits whose batch is not (or no longer) in the feed still show up.
   const shown = new Set(found.map((f) => f.exit?.id).filter(Boolean));
@@ -99,14 +105,18 @@ function Results({ address }: { address: Address }) {
           <dt>Balance</dt><dd>{balance.data !== undefined ? `${qorFromWei(balance.data)} QOR` : balance.error ? "unreadable" : "…"}</dd>
           <dt>Found</dt>
           <dd>
-            {found.length + orphans.length === 0
+            {found.length + orphans.length + early.length === 0
               ? "Nothing yet"
-              : `${found.length} withdrawal${found.length === 1 ? "" : "s"}${orphans.length ? `, ${orphans.length} other exit${orphans.length === 1 ? "" : "s"}` : ""}`}
+              : [
+                  found.length ? `${found.length} withdrawal${found.length === 1 ? "" : "s"}` : "",
+                  early.length ? `${early.length} pre-confirmed exit${early.length === 1 ? "" : "s"}` : "",
+                  orphans.length ? `${orphans.length} other exit${orphans.length === 1 ? "" : "s"}` : "",
+                ].filter(Boolean).join(", ")}
           </dd>
         </dl>
       </div>
 
-      {found.length + orphans.length === 0 && (
+      {found.length + orphans.length + early.length === 0 && (
         <div className="card empty">
           No withdrawal to this address is in a batch yet, and it has received no instant exit. A withdrawal that was just posted shows up here once a
           submitter batches it and the watcher feed refreshes (every 5 minutes).
@@ -114,6 +124,19 @@ function Results({ address }: { address: Address }) {
       )}
 
       <div className="grid" style={{ gap: 12 }}>
+        {early.map((x) => {
+          const rollupId = rollups.find((r) => r.rollupKey.toLowerCase() === x.rollupKey.toLowerCase())?.rollupId;
+          return (
+            <div className="card" key={`${x.pool}-${x.id}`}>
+              <div className="row" style={{ marginBottom: 12 }}>
+                <strong>{qorFromWei(x.amountWei)} QOR from <span className="mono">{rollupId ?? "a rollup"}</span>, paid before its batch</strong>
+                <span className="spacer" />
+                <PreconfPill x={x} />
+              </div>
+              <PreconfSteps x={x} rollupId={rollupId} />
+            </div>
+          );
+        })}
         {found
           .sort((x, y) => y.batch.submittedTime - x.batch.submittedTime)
           .map((f) => (

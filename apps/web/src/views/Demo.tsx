@@ -96,6 +96,7 @@ export function Demo() {
             )}
           </ol>
         )}
+        {s.paid?.tx && <p className="small" style={{ marginBottom: 0 }}><a href={`/follow/${s.paid.tx}`}>Follow this exit, step by step →</a></p>}
         {data?.status === "failed" && <div className="banner bad"><div className="small">Not paid instantly: {data.error}. The withdrawal is still collected after the window; nothing is lost.</div></div>}
         <p className="small muted" style={{ marginBottom: 0 }}>Limited to one run per visitor every 10 minutes. Every past exit is on <a href="/exits">/exits</a>.</p>
       </div>

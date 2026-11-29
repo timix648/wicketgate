@@ -47,7 +47,7 @@ export interface PoolDeployment {
   fromBlock: bigint;
   live: boolean;
   /** "main": a Wicketgate pool version; "lane": a LaneHub lane (its own pool, run by its provider). */
-  kind?: "main" | "lane";
+  kind?: "main" | "lane" | "preconf";
   /** For lanes: the rollup the lane serves. */
   rollupId?: string;
 }
