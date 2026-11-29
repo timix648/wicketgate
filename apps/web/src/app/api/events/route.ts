@@ -1,17 +1,18 @@
-// GET /api/events?set=main|lanes: every ExitPool and WatcherRegistry event since deployment (main pools,
+// GET /api/events?set=main|lanes|preconf (preconf: PreconfPool's events): every ExitPool and WatcherRegistry event since deployment (main pools,
 // or the LaneHub lanes' pools), read on the server and kept current, so a first visit does not make the
 // browser scan the whole history (dozens of eth_getLogs calls; 14 s or more cold). The browser then reads
 // only the blocks after this snapshot. An old copy is served at once and refreshed after the response.
 import { NextResponse, after } from "next/server";
 import { eventsToJson, fetchEvents, type EventLog, type EventSet } from "../../../lib/events";
 import { MAIN_POOLS, POOLS } from "../../../lib/config";
+import { PRECONF_POOLS } from "../../../lib/preconf";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const FRESH_MS = 30_000;
-const state: Record<EventSet, { log?: EventLog; at: number; inflight?: Promise<void> }> = { main: { at: 0 }, lanes: { at: 0 } };
-const poolsOf = (set: EventSet) => (set === "lanes" ? POOLS.filter((p) => p.kind === "lane") : MAIN_POOLS);
+const state: Record<EventSet, { log?: EventLog; at: number; inflight?: Promise<void> }> = { main: { at: 0 }, lanes: { at: 0 }, preconf: { at: 0 } };
+const poolsOf = (set: EventSet) => (set === "preconf" ? PRECONF_POOLS : set === "lanes" ? POOLS.filter((p) => p.kind === "lane") : MAIN_POOLS);
 
 function refresh(set: EventSet) {
   const s = state[set];
@@ -22,7 +23,8 @@ function refresh(set: EventSet) {
 }
 
 export async function GET(req: Request) {
-  const set: EventSet = new URL(req.url).searchParams.get("set") === "lanes" ? "lanes" : "main";
+  const asked = new URL(req.url).searchParams.get("set");
+  const set: EventSet = asked === "lanes" || asked === "preconf" ? asked : "main";
   try {
     const s = state[set];
     if (!s.log) await refresh(set);

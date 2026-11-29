@@ -3,10 +3,12 @@
 import { parseEventLogs, type Abi, type Address, type Hex, type Log } from "viem";
 import poolAbiJson from "@wicketgate/core/abi/ExitPool.json";
 import registryAbiJson from "@wicketgate/core/abi/WatcherRegistry.json";
+import preconfAbiJson from "@wicketgate/core/abi/PreconfPool.json";
 import { client } from "./chain";
 import { CONTRACTS, LOG_RANGE, MAIN_POOLS, NET, poolOf, type PoolDeployment } from "./config";
 
-const abi = [...(poolAbiJson as Abi), ...(registryAbiJson as Abi)] as Abi;
+// logs are matched by topic, so same-named events of different contracts do not mix
+const abi = [...(poolAbiJson as Abi), ...(registryAbiJson as Abi), ...(preconfAbiJson as Abi)] as Abi;
 
 export interface ChainEvent {
   name: string;
@@ -30,7 +32,7 @@ async function getLogsRange(from: bigint, to: bigint, pools: PoolDeployment[] = 
   const chunks: [bigint, bigint, Address[]][] = [];
   for (const p of pools) {
     const start = p.fromBlock > from ? p.fromBlock : from;
-    for (let f = start; f <= to; f += LOG_RANGE) chunks.push([f, f + LOG_RANGE - 1n < to ? f + LOG_RANGE - 1n : to, [p.pool, p.registry]]);
+    for (let f = start; f <= to; f += LOG_RANGE) chunks.push([f, f + LOG_RANGE - 1n < to ? f + LOG_RANGE - 1n : to, [...new Set([p.pool, p.registry])]]);
   }
   const out: ChainEvent[] = [];
   let next = 0;
@@ -102,7 +104,7 @@ export const eventsToJson = (log: EventLog) =>
 const eventsFromJson = (text: string): EventLog =>
   JSON.parse(text, (_k, v) => (v && typeof v === "object" && typeof v.$b === "string" && Object.keys(v).length === 1 ? BigInt(v.$b) : v));
 
-export type EventSet = "main" | "lanes";
+export type EventSet = "main" | "lanes" | "preconf";
 
 /** Events for the page: the server's snapshot first (then only new blocks), or a full scan if it is unavailable. */
 export async function fetchEventsFast(prev: EventLog | undefined, set: EventSet, pools: PoolDeployment[]): Promise<EventLog> {

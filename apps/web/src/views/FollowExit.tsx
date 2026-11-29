@@ -4,7 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { parseAddress } from "../lib/address";
-import { useAllRollups, useEvents, useLaneEvents } from "../lib/queries";
+import { useAllRollups, useEvents, useLaneEvents, usePreconfs } from "../lib/queries";
+import type { PreconfExit } from "../lib/preconf";
+import { PreconfSteps } from "../components/Preconf";
 import { buildTraces, featured, type ExitTrace } from "../lib/trace";
 import { qorFromWei, short } from "../lib/format";
 import { watcherName } from "../lib/config";
@@ -30,9 +32,15 @@ const fullDate = (t: number) => new Date(t * 1000).toLocaleDateString("en-GB", {
 export function FollowExit() {
   const { tx } = useParams<{ tx?: string }>() ?? {};
   const { traces, loading, error } = useTraces();
+  const preconf = usePreconfs();
+  const { rollups } = useAllRollups();
+  const early = tx ? preconf.exits.find((x) => x.tx.toLowerCase() === tx.toLowerCase()) : undefined;
   const t = tx ? traces.find((x) => x.exit.tx.toLowerCase() === tx.toLowerCase()) : featured(traces);
 
+  if (early) return <PreconfFollow x={early} rollupId={rollups.find((r) => r.rollupKey.toLowerCase() === early.rollupKey.toLowerCase())?.rollupId} />;
   if (error) return <><Head /><ErrorBox error={error} /></>;
+  // a payment that is not an ExitPool exit may be a pre-confirmed one: wait before calling it unknown
+  if (tx && !t && preconf.loading) return <><Head /><Loading lines={5} /></>;
   if (loading) return <><Head /><Loading lines={5} /></>;
   if (!t)
     return (
@@ -63,6 +71,24 @@ export function FollowExit() {
         </aside>
         <ExitTimeline trace={t} />
       </div>
+    </>
+  );
+}
+
+/** A pre-confirmed exit: paid before any batch, so its story starts at the rollup inbox. */
+function PreconfFollow({ x, rollupId }: { x: PreconfExit; rollupId?: string }) {
+  return (
+    <>
+      <div className="crumbs"><Link href="/">Overview</Link> / <span>Follow an exit</span></div>
+      <div className="page-head under-crumbs follow-head">
+        <h1>{qorFromWei(x.amountWei, 3)} QOR, paid before its batch existed.</h1>
+        <p>
+          {rollupId ?? "A rollup"} inbox entry {x.inboxIndex}{x.time ? `, ${fullDate(x.time)}` : ""}. Two bonded pre-confirmers vouched for it, so the pool
+          paid without waiting for a batch. Every step below happened on QoreChain testnet.
+        </p>
+      </div>
+      <div className="card"><PreconfSteps x={x} rollupId={rollupId} /></div>
+      <p className="small muted"><Link href={`/track/${x.beneficiary}`}>Everything paid to this address →</Link></p>
     </>
   );
 }

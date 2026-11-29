@@ -8,6 +8,8 @@ import { fetchBatch, fetchPool, fetchWatcher } from "./chain";
 
 const MIN = 60_000;
 
+import { derivePreconfs, PRECONF_POOLS } from "./preconf";
+
 export const useIndex = () => useQuery({ queryKey: ["index"], queryFn: fetchIndex, refetchInterval: 2 * MIN });
 
 export const useMetrics = () => useQuery({ queryKey: ["metrics"], queryFn: fetchMetrics, staleTime: 10 * MIN });
@@ -61,6 +63,18 @@ export function useLaneEvents() {
     refetchInterval: 60_000,
     staleTime: 30_000,
   });
+}
+
+/** PreconfPool's events (exits paid before their batch), loaded only where exits are listed or followed. */
+export function usePreconfs() {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: ["preconf-events"],
+    queryFn: () => fetchEventsFast(qc.getQueryData<EventLog>(["preconf-events"]), "preconf", PRECONF_POOLS),
+    refetchInterval: 30_000,
+    staleTime: 10_000,
+  });
+  return { exits: q.data ? derivePreconfs(q.data) : [], loading: !q.data && !q.error, error: q.error };
 }
 
 /** Whether the pool has an enabled lane for a rollup, from LaneSet events (undefined while loading). */

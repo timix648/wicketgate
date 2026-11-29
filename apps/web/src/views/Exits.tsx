@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useBatchKeyMap, useEvents, useLaneEvents, useMetrics } from "../lib/queries";
+import { useAllRollups, useBatchKeyMap, useEvents, useLaneEvents, useMetrics, usePreconfs } from "../lib/queries";
 import { deriveExits, type LiveExit } from "../lib/events";
 import { POOLS, MAIN_POOLS } from "../lib/config";
 
 const EVENTS_SOURCE = { label: "InstantExit and Settled events: every exit below", href: "#every-exit" };
 import { ago, dateTime, duration, num, qorFromWei } from "../lib/format";
 import { ErrorBox, Hash, Loading, Pill, Stat, More } from "../components/ui";
+import { PreconfTable } from "../components/Preconf";
 
 const median = (xs: number[]) => {
   if (!xs.length) return undefined;
@@ -29,6 +30,9 @@ export function Exits() {
   const keys = useBatchKeyMap();
 
   const laneEvents = useLaneEvents();
+  const preconf = usePreconfs();
+  const { rollups } = useAllRollups();
+  const rollupOf = (key: string) => rollups.find((r) => r.rollupKey.toLowerCase() === key.toLowerCase())?.rollupId;
   const exits = events.data ? [...deriveExits(events.data), ...(laneEvents.data ? deriveExits(laneEvents.data) : [])].sort((a, b) => (b.time ?? 0) - (a.time ?? 0)) : [];
   const toMoney = (x: LiveExit) => {
     const b = keys.get(x.batchKey.toLowerCase());
@@ -70,6 +74,16 @@ export function Exits() {
             <Stat label="Repaid by the chain" value={`${repaid}/${exits.length}`} sub={`${open} awaiting repayment, ${defaulted} defaulted`} source={EVENTS_SOURCE} />
             <Stat label="Fees earned" value={qorFromWei(fees, 3)} unit="QOR" sub="60% liquidity providers, 30% watchers, 10% keepers (pool v3 and lanes)" source={EVENTS_SOURCE} />
           </div>
+
+          {preconf.exits.length > 0 && (
+            <div className="section">
+              <div className="section-head">
+                <h2 id="pre-confirmed">Paid before the batch</h2>
+                <p>{preconf.exits.length} pre-confirmed by two bonded signers, not counted in the figures above</p>
+              </div>
+              <PreconfTable exits={preconf.exits.slice(0, 10)} rollupOf={rollupOf} />
+            </div>
+          )}
 
           <div className="section">
             <div className="section-head">
