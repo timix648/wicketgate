@@ -192,13 +192,25 @@ export class Operator {
     this.log(`submitted batch ${plan.input.batchIndex} (inbox to ${plan.input.inboxEnd}, ${plan.result.withdrawals.length} withdrawals${anchorSignature ? ", anchored" : ""}): ${explorerTx(r.transactionHash)}`);
   }
 
-  private async relay() {
+  /**
+   * Drain items another loop already read from the app (MultiRelay): one request serves many rollups.
+   * Errors are logged per queue, as round() does.
+   */
+  async drain(relayItems: { id: string; rollupId: string; tx: string }[], exitItems: any[]) {
+    if (relayItems.length) await this.relay(relayItems).catch((e) => this.log(`relay: ${e?.message ?? e}`));
+    if (exitItems.length) await this.exitRelay(exitItems).catch((e) => this.log(`exit relay: ${e?.shortMessage ?? e?.message ?? e}`));
+  }
+
+  private async relay(given?: { id: string; rollupId: string; tx: string }[]) {
     const { relayUrl, relayToken, rollupId, me } = this.cfg;
     if (!relayUrl) return;
     const headers = { "content-type": "application/json", ...(relayToken ? { authorization: `Bearer ${relayToken}` } : {}) };
-    const res = await fetch(`${relayUrl}/pending?rollupId=${encodeURIComponent(rollupId)}`, { headers });
-    if (!res.ok) throw new Error(`queue answered ${res.status}`);
-    const items = (await res.json()) as { id: string; rollupId: string; tx: string }[];
+    let items = given;
+    if (!items) {
+      const res = await fetch(`${relayUrl}/pending?rollupId=${encodeURIComponent(rollupId)}`, { headers });
+      if (!res.ok) throw new Error(`queue answered ${res.status}`);
+      items = (await res.json()) as { id: string; rollupId: string; tx: string }[];
+    }
     for (const it of items) {
       let done: Record<string, unknown> = { id: it.id };
       try {
@@ -237,13 +249,16 @@ export class Operator {
    *   GET  {url}/exits/pending?rollupId=<id> -> [{ id, rollupId, sealed }]   (sealed: QoreSeal text)
    *   POST {url}/exits/done   { id, status: "paid" | "failed", txHash?, error?, exitAddr? }
    */
-  private async exitRelay() {
+  private async exitRelay(given?: any[]) {
     const { relayUrl, relayToken, rollupId, me } = this.cfg;
     if (!relayUrl) return;
     const headers = { "content-type": "application/json", ...(relayToken ? { authorization: `Bearer ${relayToken}` } : {}) };
-    const res = await fetch(`${relayUrl}/exits/pending?rollupId=${encodeURIComponent(rollupId)}`, { headers });
-    if (!res.ok) throw new Error(`exit queue answered ${res.status}`);
-    const raw = (await res.json()) as { id: string; rollupId: string; sealed?: string; beneficiary?: string; salt?: string; amountUqor?: string }[];
+    let raw = given as { id: string; rollupId: string; sealed?: string; beneficiary?: string; salt?: string; amountUqor?: string }[] | undefined;
+    if (!raw) {
+      const res = await fetch(`${relayUrl}/exits/pending?rollupId=${encodeURIComponent(rollupId)}`, { headers });
+      if (!res.ok) throw new Error(`exit queue answered ${res.status}`);
+      raw = (await res.json()) as { id: string; rollupId: string; sealed?: string; beneficiary?: string; salt?: string; amountUqor?: string }[];
+    }
     if (!raw.length) return;
     const done = (id: string, body: Record<string, unknown>) =>
       fetch(`${relayUrl}/exits/done`, { method: "POST", headers, body: JSON.stringify({ id, ...body }) }).catch(() => undefined);

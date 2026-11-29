@@ -11,7 +11,7 @@ import hubAbiJson from "@wicketgate/core/abi/LaneHub.json";
 import preconfAbiJson from "@wicketgate/core/abi/PreconfPool.json";
 import { LANE_HUB } from "../lanes";
 import { client } from "../chain";
-import { CONTRACTS, NET, PRECONF } from "../config";
+import { CONTRACTS, FEED_BASE, NET, PRECONF } from "../config";
 import { toHexStr, type Unlocked } from "./vault";
 import { EXIT_OPERATOR, sealExitRequest } from "@wicketgate/core/sealed-exit";
 import type { RecipientCard } from "@qorechain/qoreseal";
@@ -230,6 +230,23 @@ export interface RouteOption {
   kind?: "preconf" | "batch";
 }
 
+/**
+ * Which rollups the pre-confirmers vouch for right now: they publish it in the watcher feed
+ * (preconf-status.json, rewritten every 2 minutes, published every 5). Read at most once a minute.
+ */
+let statusCache: { at: number; data: any } | undefined;
+export async function preconfStatus(): Promise<{ updatedAt?: string; rollups?: Record<string, { ready: boolean; reason: string; ours: boolean }> } | undefined> {
+  if (statusCache && Date.now() - statusCache.at < 60_000) return statusCache.data;
+  const r = await fetch(`${FEED_BASE}/preconf-status.json`, { cache: "no-store" }).catch(() => undefined);
+  const data = r?.ok ? await r.json().catch(() => undefined) : undefined;
+  statusCache = { at: Date.now(), data };
+  return data;
+}
+export async function preconfServes(rollupId: string): Promise<boolean> {
+  const d = await preconfStatus().catch(() => undefined);
+  return d?.rollups ? !!d.rollups[rollupId]?.ready : PRECONF.rollups.includes(rollupId);
+}
+
 /** PreconfPool's fee and limits for an exit of this size (it pays before any batch, so no batch checks). */
 export async function estimatePreconf(amountUqor: bigint): Promise<ExitEstimate> {
   const abi = preconfAbiJson as Abi;
@@ -263,7 +280,7 @@ export async function routeExit(rollupId: string, amountUqor: bigint): Promise<{
   const options: RouteOption[] = await Promise.all(candidates.map(async (c) => ({ ...c, kind: "batch" as const, estimate: await estimateExit(rollupId, amountUqor, c.pool) })));
   // the pre-confirmation pool, where it serves this rollup: paid seconds after posting, before any batch.
   // Preferred whenever it can pay; it is also the cheapest (no keeper tip, since it settles itself).
-  if (PRECONF.rollups.includes(rollupId)) {
+  if (await preconfServes(rollupId)) {
     try {
       options.unshift({ pool: PRECONF.pool, label: "Pre-confirmation pool", kind: "preconf", estimate: await estimatePreconf(amountUqor) });
     } catch {

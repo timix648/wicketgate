@@ -5,18 +5,28 @@
 // Two run on this server under separate keys, each with its own replay.
 //   POST /sign { rollupId, beneficiary, salt, amountUqor, deadline } -> { signer, inboxIndex, signature }
 //   GET  /health -> { signer, rollups: { id: inboxHead } }
-// Usage: npx tsx src/preconf-signer.ts --as PRECONF_1 --port 8791 [--rollup wicketgate-pay,...]
+// It finds every qledger-v1 rollup itself, as the watchers do, and vouches only where a batch will
+// come: rollups we batch ourselves, or rollups that are visibly live (core/preconf-policy.ts), with
+// at most PER_ROLLUP_CAP_UQOR outstanding on any rollup we do not batch.
+// Usage: npx tsx src/preconf-signer.ts --as PRECONF_1 --port 8791 [--rollup all|id,...] [--status-file path]
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { getAddress, isAddress, type Address, type Hex } from "viem";
 import { account } from "@wicketgate/core/env";
 import { artifact, pqSign, publicClient } from "@wicketgate/core/evm";
 import { InboxFollower, preconfMessage, rollupKeyOf } from "@wicketgate/core/preconf";
+import { discoverRollups, ourSubmitterRollups, readiness, type Readiness } from "@wicketgate/core/preconf-policy";
+import { writeFileSync, renameSync } from "node:fs";
 
 const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const ROLE = arg("as")!;
 const PORT = Number(arg("port", "8791"));
-const ROLLUPS = arg("rollup", "wicketgate-pay")!.split(",");
+const ROLLUPS = arg("rollup", "all")!;
+const STATUS_FILE = arg("status-file");
+/** What the signers may have outstanding, unbatched, on one rollup we do not batch ourselves. */
+const PER_ROLLUP_CAP_UQOR = 4_000_000n;
+/** Accounts whose submitter bonds mean "we batch this rollup": the team's operators. */
+const OUR_SUBMITTERS = (process.env.WICKETGATE_OUR_SUBMITTERS ?? "qor16087dpc985wvk6hlsl2x8p0kyumz394q0lvm6k").split(",");
 const DEP = JSON.parse(readFileSync(new URL("../../../deployments/preconf.json", import.meta.url), "utf8"));
 const POOL = getAddress(DEP.pool) as Address;
 const PP = artifact("PreconfPool").abi;
@@ -26,17 +36,41 @@ const log = (m: string) => console.log(`${new Date().toISOString()} [${ROLE}] ${
 async function main() {
   if (!ROLE) throw new Error("usage: preconf-signer.ts --as PRECONF_1 --port 8791");
   const me = await account(ROLE);
-  const followers = new Map(ROLLUPS.map((r) => [r, new InboxFollower(r)]));
+  const followers = new Map<string, InboxFollower>();
+  const follower = (id: string) => { let f = followers.get(id); if (!f) { f = new InboxFollower(id); followers.set(id, f); } return f; };
   const maxPayoutWei = (await publicClient.readContract({ address: POOL, abi: PP, functionName: "maxPayoutWei" })) as bigint;
-  for (const f of followers.values()) log(`${f.rollupId}: replayed inbox to ${await f.catchUp()} (${f.withdrawals.length} withdrawals)`);
-  // keep the replay warm, so a request needs at most the newest entries
-  setInterval(() => { for (const f of followers.values()) f.catchUp().catch((e) => log(`${f.rollupId}: ${e?.message ?? e}`)); }, 5000);
+
+  // which rollups exist, which we batch, and which are live enough to vouch for: refreshed every 2 min
+  let known = new Map<string, number>(); // rollupId -> challenge window
+  let ours = new Set<string>();
+  const ready = new Map<string, Readiness>();
+  const refresh = async () => {
+    const all = (await discoverRollups()).filter((r) => ROLLUPS === "all" || ROLLUPS.split(",").includes(r.rollupId));
+    const fresh = all.filter((r) => !known.has(r.rollupId)).map((r) => r.rollupId);
+    known = new Map(all.map((r) => [r.rollupId, r.challengeWindowSec]));
+    if (fresh.length) { ours = await ourSubmitterRollups([...known.keys()], OUR_SUBMITTERS); log(`following ${known.size} rollups (new: ${fresh.join(", ")}); we batch ${[...ours].join(", ") || "none"}`); }
+    for (const [id, w] of known) ready.set(id, await readiness(id, w, ours.has(id)));
+    if (STATUS_FILE) {
+      const tmp = `${STATUS_FILE}.tmp`;
+      writeFileSync(tmp, JSON.stringify({ updatedAt: new Date().toISOString(), pool: POOL, capPerRollupQor: Number(PER_ROLLUP_CAP_UQOR) / 1e6, rollups: Object.fromEntries([...ready].map(([id, r]) => [id, r])) }, null, 1));
+      renameSync(tmp, STATUS_FILE);
+    }
+  };
+  await refresh();
+  setInterval(() => refresh().catch((e) => log(`refresh: ${e?.message ?? e}`)), 120_000);
+  // replay the rollups we vouch for up front, and keep every followed replay warm
+  for (const [id, r] of ready) if (r.ready) log(`${id}: replayed inbox to ${await follower(id).catchUp()} (${r.reason})`);
+  setInterval(() => { for (const f of followers.values()) f.catchUp().catch((e) => log(`${f.rollupId}: ${e?.message ?? e}`)); }, 15_000);
+  /** Signed but possibly not yet settled, per rollup: inbox index -> amount and deadline. */
+  const outstanding = new Map<string, Map<number, { uqor: bigint; deadline: bigint }>>();
   const exitCache = new Map<string, Address>();
 
   async function sign(body: any) {
     const { rollupId, beneficiary, salt } = body ?? {};
-    const f = followers.get(rollupId);
-    if (!f) return { code: 400, out: { error: `this pre-confirmer does not follow ${rollupId}` } };
+    if (typeof rollupId !== "string" || !known.has(rollupId)) return { code: 400, out: { error: `${rollupId} is not an active qledger-v1 rollup this pre-confirmer follows` } };
+    const rd = ready.get(rollupId);
+    if (!rd?.ready) return { code: 409, out: { error: `not vouching for ${rollupId}: ${rd?.reason ?? "not checked yet"}` } };
+    const f = follower(rollupId);
     if (!isAddress(beneficiary) || !/^0x[0-9a-fA-F]{64}$/.test(String(salt))) return { code: 400, out: { error: "beneficiary or salt malformed" } };
     if (!/^[1-9][0-9]{0,30}$/.test(String(body.amountUqor)) || !/^[0-9]{1,12}$/.test(String(body.deadline))) return { code: 400, out: { error: "amountUqor or deadline malformed" } };
     const amountUqor = BigInt(body.amountUqor), deadline = BigInt(body.deadline);
@@ -52,6 +86,14 @@ async function main() {
     let w = f.find(exitAddr, amountUqor);
     if (!w) { await f.catchUp(); w = f.find(exitAddr, amountUqor); }
     if (!w) return { code: 404, out: { error: "no inbox entry withdraws that amount to that exit address yet", inboxHead: f.seq } };
+    if (!rd.ours) {
+      const book = outstanding.get(rollupId) ?? new Map();
+      outstanding.set(rollupId, book);
+      for (const [i, o] of book) if (o.deadline < now) book.delete(i);
+      const open = [...book].filter(([i]) => i !== w!.inboxIndex).reduce((a, [, o]) => a + o.uqor, 0n);
+      if (open + amountUqor > PER_ROLLUP_CAP_UQOR) return { code: 409, out: { error: `${rollupId} already has ${Number(open) / 1e6} QOR vouched for and not yet settled; the cap for a rollup we do not batch is ${Number(PER_ROLLUP_CAP_UQOR) / 1e6} QOR` } };
+      book.set(w!.inboxIndex, { uqor: amountUqor, deadline });
+    }
     const terms = { rollupKey: rollupKeyOf(rollupId), inboxIndex: BigInt(w.inboxIndex), beneficiary: getAddress(beneficiary), amountUqor, salt: salt as Hex, deadline };
     const signature = pqSign(me, preconfMessage(POOL, terms));
     log(`${rollupId}: vouched for inbox ${w.inboxIndex} (${Number(amountUqor) / 1e6} QOR to ${exitAddr}, posted at height ${w.height})`);
@@ -61,7 +103,7 @@ async function main() {
   createServer(async (req, res) => {
     const send = (code: number, out: unknown) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(out)); };
     try {
-      if (req.method === "GET" && req.url === "/health") return send(200, { signer: me.evm, pool: POOL, rollups: Object.fromEntries([...followers].map(([r, f]) => [r, f.seq])) });
+      if (req.method === "GET" && req.url === "/health") return send(200, { signer: me.evm, pool: POOL, rollups: Object.fromEntries([...followers].map(([r, f]) => [r, f.seq])), vouchesFor: [...ready.values()].filter((r) => r.ready).map((r) => r.rollupId) });
       if (req.method === "POST" && req.url === "/sign") {
         let raw = "";
         for await (const c of req) { raw += c; if (raw.length > 4096) return send(413, { error: "too large" }); }

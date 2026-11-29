@@ -11,13 +11,14 @@ import { account, NET } from "@wicketgate/core/env";
 import { explorerTx, sendNative } from "@wicketgate/core/chain";
 import { artifact, closeWindow, getEventsChunked, openWindow, publicClient, walletFor, windowBudget, withAccountLock } from "@wicketgate/core/evm";
 import { InboxFollower, rollupKeyOf } from "@wicketgate/core/preconf";
+import { discoverRollups } from "@wicketgate/core/preconf-policy";
 import { recipientAddress } from "@wicketgate/core/exit-tree";
 import { politeFetch } from "@wicketgate/core/polite";
 import { robustRest } from "@wicketgate/core/robust-rest";
 
 const arg = (k: string, d: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const INTERVAL_MS = Number(arg("interval", "30")) * 1000;
-const ROLLUPS = arg("rollup", "wicketgate-pay").split(",");
+// rollups are found from the chain (any rollup a pre-confirmation names), as the signers find them
 const DEP = JSON.parse(readFileSync(new URL("../../../deployments/preconf.json", import.meta.url), "utf8"));
 const POOL = getAddress(DEP.pool) as Address;
 const PP = artifact("PreconfPool").abi;
@@ -26,7 +27,16 @@ const log = (m: string) => console.log(`${new Date().toISOString()} [preconf-kee
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const hx = (v: Uint8Array | string) => (typeof v === "string" ? v : bytesToHex(v)).replace(/^0x/, "").toLowerCase();
 
-const followers = new Map(ROLLUPS.map((r) => [rollupKeyOf(r).toLowerCase(), new InboxFollower(r)]));
+const followers = new Map<string, InboxFollower>(); // rollupKey -> replay, made on first need
+let idsByKey = new Map<string, string>();
+async function followerFor(rollupKey: Hex): Promise<InboxFollower | undefined> {
+  const k = rollupKey.toLowerCase();
+  if (!idsByKey.has(k)) idsByKey = new Map((await discoverRollups()).map((r) => [rollupKeyOf(r.rollupId).toLowerCase(), r.rollupId]));
+  const id = idsByKey.get(k);
+  if (!id) return undefined;
+  if (!followers.has(k)) followers.set(k, new InboxFollower(id));
+  return followers.get(k);
+}
 const batches = new Map<string, any[]>(); // rollupId -> batches read so far (finalised ones never change)
 const executed = new Set<string>();
 let fromBlock = BigInt(DEP.block);
@@ -77,7 +87,7 @@ async function round(me: any) {
     }
     if (bal >= BigInt(amountWei)) { await evmCall(me, "settle", [id]); continue; }
     if (now > BigInt(deadline)) { await evmCall(me, "markDefault", [id]); continue; }
-    const f = followers.get(p.rollupKey.toLowerCase());
+    const f = await followerFor(p.rollupKey);
     if (!f || executed.has(id)) continue;
     await f.catchUp();
     const b = await batchFor(f.rollupId, p.inboxIndex);
@@ -106,7 +116,7 @@ async function round(me: any) {
 
 async function main() {
   const me = await account("PRECONF_1");
-  log(`following ${POOL} for ${ROLLUPS.join(", ")} from block ${fromBlock}`);
+  log(`following ${POOL} for every rollup it pre-confirms, from block ${fromBlock}`);
   for (;;) {
     await round(me).catch((e) => log(`round: ${e?.shortMessage ?? e?.message ?? e}`));
     await sleep(INTERVAL_MS);

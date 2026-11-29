@@ -11,6 +11,7 @@ import { useAllRollups, useLanes } from "../lib/queries";
 import { ago, dateTime, qorFromUqor, qorFromWei } from "../lib/format";
 import { isPreconfPool, NET } from "../lib/config";
 import { depositThroughKey, qorexCannotShowDeposit } from "../lib/wallet/deposit";
+import { preconfStatus } from "../lib/wallet/actions";
 import {
   connectNative,
   deposit,
@@ -79,7 +80,11 @@ export function Wallet() {
   const { rollups } = useAllRollups();
   const { laneOf } = useLanes();
   const [rollupId, setRollupId] = useState(DEFAULT_ROLLUP);
-  const exitRollups = rollups.filter((r) => laneOf(r.rollupId)?.enabled).map((r) => r.rollupId);
+  // rollups a pool serves: lanes of the main pool, plus every rollup the pre-confirmers vouch for now
+  const preconfQ = useQuery({ queryKey: ["preconf-status"], queryFn: () => preconfStatus(), refetchInterval: 120_000 });
+  const exitRollups = rollups
+    .filter((r) => laneOf(r.rollupId)?.enabled || !!preconfQ.data?.rollups?.[r.rollupId]?.ready)
+    .map((r) => r.rollupId);
   const feed = rollups.find((r) => r.rollupId === rollupId);
 
   // QoreX injects window.qorex itself; a mobile in-app browser can do it after the page starts, so look again briefly.

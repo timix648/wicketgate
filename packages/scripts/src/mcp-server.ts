@@ -15,7 +15,16 @@ const ROOT = new URL("../../../", import.meta.url);
 const dep = (f: string) => JSON.parse(readFileSync(new URL(`deployments/${f}`, ROOT), "utf8"));
 const MAIN = dep("diana.json"), HUB = dep("lanehub.json"), VAULT = dep("agentvault.json");
 const PRECONF = (() => { try { return dep("preconf.json"); } catch { return undefined; } })();
-const PRECONF_ROLLUPS = ["wicketgate-pay"]; // the rollups its pre-confirmers replay
+/** Whether the pre-confirmers vouch for `rollupId` now (their status file in the public feed). */
+async function preconfServes(rollupId: string): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    const d = JSON.parse(await (await fetch(`${FEED}/preconf-status.json`)).text());
+    const r = d.rollups?.[rollupId];
+    return { ok: !!r?.ready, reason: r?.reason };
+  } catch {
+    return { ok: rollupId === "wicketgate-pay" };
+  }
+}
 const P = artifact("ExitPool").abi, H = artifact("LaneHub").abi, AV = artifact("AgentVault").abi;
 const FEED = "https://raw.githubusercontent.com/timix648/wicketgate-feed/main";
 const qor = (wei: bigint) => Number(wei) / 1e18;
@@ -54,7 +63,8 @@ server.registerTool("wicketgate_quote_exit", {
   const key = keccak256(toHex(rollupId));
   const wei = BigInt(Math.round(amountQor * 1e6)) * 10n ** 12n;
   const opts: { pool: Address; label: string; feeQor: number; payoutQor: number; canPayNow: boolean; paidWhen?: string }[] = [];
-  if (PRECONF && PRECONF_ROLLUPS.includes(rollupId)) {
+  const pc = PRECONF ? await preconfServes(rollupId) : { ok: false };
+  if (PRECONF && pc.ok) {
     const PP = artifact("PreconfPool").abi;
     const [liq, bps, max] = await Promise.all([read<bigint>(PRECONF.pool, "liquidity", [], PP), read<number>(PRECONF.pool, "feeBps", [], PP), read<bigint>(PRECONF.pool, "maxPayoutWei", [], PP)]);
     const fee = (wei * BigInt(bps)) / 10000n;
