@@ -9,7 +9,8 @@ import type { Address } from "viem";
 import { feedAccount, type RollupFeed } from "../lib/feed";
 import { useAllRollups, useLanes } from "../lib/queries";
 import { ago, dateTime, qorFromUqor, qorFromWei } from "../lib/format";
-import { isPreconfPool } from "../lib/config";
+import { isPreconfPool, NET } from "../lib/config";
+import { depositThroughKey, qorexCannotShowDeposit } from "../lib/wallet/deposit";
 import {
   connectNative,
   deposit,
@@ -56,7 +57,9 @@ function plainQorexError(m: string): string {
   if (/does not match the active network qorechain-vladi/.test(m))
     return "QoreX is on mainnet. Wicketgate runs on testnet: in QoreX, tap the version number at the bottom seven times to turn on Developer mode, choose Switch to testnet (diana), then try again.";
   if (/cannot show what \/qorechain\.rdk\.v1\.MsgDepositToRollup does/.test(m))
-    return "This QoreX version cannot sign rollup deposits yet (it does not know the deposit message). Use Get 2 test QOR below: our demo account deposits them into your rollup account.";
+    return "This QoreX version cannot sign rollup deposits itself; the wallet deposits through your account's deposit key instead.";
+  if (/status on response: 429|HTTP 429|Too Many Requests/i.test(m))
+    return "QoreChain's public node is rate-limiting requests right now, so QoreX could not send the transaction. Nothing was sent; try again in a minute.";
   return m;
 }
 const errText = (e: unknown) => plainQorexError(e instanceof Error ? e.message : String(e));
@@ -472,9 +475,31 @@ function Actions(props: {
   const doDeposit = async () => {
     if (!native) throw new Error("Connect QoreX first: the deposit is signed by your QoreX wallet");
     if (!uqor || uqor < MIN_DEPOSIT_UQOR) throw new Error("The chain's minimum deposit is 1 QOR");
-    const res = await deposit({ depositor: native, rollupId, accountId: keys.accountId, amountUqor: uqor });
-    await log({ kind: "deposit", rollupId, amountUqor: uqor.toString(), at: Date.now(), txHash: res.txHash });
-    setMsg({ ok: true, text: <>Deposited. Transaction <Hash value={res.txHash.toUpperCase()} tx />{res.shield !== "shielded" && <> (post-quantum layer: {res.shield})</>}. It counts once a submitter batches it.</> });
+    try {
+      const res = await deposit({ depositor: native, rollupId, accountId: keys.accountId, amountUqor: uqor });
+      await log({ kind: "deposit", rollupId, amountUqor: uqor.toString(), at: Date.now(), txHash: res.txHash });
+      setMsg({ ok: true, text: <>Deposited. Transaction <Hash value={res.txHash.toUpperCase()} tx />{res.shield !== "shielded" && <> (post-quantum layer: {res.shield})</>}. It counts once a submitter batches it.</> });
+      return;
+    } catch (e) {
+      if (!qorexCannotShowDeposit(e)) throw e;
+    }
+    // QoreX cannot sign the rollup deposit yet: it signs a plain transfer to this account's deposit key,
+    // and the key, made in this browser from your rollup seed, signs the deposit itself
+    const say = (text: ReactNode) => setMsg({ ok: true, text });
+    const r = await depositThroughKey({
+      keys,
+      native,
+      rollupId,
+      amountUqor: uqor,
+      onStage: (stage, detail) =>
+        say(stage === "transfer"
+          ? <>QoreX cannot sign a rollup deposit yet, so it will ask you to approve a plain transfer of {qorFromUqor(uqor.toString())} QOR plus a small fee to this account&apos;s deposit key <Hash value={detail ?? ""} />.</>
+          : stage === "register"
+            ? "Registering the deposit key's ML-DSA-87 key on QoreChain (first deposit only)…"
+            : "The deposit key is signing the deposit (secp256k1 + ML-DSA-87)…"),
+    });
+    await log({ kind: "deposit", rollupId, amountUqor: uqor.toString(), at: Date.now(), txHash: r.depositTx });
+    setMsg({ ok: true, text: <>Deposited through this account&apos;s deposit key. Deposit <Hash value={r.depositTx} tx />{r.transferTx && <>, transfer from QoreX <Hash value={r.transferTx} tx /></>}. It counts once a submitter batches it, usually within a minute or two.</> });
   };
 
   const doSend = async () => {
@@ -587,7 +612,7 @@ function Actions(props: {
         ))}
       </div>
       <p className="small muted" style={{ margin: 0 }}>
-        {tab === "deposit" && <>From your QoreX wallet into <span className="mono">{rollupId}</span>. QoreX shows the transaction and signs it with your post-quantum key. Minimum 1 QOR.</>}
+        {tab === "deposit" && <>From your QoreX wallet into <span className="mono">{rollupId}</span>, signed with post-quantum keys. Until QoreX can show a rollup deposit, it signs a plain transfer to your account&apos;s deposit key and that key signs the deposit. Minimum 1 QOR.</>}
         {tab === "send" && <>To another rollup account on <span className="mono">{rollupId}</span>, signed with your rollup key. Nothing to sign in QoreX.</>}
         {tab === "withdraw" && <>Out of <span className="mono">{rollupId}</span> to your EVM address. Where the pre-confirmation pool serves the rollup it pays seconds after posting, before any batch; otherwise a pool pays about a minute after the watchers verify the batch. Either way you skip the challenge window.</>}
       </p>
@@ -599,7 +624,7 @@ function Actions(props: {
         </button>
       </div>
       {amount && !uqor && <p className="small" style={{ color: "var(--bad)", margin: 0 }}>Enter an amount like 2 or 0.5 (up to 6 decimals).</p>}
-      {tab === "deposit" && rollupId === "wicketgate-pay" && <TestFunds accountId={keys.accountId} />}
+      {tab === "deposit" && rollupId === "wicketgate-pay" && NET.chainId === "qorechain-diana" && <TestFunds accountId={keys.accountId} />}
       {tab === "withdraw" && uqor && uqor > 0n && (
         <div className="small">
           {route.isLoading ? (
@@ -883,7 +908,7 @@ function TestFunds({ accountId }: { accountId: string }) {
   };
   return (
     <div className="small muted" style={{ marginTop: 4 }}>
-      {!state.status && <>No test QOR in QoreX, or QoreX will not sign the deposit? <button className="btn ghost small" onClick={ask}>Get 2 test QOR</button> deposited into this rollup account by our demo account.</>}
+      {!state.status && <>Testnet only: no test QOR in your QoreX? <button className="btn ghost small" onClick={ask}>Get 2 test QOR</button> deposited into this rollup account by our demo account.</>}
       {(state.status === "asking" || state.status === "queued") && <>Asking the demo account to deposit 2 test QOR into your rollup account…</>}
       {state.status === "done" && <>Deposited 2 test QOR into your rollup account{state.txHash && <> (<Hash value={state.txHash} tx />)</>}. Your balance shows it once the next batch carries it, usually within a minute or two.</>}
       {state.status === "failed" && <span style={{ color: "var(--bad)" }}>No test funds: {state.error}</span>}

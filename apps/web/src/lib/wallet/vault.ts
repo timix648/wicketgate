@@ -67,6 +67,11 @@ export interface Unlocked {
   accountId: string;
   publicKey: Uint8Array;
   secretKey: Uint8Array;
+  /**
+   * The seed of this account's deposit key on QoreChain (see deposit.ts): SHA-256 of a domain tag
+   * and the rollup seed, so the same backup restores it and nothing new is stored.
+   */
+  depositSeed: Uint8Array;
 }
 
 // ------------------------------------------------------------- encoding
@@ -87,16 +92,18 @@ async function deriveKey(passphrase: string, salt: Uint8Array, kdf: Kdf) {
   );
 }
 
-function keysFromSeed(seed: Uint8Array): Unlocked {
+async function keysFromSeed(seed: Uint8Array): Promise<Unlocked> {
   const kp = qledgerKeypairFromSeed(seed);
-  return { accountId: toHexStr(kp.accountId), publicKey: kp.publicKey, secretKey: kp.secretKey };
+  const tag = new TextEncoder().encode("wicketgate-deposit-key-v1:");
+  const depositSeed = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array([...tag, ...seed])));
+  return { accountId: toHexStr(kp.accountId), publicKey: kp.publicKey, secretKey: kp.secretKey, depositSeed };
 }
 
 /** Makes a new rollup account. Returns the record to store and the unlocked keys. */
 export async function createAccount(passphrase: string, rollupId: string): Promise<{ record: VaultRecord; keys: Unlocked }> {
   if (passphrase.length < MIN_PASSPHRASE) throw new Error(`Use a passphrase of at least ${MIN_PASSPHRASE} characters`);
   const seed = crypto.getRandomValues(new Uint8Array(32));
-  const keys = keysFromSeed(seed);
+  const keys = await keysFromSeed(seed);
   const kdf: Kdf = { name: "PBKDF2", hash: "SHA-256", iterations: KDF_ITERATIONS };
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -130,7 +137,7 @@ export async function unlock(record: VaultRecord, passphrase: string): Promise<U
   } catch {
     throw new Error("Wrong passphrase, or the backup has been changed");
   }
-  const keys = keysFromSeed(seed);
+  const keys = await keysFromSeed(seed);
   seed.fill(0);
   if (keys.accountId !== record.accountId) throw new Error("This backup's seed does not match its account id");
   return keys;
