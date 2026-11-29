@@ -1,0 +1,144 @@
+"use client";
+
+// Earn fees: provide liquidity to Wicketgate's main pool or any lane, from QoreX, with plain transfers
+// only (QoreX signs a transfer for a site, not yet an EVM call). The LiquidityBox contract moves each
+// transfer into the pool for you and pays your whole position back to you when you ask. Asking needs a
+// key derived from your Wicketgate backup, so nobody else can trigger it, and money only goes to you.
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { encodeAbiParameters, keccak256, type Abi, type Address, type Hex } from "viem";
+import { bech32ToHex, hexToBech32 } from "@qorechain/rdk";
+import { getQorexNative } from "@qorechain/qorex-types";
+import { qorechainRegistry } from "@qorechain/sdk";
+import boxAbiJson from "@wicketgate/core/abi/LiquidityBox.json";
+import poolAbiJson from "@wicketgate/core/abi/ExitPool.json";
+import boxDep from "../../../../deployments/liquiditybox.json";
+import laneIndex from "../../../../deployments/lanes/index.json";
+import { client } from "../lib/chain";
+import { CONTRACTS, NET } from "../lib/config";
+import { qorFromWei } from "../lib/format";
+import type { Unlocked } from "../lib/wallet/vault";
+import { Hash } from "./ui";
+
+const BOX = boxDep.box as Address;
+const boxAbi = boxAbiJson as Abi, poolAbi = poolAbiJson as Abi;
+const POOLS: { pool: Address; label: string }[] = [
+  { pool: CONTRACTS.pool, label: "Wicketgate main pool (every lane it serves)" },
+  ...(laneIndex.lanes as { rollupId: string; pool: string }[]).map((l) => ({ pool: l.pool as Address, label: `Lane for ${l.rollupId}` })),
+];
+const WITHDRAW_ASK_UQOR = 10_000n; // 0.01 QOR, returned with the position
+
+const enc32 = (v: Hex) => encodeAbiParameters([{ type: "bytes32" }], [v]);
+const read = <T,>(address: Address, abi: Abi, functionName: string, args: unknown[] = []) => client.readContract({ address, abi, functionName, args }) as Promise<T>;
+
+/** The per-pool secret for this round, from the backup seed: s, h = keccak(s), C = keccak(h). */
+async function keysFor(depositSeed: Uint8Array, pool: Address, round: bigint) {
+  const tag = new TextEncoder().encode(`wicketgate-lp-v1:${pool.toLowerCase()}:${round}:`);
+  const s = `0x${[...new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array([...tag, ...depositSeed])))].map((b) => b.toString(16).padStart(2, "0")).join("")}` as Hex;
+  const h = keccak256(enc32(s));
+  return { h, C: keccak256(enc32(h)) };
+}
+
+async function qorexSend(from: string, to: Address, uqor: bigint, memo: string) {
+  const n = getQorexNative();
+  if (!n) throw new Error("QoreX is not installed in this browser");
+  const msg = qorechainRegistry().encodeAsAny({ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: from, toAddress: hexToBech32(to, "qor"), amount: [{ denom: "uqor", amount: uqor.toString() }] } });
+  const r = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: msg.typeUrl, value: msg.value }], memo });
+  if (r.code !== 0) throw new Error(`The chain refused the transfer (code ${r.code}, transaction ${r.txHash})`);
+  return r.txHash;
+}
+
+export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: string }) {
+  const [pool, setPool] = useState<Address>(POOLS[0].pool);
+  const [amount, setAmount] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: React.ReactNode }>();
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<string>();
+  // you are your QoreX account: its native address, read as an EVM address, is where the money goes
+  const user = native ? (`0x${bech32ToHex(native).replace(/^0x/, "")}` as Address) : undefined;
+
+  const pos = useQuery({
+    queryKey: ["lp-position", user, pool],
+    enabled: !!user,
+    refetchInterval: 20_000,
+    queryFn: async () => {
+      const [shares, round, assets, total] = await Promise.all([
+        read<bigint>(BOX, boxAbi, "sharesOf", [user, pool]),
+        read<bigint>(BOX, boxAbi, "roundOf", [user, pool]),
+        read<bigint>(pool, poolAbi, "totalAssets"),
+        read<bigint>(pool, poolAbi, "totalShares"),
+      ]);
+      return { shares, round, valueWei: (shares * (assets + 1n)) / (total + 1_000_000n) };
+    },
+  });
+
+  useEffect(() => {
+    if (!pending) return;
+    const t = setInterval(async () => {
+      const r = await fetch(`/api/lp/${pending}`);
+      if (!r.ok) return;
+      const j = await r.json();
+      if (j.status === "done") { setPending(undefined); setMsg({ ok: true, text: <>Done on chain: <Hash value={j.txHash} /></> }); pos.refetch(); }
+      if (j.status === "failed") { setPending(undefined); setMsg({ ok: false, text: j.error }); }
+    }, 4000);
+    return () => clearInterval(t);
+  }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = async (action: "fund" | "withdraw") => {
+    setBusy(true);
+    setMsg(undefined);
+    try {
+      if (!native || !user) throw new Error("Connect QoreX first");
+      const round = pos.data?.round ?? (await read<bigint>(BOX, boxAbi, "roundOf", [user, pool]));
+      const { h, C } = await keysFor(keys.depositSeed, pool, round);
+      let uqor: bigint, slot: Address, tag: Hex;
+      if (action === "fund") {
+        const q = Number(amount);
+        if (!(q >= 1)) throw new Error("Add at least 1 QOR");
+        uqor = BigInt(Math.round(q * 1e6));
+        slot = await read<Address>(BOX, boxAbi, "depositSlot", [user, pool, C]);
+        tag = C;
+      } else {
+        if (!pos.data?.shares) throw new Error("You have nothing in this pool");
+        uqor = WITHDRAW_ASK_UQOR;
+        slot = await read<Address>(BOX, boxAbi, "withdrawSlot", [user, pool, h]);
+        tag = h;
+      }
+      setMsg({ ok: true, text: action === "fund" ? "QoreX will ask you to approve a plain transfer to your own deposit slot for this pool…" : "QoreX will ask you to approve a 0.01 QOR transfer to your own withdraw slot (it comes back with your position)…" });
+      const tx = await qorexSend(native, slot, uqor, action === "fund" ? "Wicketgate: add liquidity" : "Wicketgate: withdraw liquidity");
+      const r = await fetch("/api/lp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, user, pool, tag }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+      setPending(j.id);
+      setMsg({ ok: true, text: <>Transfer sent (<Hash value={tx} tx />). The box moves it {action === "fund" ? "into the pool" : "back to you"} within a minute.</> });
+      setAmount("");
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="grid" style={{ gap: 12 }}>
+      <p className="small muted" style={{ margin: 0 }}>
+        Earn a share of exit fees by backing a pool. QoreX signs only plain transfers; the LiquidityBox contract moves them in and out for you, and money only ever goes back to your QoreX address.
+      </p>
+      <div className="row">
+        <label className="small muted" htmlFor="lp-pool">Pool</label>
+        <select id="lp-pool" className="input" style={{ flex: "1 1 260px" }} value={pool} onChange={(e) => setPool(e.target.value as Address)}>
+          {POOLS.map((p) => <option key={p.pool} value={p.pool}>{p.label}</option>)}
+        </select>
+      </div>
+      <div className="small">
+        Your position: <strong>{pos.data ? `${qorFromWei(pos.data.valueWei, 4)} QOR` : "…"}</strong>
+      </div>
+      <div className="row">
+        <input className="input" inputMode="decimal" placeholder="QOR to add" aria-label="QOR to add" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ flex: "0 1 200px" }} />
+        <button className="btn" disabled={busy || !!pending || !amount} onClick={() => run("fund")}>{busy ? "Working…" : "Add liquidity"}</button>
+        <button className="btn ghost" disabled={busy || !!pending || !pos.data?.shares} onClick={() => run("withdraw")}>Withdraw everything</button>
+      </div>
+      {msg && <div className={`banner ${msg.ok ? "" : "bad"}`}><div className="small">{msg.text}</div></div>}
+    </div>
+  );
+}

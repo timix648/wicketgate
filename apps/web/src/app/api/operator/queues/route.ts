@@ -22,6 +22,8 @@ export async function GET(req: Request) {
       if (r.length) relay[id] = r.map(({ id: i, rollupId, tx }) => ({ id: i, rollupId, tx }));
       if (e.length) exits[id] = e.map(({ id: i, rollupId, sealed }) => ({ id: i, rollupId, sealed }));
     }
-    return json({ relay, exits });
+    // liquidity requests (LiquidityBox fundFor / withdrawFor) ride along when asked for
+    const lp = new URL(req.url).searchParams.get("lp") ? ((await store.pending("lp", "lp", 50)) as any[]).map(({ id, action, user, pool, tag, createdAt }) => ({ id, action, user, pool, tag, createdAt })) : [];
+    return json({ relay, exits, lp });
   });
 }

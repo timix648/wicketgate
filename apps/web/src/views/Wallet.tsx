@@ -12,6 +12,7 @@ import { ago, dateTime, qorFromUqor, qorFromWei } from "../lib/format";
 import { isPreconfPool, NET } from "../lib/config";
 import { depositThroughKey, qorexCannotShowDeposit } from "../lib/wallet/deposit";
 import { preconfStatus } from "../lib/wallet/actions";
+import { ProvideLiquidity } from "../components/ProvideLiquidity";
 import {
   connectNative,
   deposit,
@@ -211,6 +212,10 @@ export function Wallet() {
               native={native}
               update={update}
             />
+          </Section>
+
+          <Section n={5} title="Earn fees: provide liquidity">
+            <ProvideLiquidity keys={keys} native={native} />
           </Section>
 
           {record.exits.length > 0 && (

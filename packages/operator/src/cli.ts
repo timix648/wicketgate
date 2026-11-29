@@ -11,6 +11,10 @@
 import { account, type Role } from "@wicketgate/core/env";
 import { Operator } from "./operator.js";
 import { discoverRollups } from "@wicketgate/core/preconf-policy";
+import { readFileSync } from "node:fs";
+import type { Address } from "viem";
+import { DEPLOYMENTS_FILE } from "@wicketgate/core/env";
+import { artifact, closeWindow, openWindow, publicClient, walletFor, windowBudget, withAccountLock } from "@wicketgate/core/evm";
 
 function arg(name: string, fallback?: string) {
   const i = process.argv.indexOf(`--${name}`);
@@ -38,6 +42,45 @@ async function main() {
     await new Promise((r) => setTimeout(r, interval));
   }
 }
+/**
+ * LiquidityBox requests from the app: once the user's QoreX transfer has reached their slot, move it
+ * (fundFor) or pay the position back to them (withdrawFor). Anyone could make these calls; funds only
+ * ever go to the user. A request whose transfer never arrives fails after 30 minutes.
+ */
+async function liquidity(items: any[], me: any, url: string, token?: string) {
+  const dep = JSON.parse(readFileSync(new URL("liquiditybox.json", DEPLOYMENTS_FILE), "utf8"));
+  const box = dep.box as Address, abi = artifact("LiquidityBox").abi;
+  const done = (id: string, body: Record<string, unknown>) => fetch(`${url}/lp/done`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ id, ...body }) }).catch(() => undefined);
+  for (const it of items) {
+    const fn = it.action === "fund" ? "fundFor" : "withdrawFor";
+    const slot = (await publicClient.readContract({ address: box, abi, functionName: it.action === "fund" ? "depositSlot" : "withdrawSlot", args: [it.user, it.pool, it.tag] })) as Address;
+    if ((await publicClient.getBalance({ address: slot })) === 0n) {
+      if (Date.now() - Number(it.createdAt) > 30 * 60_000) await done(it.id, { status: "failed", error: "the transfer to your slot never arrived" });
+      continue; // QoreX's transfer not in a block yet
+    }
+    try {
+      await publicClient.simulateContract({ address: box, abi, functionName: fn, args: [it.user, it.pool, it.tag], account: me.evm } as any);
+    } catch (e: any) {
+      let c = e; while (c && !c.data?.errorName) c = c.cause;
+      const why = c?.data?.errorName ?? e?.shortMessage ?? "refused";
+      if (why === "NoLiquidity") continue; // the pool's liquidity is out on exits right now: try again later
+      await done(it.id, { status: "failed", error: `the box refuses this request (${why})` });
+      continue;
+    }
+    await withAccountLock(me, async () => {
+      await openWindow(me, { blocks: 300, maxTxs: 1, maxValueUqor: await windowBudget(1, 1_000_000n), allowedTargets: [box] });
+      try {
+        const hash = await walletFor(me).writeContract({ address: box, abi, functionName: fn, args: [it.user, it.pool, it.tag], gas: 900_000n } as any);
+        const rc = await publicClient.waitForTransactionReceipt({ hash });
+        await done(it.id, rc.status === "success" ? { status: "done", txHash: hash } : { status: "failed", txHash: hash, error: "the transaction reverted" });
+        console.log(`${new Date().toISOString()} liquidity ${it.action} for ${it.user}: ${rc.status} ${hash}`);
+      } finally {
+        await closeWindow(me);
+      }
+    });
+  }
+}
+
 /** Relay for every rollup with no operator of ours, polling the app once for all of them. */
 async function multiRelay() {
   const url = process.env.WICKETGATE_RELAY_URL, token = process.env.WICKETGATE_RELAY_TOKEN;
@@ -56,9 +99,10 @@ async function multiRelay() {
         lastDiscover = Date.now();
         console.log(`${new Date().toISOString()} serving ${ids.length} rollups: ${ids.join(", ")}`);
       }
-      const res = await fetch(`${url}/queues?rollupIds=${ids.map(encodeURIComponent).join(",")}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+      const res = await fetch(`${url}/queues?rollupIds=${ids.map(encodeURIComponent).join(",")}&lp=1`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
       if (!res.ok) throw new Error(`queues answered ${res.status}`);
-      const q = (await res.json()) as { relay: Record<string, any[]>; exits: Record<string, any[]> };
+      const q = (await res.json()) as { relay: Record<string, any[]>; exits: Record<string, any[]>; lp?: any[] };
+      if (q.lp?.length) await liquidity(q.lp, me, url, token).catch((e) => console.error(`liquidity: ${e?.shortMessage ?? e?.message ?? e}`));
       for (const id of new Set([...Object.keys(q.relay ?? {}), ...Object.keys(q.exits ?? {})])) {
         let op = ops.get(id);
         if (!op) { op = new Operator({ rollupId: id, me, relayUrl: url, relayToken: token, relayOnly: true, ...(sealAs ? { sealAs } : {}) }); ops.set(id, op); }

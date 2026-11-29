@@ -12,7 +12,7 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { getAddress, isAddress, type Address, type Hex } from "viem";
-import { account } from "@wicketgate/core/env";
+import { account, NET } from "@wicketgate/core/env";
 import { artifact, pqSign, publicClient } from "@wicketgate/core/evm";
 import { InboxFollower, preconfMessage, rollupKeyOf } from "@wicketgate/core/preconf";
 import { discoverRollups, ourSubmitterRollups, readiness, type Readiness } from "@wicketgate/core/preconf-policy";
@@ -25,6 +25,8 @@ const ROLLUPS = arg("rollup", "all")!;
 const STATUS_FILE = arg("status-file");
 /** 127.0.0.1 by default; 0.0.0.0 for a pre-confirmer that others reach (put it behind https). */
 const HOST = arg("host", "127.0.0.1")!;
+/** Rollups with a longer inbox are not followed: a replay lives in memory, and this server is shared. */
+const MAX_INBOX = Number(arg("max-inbox", "5000"));
 /** What the signers may have outstanding, unbatched, on one rollup we do not batch ourselves. */
 const PER_ROLLUP_CAP_UQOR = 4_000_000n;
 /** Accounts whose submitter bonds mean "we batch this rollup": the team's operators. */
@@ -51,7 +53,14 @@ async function main() {
     const fresh = all.filter((r) => !known.has(r.rollupId)).map((r) => r.rollupId);
     known = new Map(all.map((r) => [r.rollupId, r.challengeWindowSec]));
     if (fresh.length) { ours = await ourSubmitterRollups([...known.keys()], OUR_SUBMITTERS); log(`following ${known.size} rollups (new: ${fresh.join(", ")}); we batch ${[...ours].join(", ") || "none"}`); }
-    for (const [id, w] of known) ready.set(id, await readiness(id, w, ours.has(id)));
+    for (const [id, w] of known) {
+      let r = await readiness(id, w, ours.has(id));
+      if (r.ready) {
+        const head = await fetch(`${NET.rest}/qorechain/rdk/v1/inbox/${encodeURIComponent(id)}`).then((x) => x.json()).then((j: any) => Number(j?.inbox?.head_sequence ?? j?.head_sequence ?? 0), () => 0);
+        if (head > MAX_INBOX) r = { ...r, ready: false, reason: `inbox of ${head} entries is above this pre-confirmer's ${MAX_INBOX}-entry memory limit` };
+      }
+      ready.set(id, r);
+    }
     if (STATUS_FILE) {
       const tmp = `${STATUS_FILE}.tmp`;
       writeFileSync(tmp, JSON.stringify({ updatedAt: new Date().toISOString(), pool: POOL, capPerRollupQor: Number(PER_ROLLUP_CAP_UQOR) / 1e6, rollups: Object.fromEntries([...ready].map(([id, r]) => [id, r])) }, null, 1));
