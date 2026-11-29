@@ -684,9 +684,10 @@ function RouteTable({ options, best }: { options: RouteOption[]; best?: RouteOpt
   return (
     <div style={{ marginBottom: 10 }}>
       <div className="small" style={{ marginBottom: 6 }}>
-        <strong>{best ? <>Cheapest of {options.length} pool{options.length === 1 ? "" : "s"}: {best.label}, fee {qorFromWei(best.estimate.feeWei, 4)} QOR</> : "No pool can pay this exit right now"}</strong>
+        <strong>{best ? <>Paid by the {best.label.replace(/ \(0x[0-9a-f]+…\)$/i, "")}{best.kind === "preconf" ? ", seconds after posting" : ""} · fee {qorFromWei(best.estimate.feeWei, 4)} QOR</> : "No pool can pay this exit right now"}</strong>
       </div>
       {options.length > 1 && (
+        <More label="Why this pool">
         <div className="table-wrap">
           <table>
             <thead><tr><th>Pool</th><th className="num">Fee</th><th className="num">You receive</th><th>Can pay now</th></tr></thead>
@@ -702,6 +703,8 @@ function RouteTable({ options, best }: { options: RouteOption[]; best?: RouteOpt
             </tbody>
           </table>
         </div>
+        <p className="small muted" style={{ margin: "6px 0 0" }}>Chosen for you: the fastest pool that can pay, then the cheapest. Nothing to pick.</p>
+        </More>
       )}
     </div>
   );

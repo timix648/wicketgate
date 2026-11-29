@@ -79,7 +79,7 @@ export function Demo() {
         {err && <div className="banner warn" style={{ marginTop: 10 }}><div className="small">{err}</div></div>}
         {id && (
           <ol className="timeline" style={{ marginTop: 16 }}>
-            {step(!!s.routed, "Routed to the cheapest pool that can pay", s.routed && <>{s.routed.label}, fee {s.routed.feeQor} QOR (of {s.routed.options?.length} pools: {s.routed.options?.map((o: any) => `${o.label} ${o.feeQor}`).join(", ")})</>)}
+            {step(!!s.routed, "Routed to the fastest pool that can pay", s.routed && <>{s.routed.label}, fee {s.routed.feeQor} QOR</>)}
             {step(!!s.posted, "Withdrawal signed and posted to the rollup inbox", s.posted && <>0.5 QOR to an exit address of that pool · <a href={txLink(s.posted.tx)} target="_blank" rel="noreferrer" className="mono">{short(s.posted.tx)}</a></>, s.posted?.at)}
             {pre ? (
               <>

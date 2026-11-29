@@ -109,7 +109,7 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   await page.getByRole("tab", { name: "Withdraw instantly" }).click();
   await page.getByLabel("Amount in QOR").fill("2");
   await expect(page.getByText("You receive").first()).toBeVisible({ timeout: 60_000 }); // fee and payout read from the pool
-  await expect(page.getByText(/^Cheapest of \d+ pools?:/)).toBeVisible(); // the routed choice is shown before signing
+  await expect(page.getByText(/^Paid by the /)).toBeVisible(); // the routed choice is shown before signing
   await page.getByRole("button", { name: "Withdraw instantly" }).click();
   await expect(page.getByText(/Queued for an instant exit to/)).toBeVisible();
   // every step is shown, including the sealing to the operator's ML-KEM-1024 key
