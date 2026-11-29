@@ -41,7 +41,7 @@ export function Lanes() {
         </More>
       </div>
 
-      {q.data       {q.data && <div className="section"><RequestLane served={new Set(rows.map((r) => r.rollupId))} /></div>}      {q.data && <div className="section"><RequestLane served={new Set(rows.map((r) => r.rollupId))} /></div> {q.data && <div className="section"><RequestLane served={new Set(rows.map((r) => r.rollupId))} /></div>}
+      {q.data && <div className="section"><RequestLane served={new Set(rows.map((r) => r.rollupId))} /></div>}
 
       <div className="grid stats">
         <Stat label="Lanes" value={q.data ? rows.length : "…"} sub={`${outside} run by a separate test provider (our team, separate ML-DSA-87 keys); anyone can open more`} />
