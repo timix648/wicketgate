@@ -9,6 +9,7 @@ import type { Address } from "viem";
 import { feedAccount, type RollupFeed } from "../lib/feed";
 import { useAllRollups, useLanes } from "../lib/queries";
 import { ago, dateTime, qorFromUqor, qorFromWei } from "../lib/format";
+import { isPreconfPool } from "../lib/config";
 import {
   connectNative,
   deposit,
@@ -580,7 +581,7 @@ function Actions(props: {
       <p className="small muted" style={{ margin: 0 }}>
         {tab === "deposit" && <>From your QoreX wallet into <span className="mono">{rollupId}</span>. QoreX shows the transaction and signs it with your post-quantum key. Minimum 1 QOR.</>}
         {tab === "send" && <>To another rollup account on <span className="mono">{rollupId}</span>, signed with your rollup key. Nothing to sign in QoreX.</>}
-        {tab === "withdraw" && <>Out of <span className="mono">{rollupId}</span> to your EVM address, paid by the pool about a minute after the watchers verify the batch, instead of waiting for the challenge window.</>}
+        {tab === "withdraw" && <>Out of <span className="mono">{rollupId}</span> to your EVM address. Where the pre-confirmation pool serves the rollup it pays seconds after posting, before any batch; otherwise a pool pays about a minute after the watchers verify the batch. Either way you skip the challenge window.</>}
       </p>
       {tab === "send" && <input className="input" placeholder="Recipient rollup account id (64 hex characters)" value={to} onChange={(e) => setTo(e.target.value)} spellCheck={false} />}
       <div className="row">
@@ -604,7 +605,7 @@ function Actions(props: {
               <dt>Fee</dt><dd>{qorFromWei(estimate.data.feeWei, 6)} QOR ({Number(estimate.data.feeBps) / 100}%{estimate.data.tipWei > 0n && <> plus a {qorFromWei(estimate.data.tipWei, 4)} QOR execution fee</>})</dd>
               <dt>Paid to</dt><dd>{evm ? <Hash value={evm} /> : "your EVM address, once connected"}</dd>
               {estimate.data.blocker && <><dt>Cannot exit</dt><dd style={{ color: "var(--bad)" }}>{estimate.data.blocker}</dd></>}
-              <dt>Before payment</dt><dd className="muted">The exact figure is fixed once the watchers confirm the batch carrying your withdrawal, and is shown below.</dd>
+              <dt>Before payment</dt><dd className="muted">{chosen?.kind === "preconf" ? "Fixed now: the pre-confirmation pool pays exactly this once two pre-confirmers have seen your withdrawal in the inbox." : "The exact figure is fixed once the watchers confirm the batch carrying your withdrawal, and is shown below."}</dd>
             </dl>
             </>
           ) : null}
@@ -756,10 +757,11 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
   );
   const paid = exitQ.data?.status === "paid";
   const failed = exitQ.data?.status === "failed";
+  const pre = isPreconfPool(exit.pool);
   const quote = useQuery({
     queryKey: ["quote", exit.rollupId, batch?.index, exit.amountUqor],
     queryFn: () => quoteExit(exit.rollupId, batch!.index, BigInt(exit.amountUqor), exit.pool),
-    enabled: !!batch && !paid && !failed,
+    enabled: !!batch && !paid && !failed && !pre,
     refetchInterval: 20_000,
   });
 
@@ -779,32 +781,53 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
         <LiveClock from={exit.createdAt} stopped={paid || failed} />
       </div>
       {paid && <div className="paid-burst" aria-hidden="true"><i /><i /><i /></div>}
+      {pre ? (
+        <ol className="timeline live-steps" style={{ ["--reached" as string]: paid ? 3 : rs === "posted" ? 1 : 0 }}>
+          <Step state={rs === "posted" ? "done" : rs === "failed" ? "bad" : exit.relayId ? "now" : "wait"} title={rs === "posted" ? "Posted to the rollup" : rs === "failed" ? "The relay could not post it" : "Waiting for the relay to post it"}>
+            {relayQ.data?.txHash && <Hash value={relayQ.data.txHash} tx />}
+            {relayQ.data?.error}
+          </Step>
+          <Step state={paid ? "done" : failed ? "bad" : rs === "posted" ? "now" : "wait"} title={paid ? "Vouched for by two bonded pre-confirmers" : "Two pre-confirmers replaying the inbox"}>
+            Each replays the rollup&apos;s inbox itself and signs the entry with ML-DSA-87; their bonds pay if they are wrong.
+          </Step>
+          <Step state={paid ? "done" : failed ? "bad" : "wait"} title={paid ? (batch ? "Paid to your EVM address" : "Paid, and no batch exists yet") : failed ? "Not paid instantly" : "Paid by the pre-confirmation pool"}>
+            {exitQ.data?.txHash && <Hash value={exitQ.data.txHash} />}
+            {failed && <>{exitQ.data?.error} Keep your backup: it holds this exit&apos;s salt.</>}
+          </Step>
+          {paid && batch && (
+            <Step state="done" title={`Batched afterwards, in batch ${batch.index}`}>
+              <Link href={`/r/${exit.rollupId}/${batch.index}`}>{dateTime(batch.submittedTime * 1000)}</Link> · the payout did not wait for it
+            </Step>
+          )}
+        </ol>
+      ) : (
       <ol className="timeline live-steps" style={{ ["--reached" as string]: reached }}>
-        <Step state={rs === "posted" ? "done" : rs === "failed" ? "bad" : exit.relayId ? "now" : "wait"} title={rs === "posted" ? "Posted to the rollup" : rs === "failed" ? "The relay could not post it" : "Waiting for the relay to post it"}>
-          {relayQ.data?.txHash && <Hash value={relayQ.data.txHash} tx />}
-          {relayQ.data?.error}
-        </Step>
-        <Step state={batch ? "done" : rs === "posted" ? "now" : "wait"} title={batch ? `Batched in batch ${batch.index}` : "Waiting for a submitter to batch it"}>
-          {batch && <Link href={`/r/${exit.rollupId}/${batch.index}`}>{dateTime(batch.submittedTime * 1000)}</Link>}
-        </Step>
-        <Step state={!batch ? "wait" : verified ? (confirmed ? "done" : "now") : "bad"} title={!batch ? "Verified by the watchers" : !verified ? "The watchers found this batch wrong" : confirmed ? `Verified by ${batch.pool!.watchers.length} watchers` : "Watchers re-executing and attesting"}>
-          {quote.data && !paid && (
-            <>
-              {quote.data.text}
-              {quote.data.ok && <> · you receive {qorFromWei(quote.data.payoutWei, 6)} QOR</>}
-            </>
-          )}
-        </Step>
-        <Step state={paid ? "done" : failed ? "bad" : confirmed ? "now" : "wait"} title={paid ? "Paid to your EVM address" : failed ? "Not paid instantly" : "Paid by the exit relay"}>
-          {exitQ.data?.txHash && <Hash value={exitQ.data.txHash} />}
-          {paid && exitQ.data?.exitAddr && (
-            exitQ.data.exitAddr.toLowerCase() === exit.exitAddr.toLowerCase()
-              ? <> · paid against <Hash value={exitQ.data.exitAddr} />, the exit address saved in this browser</>
-              : <span style={{ color: "var(--bad)" }}> · the operator reports exit address <Hash value={exitQ.data.exitAddr} />, not the one saved here (<Hash value={exit.exitAddr} />)</span>
-          )}
-          {failed && <>{exitQ.data?.error} The money is still yours: after the batch is final it is collected to your address (<code>sweepToBeneficiary</code>). Keep your backup: it holds this exit&apos;s salt.</>}
-        </Step>
-      </ol>
+          <Step state={rs === "posted" ? "done" : rs === "failed" ? "bad" : exit.relayId ? "now" : "wait"} title={rs === "posted" ? "Posted to the rollup" : rs === "failed" ? "The relay could not post it" : "Waiting for the relay to post it"}>
+            {relayQ.data?.txHash && <Hash value={relayQ.data.txHash} tx />}
+            {relayQ.data?.error}
+          </Step>
+          <Step state={batch ? "done" : rs === "posted" ? "now" : "wait"} title={batch ? `Batched in batch ${batch.index}` : "Waiting for a submitter to batch it"}>
+            {batch && <Link href={`/r/${exit.rollupId}/${batch.index}`}>{dateTime(batch.submittedTime * 1000)}</Link>}
+          </Step>
+          <Step state={!batch ? "wait" : verified ? (confirmed ? "done" : "now") : "bad"} title={!batch ? "Verified by the watchers" : !verified ? "The watchers found this batch wrong" : confirmed ? `Verified by ${batch.pool!.watchers.length} watchers` : "Watchers re-executing and attesting"}>
+            {quote.data && !paid && (
+              <>
+                {quote.data.text}
+                {quote.data.ok && <> · you receive {qorFromWei(quote.data.payoutWei, 6)} QOR</>}
+              </>
+            )}
+          </Step>
+          <Step state={paid ? "done" : failed ? "bad" : confirmed ? "now" : "wait"} title={paid ? "Paid to your EVM address" : failed ? "Not paid instantly" : "Paid by the exit relay"}>
+            {exitQ.data?.txHash && <Hash value={exitQ.data.txHash} />}
+            {paid && exitQ.data?.exitAddr && (
+              exitQ.data.exitAddr.toLowerCase() === exit.exitAddr.toLowerCase()
+                ? <> · paid against <Hash value={exitQ.data.exitAddr} />, the exit address saved in this browser</>
+                : <span style={{ color: "var(--bad)" }}> · the operator reports exit address <Hash value={exitQ.data.exitAddr} />, not the one saved here (<Hash value={exit.exitAddr} />)</span>
+            )}
+            {failed && <>{exitQ.data?.error} The money is still yours: after the batch is final it is collected to your address (<code>sweepToBeneficiary</code>). Keep your backup: it holds this exit&apos;s salt.</>}
+          </Step>
+        </ol>
+      )}
       {paid && exitQ.data?.txHash && (
         <p className="live-follow"><Link href={`/follow/${exitQ.data.txHash}`} className="text-link">Follow this exit, step by step →</Link></p>
       )}

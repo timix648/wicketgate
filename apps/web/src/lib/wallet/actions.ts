@@ -8,9 +8,10 @@ import { getQorexNative, hasCapability, QOREX_DOWNLOAD_URLS, type QorexSignAndBr
 import { hexToBytes, keccak256, ripemd160, sha256, toHex, type Abi, type Address, type Hex } from "viem";
 import poolAbiJson from "@wicketgate/core/abi/ExitPool.json";
 import hubAbiJson from "@wicketgate/core/abi/LaneHub.json";
+import preconfAbiJson from "@wicketgate/core/abi/PreconfPool.json";
 import { LANE_HUB } from "../lanes";
 import { client } from "../chain";
-import { CONTRACTS, NET } from "../config";
+import { CONTRACTS, NET, PRECONF } from "../config";
 import { toHexStr, type Unlocked } from "./vault";
 import { EXIT_OPERATOR, sealExitRequest } from "@wicketgate/core/sealed-exit";
 import type { RecipientCard } from "@qorechain/qoreseal";
@@ -225,6 +226,22 @@ export interface RouteOption {
   pool: Address;
   label: string;
   estimate: ExitEstimate;
+  /** "preconf": paid by PreconfPool before any batch; "batch": once the watchers confirm the batch. */
+  kind?: "preconf" | "batch";
+}
+
+/** PreconfPool's fee and limits for an exit of this size (it pays before any batch, so no batch checks). */
+export async function estimatePreconf(amountUqor: bigint): Promise<ExitEstimate> {
+  const abi = preconfAbiJson as Abi;
+  const rd = <T>(functionName: string) => client.readContract({ address: PRECONF.pool, abi, functionName }) as Promise<T>;
+  const [bps, liquidity, max] = await Promise.all([rd<number>("feeBps"), rd<bigint>("liquidity"), rd<bigint>("maxPayoutWei")]);
+  const amountWei = amountUqor * WEI_PER_UQOR;
+  const feeWei = (amountWei * BigInt(bps)) / 10_000n;
+  const payoutWei = amountWei - feeWei;
+  let blocker: string | undefined;
+  if (amountWei > max) blocker = `The pre-confirmation pool pays at most ${Number(max) / 1e18} QOR in one exit`;
+  else if (payoutWei > liquidity) blocker = QUOTE_STATUS[8].text;
+  return { feeWei, payoutWei, feeBps: BigInt(bps), tipWei: 0n, blocker, paused: false };
 }
 
 /**
@@ -243,8 +260,17 @@ export async function routeExit(rollupId: string, amountUqor: bigint): Promise<{
   } catch {
     // no hub reachable: the main pool alone
   }
-  const options = await Promise.all(candidates.map(async (c) => ({ ...c, estimate: await estimateExit(rollupId, amountUqor, c.pool) })));
-  options.sort((a, b) => Number(!!a.estimate.blocker) - Number(!!b.estimate.blocker) || (a.estimate.feeWei < b.estimate.feeWei ? -1 : a.estimate.feeWei > b.estimate.feeWei ? 1 : 0));
+  const options: RouteOption[] = await Promise.all(candidates.map(async (c) => ({ ...c, kind: "batch" as const, estimate: await estimateExit(rollupId, amountUqor, c.pool) })));
+  // the pre-confirmation pool, where it serves this rollup: paid seconds after posting, before any batch.
+  // Preferred whenever it can pay; it is also the cheapest (no keeper tip, since it settles itself).
+  if (PRECONF.rollups.includes(rollupId)) {
+    try {
+      options.unshift({ pool: PRECONF.pool, label: "Pre-confirmation pool", kind: "preconf", estimate: await estimatePreconf(amountUqor) });
+    } catch {
+      // unreachable: the batch-confirmed pools alone
+    }
+  }
+  options.sort((a, b) => Number(!!a.estimate.blocker) - Number(!!b.estimate.blocker) || Number(b.kind === "preconf") - Number(a.kind === "preconf") || (a.estimate.feeWei < b.estimate.feeWei ? -1 : a.estimate.feeWei > b.estimate.feeWei ? 1 : 0));
   return { best: options.find((o) => !o.estimate.blocker), options };
 }
 

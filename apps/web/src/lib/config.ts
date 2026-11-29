@@ -1,6 +1,7 @@
 // Where the board reads from. Everything here is public: no keys, no accounts.
 import deployments from "../../../../deployments/diana.json";
 import laneIndex from "../../../../deployments/lanes/index.json";
+import preconfDep from "../../../../deployments/preconf.json";
 import type { Address } from "viem";
 
 export const NET = {
@@ -105,3 +106,15 @@ export const KNOWN_WATCHERS: Record<string, { name: string; note: string; reader
 export function watcherName(addr: string): string | undefined {
   return KNOWN_WATCHERS[addr.toLowerCase()]?.name;
 }
+
+/**
+ * PreconfPool: pays a withdrawal that two bonded pre-confirmers vouch for, seconds after it is
+ * posted and before any batch exists. Its pre-confirmers replay these rollups' inboxes.
+ */
+export const PRECONF = {
+  pool: preconfDep.pool as Address,
+  deployBlock: BigInt(preconfDep.block),
+  signers: preconfDep.signers.map((s) => s.evm as Address),
+  rollups: ["wicketgate-pay"],
+};
+export const isPreconfPool = (pool?: string) => !!pool && pool.toLowerCase() === PRECONF.pool.toLowerCase();

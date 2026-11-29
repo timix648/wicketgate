@@ -47,6 +47,12 @@ export interface OperatorConfig {
   relayUrl?: string;
   relayToken?: string;
   log?: (m: string) => void;
+  /** Only drain the app's queues: no batches, no settlement (another operator does those). */
+  relayOnly?: boolean;
+  /** The exit operator whose ML-KEM key opens sealed requests, when it is not `me` (it sends nothing). */
+  sealAs?: UnifiedAccount;
+  /** Pre-confirmers to ask for signatures (default: the two on this server). */
+  preconfSigners?: string[];
 }
 
 const ZERO = `0x${"00".repeat(32)}` as Hex;
@@ -64,6 +70,7 @@ const EXIT_REFUSALS: Record<string, string> = {
   ZeroAmount: "nothing to exit",
 };
 const POOL = artifact("ExitPool").abi;
+const PP = artifact("PreconfPool").abi;
 /** A withdrawals root as comparable hex; an empty root (no withdrawals) is "". */
 const wroot = (r: Uint8Array | string | undefined) => {
   const h = (typeof r === "string" ? r : r ? bytesToHex(r) : "").replace(/^0x/, "").toLowerCase();
@@ -81,12 +88,19 @@ export class Operator {
   private lastQueuePoll = 0;
   /** The exit operator's QoreSeal keys (ADMIN_A, index 1: the key in the chain's KEM registry). */
   private sealKeys?: SealKeyPair;
+  /** PreconfPool, if deployed: it pays a withdrawal two bonded pre-confirmers vouch for, before any batch. */
+  private preconf?: Address;
+  private signers: string[];
 
   constructor(private cfg: OperatorConfig) {
     this.log = cfg.log ?? ((m) => console.log(`${new Date().toISOString()} [${cfg.rollupId}] ${m}`));
     this.pool = JSON.parse(readFileSync(DEPLOYMENTS_FILE, "utf8")).pool;
-    if (cfg.relayUrl && cfg.me.cosmos === EXIT_OPERATOR.address && cfg.me.mnemonic) {
-      const keys = deriveSealKeys({ mnemonic: cfg.me.mnemonic, index: 1 });
+    const pf = new URL("preconf.json", DEPLOYMENTS_FILE);
+    if (existsSync(pf)) this.preconf = JSON.parse(readFileSync(pf, "utf8")).pool as Address;
+    this.signers = cfg.preconfSigners ?? (process.env.WICKETGATE_PRECONF_SIGNERS ?? "http://127.0.0.1:8791,http://127.0.0.1:8792").split(",");
+    const opener = cfg.sealAs ?? cfg.me;
+    if (cfg.relayUrl && opener.cosmos === EXIT_OPERATOR.address && opener.mnemonic) {
+      const keys = deriveSealKeys({ mnemonic: opener.mnemonic, index: 1 });
       if (mlkemFingerprint(keys.mlkemPublicKey) === EXIT_OPERATOR.mlkemKeySha3) this.sealKeys = keys;
       else this.log("exit relay: this key is not the pinned exit-operator key; sealed exit requests will stay queued");
     }
@@ -105,6 +119,7 @@ export class Operator {
       await this.relay().catch((e) => this.log(`relay: ${e?.message ?? e}`));
       await this.exitRelay().catch((e) => this.log(`exit relay: ${e?.shortMessage ?? e?.message ?? e}`));
     }
+    if (this.cfg.relayOnly) return;
     const state = await this.rebuild();
     await this.batch(state.ledger).catch((e) => this.log(`batch: ${e?.message ?? e}`));
     await this.keeper(state.finalized).catch((e) => this.log(`keeper: ${e?.shortMessage ?? e?.message ?? e}`));
@@ -203,6 +218,7 @@ export class Operator {
   /** Pools that can pay `rollupId`: Wicketgate's own, then every LaneHub lane for it. */
   private async candidatePools(rollupId: string): Promise<Address[]> {
     const out: Address[] = [this.pool];
+    if (this.preconf) out.push(this.preconf);
     try {
       const hub = JSON.parse(readFileSync(new URL("lanehub.json", DEPLOYMENTS_FILE), "utf8")).hub as Address;
       const lanes = (await publicClient.readContract({ address: hub, abi: artifact("LaneHub").abi, functionName: "lanesOf", args: [keccak256(toHex(rollupId))] })) as any[];
@@ -262,6 +278,10 @@ export class Operator {
         await done(it.id, { status: "failed", error: "malformed request: beneficiary, salt or amountUqor" });
         continue;
       }
+      if (this.preconf && it.pool === this.preconf) {
+        await this.preconfExit(it, done).catch((e) => this.log(`exit relay: ${it.id} pre-confirmation: ${e?.shortMessage ?? e?.message ?? e}`));
+        continue;
+      }
       const exitAddr = ((await publicClient.readContract({ address: it.pool, abi: POOL, functionName: "exitAddressFor", args: [it.beneficiary, it.salt] })) as string).toLowerCase();
       // the batch that carries this withdrawal, re-executed and matching
       let found: { b: any; w: any } | undefined;
@@ -302,6 +322,50 @@ export class Operator {
             await done(r.id, { status: "failed", error: String(e?.shortMessage ?? e?.message ?? e).slice(0, 200) });
           }
         }
+      } finally {
+        await closeWindow(me);
+      }
+    });
+  }
+
+  /**
+   * An exit bound to PreconfPool: ask both pre-confirmers to vouch for the withdrawal (each replays the
+   * inbox itself), then take the payout. Until the withdrawal is in the inbox they answer 404 and the
+   * item stays queued; a refusal for any other reason fails it, and the money still reaches the
+   * beneficiary through claimUnconfirmed once its batch finalises.
+   */
+  private async preconfExit(it: { id: string; beneficiary: string; salt: string; amountUqor: string }, done: (id: string, body: Record<string, unknown>) => Promise<unknown>) {
+    const { rollupId, me } = this.cfg;
+    const pool = this.preconf!;
+    const exitAddr = (await publicClient.readContract({ address: pool, abi: PP, functionName: "exitAddressFor", args: [it.beneficiary, it.salt] })) as Address;
+    const taken = (await publicClient.readContract({ address: pool, abi: PP, functionName: "preconfOfExit", args: [exitAddr] })) as Hex;
+    if (taken !== ZERO) return done(it.id, { status: "failed", error: "this exit was already pre-confirmed or collected" });
+    const deadline = Math.floor(Date.now() / 1000) + 4 * 3600; // the batch finalises ~85 min after it is submitted
+    const body = JSON.stringify({ rollupId, beneficiary: it.beneficiary, salt: it.salt, amountUqor: it.amountUqor, deadline });
+    const sigs = await Promise.all(this.signers.map(async (u) => {
+      const res = await fetch(`${u}/sign`, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(20_000) });
+      return { code: res.status, j: (await res.json().catch(() => ({}))) as any };
+    }));
+    if (sigs.some((s) => s.code === 404)) return; // not in the inbox yet: keep it queued
+    const bad = sigs.find((s) => s.code !== 200);
+    if (bad) return done(it.id, { status: "failed", error: `a pre-confirmer refused (${bad.j.error ?? bad.code}); the withdrawal is collected for you with claimUnconfirmed once its batch finalises` });
+    const [a, b] = sigs.map((s) => s.j);
+    if (a.inboxIndex !== b.inboxIndex) return done(it.id, { status: "failed", error: "the pre-confirmers disagree on the inbox entry" });
+    const terms = { rollupKey: keccak256(toHex(rollupId)), inboxIndex: BigInt(a.inboxIndex), beneficiary: it.beneficiary, amountUqor: BigInt(it.amountUqor), salt: it.salt, deadline: BigInt(deadline) };
+    const args = [terms, a.signer, a.signature, b.signer, b.signature];
+    try {
+      await publicClient.simulateContract({ address: pool, abi: PP, functionName: "pay", args, account: me.evm as Address } as any);
+    } catch (e: any) {
+      let c = e; while (c && !c.data?.errorName) c = c.cause;
+      return done(it.id, { status: "failed", error: `the pre-confirmation pool refuses this exit (${c?.data?.errorName ?? e?.shortMessage ?? "unknown"}); it is collected for you with claimUnconfirmed once its batch finalises` });
+    }
+    await withAccountLock(me, async () => {
+      await openWindow(me, { blocks: 300, maxTxs: 1, maxValueUqor: await windowBudget(1, 1_500_000n), allowedTargets: [pool] });
+      try {
+        const hash = await walletFor(me).writeContract({ address: pool, abi: PP, functionName: "pay", args, gas: 1_500_000n } as any);
+        const rc = await publicClient.waitForTransactionReceipt({ hash });
+        await done(it.id, rc.status === "success" ? { status: "paid", txHash: hash, exitAddr } : { status: "failed", txHash: hash, error: "the pre-confirmed payout reverted" });
+        this.log(`exit relay: ${it.id} pre-confirmed (inbox ${a.inboxIndex}) and paid before any batch: ${rc.status} ${hash}`);
       } finally {
         await closeWindow(me);
       }

@@ -14,6 +14,8 @@ import { artifact, getEventsChunked, publicClient } from "@wicketgate/core/evm";
 const ROOT = new URL("../../../", import.meta.url);
 const dep = (f: string) => JSON.parse(readFileSync(new URL(`deployments/${f}`, ROOT), "utf8"));
 const MAIN = dep("diana.json"), HUB = dep("lanehub.json"), VAULT = dep("agentvault.json");
+const PRECONF = (() => { try { return dep("preconf.json"); } catch { return undefined; } })();
+const PRECONF_ROLLUPS = ["wicketgate-pay"]; // the rollups its pre-confirmers replay
 const P = artifact("ExitPool").abi, H = artifact("LaneHub").abi, AV = artifact("AgentVault").abi;
 const FEED = "https://raw.githubusercontent.com/timix648/wicketgate-feed/main";
 const qor = (wei: bigint) => Number(wei) / 1e18;
@@ -51,7 +53,13 @@ server.registerTool("wicketgate_quote_exit", {
 }, async ({ rollupId, amountQor }) => {
   const key = keccak256(toHex(rollupId));
   const wei = BigInt(Math.round(amountQor * 1e6)) * 10n ** 12n;
-  const opts = [];
+  const opts: { pool: Address; label: string; feeQor: number; payoutQor: number; canPayNow: boolean; paidWhen?: string }[] = [];
+  if (PRECONF && PRECONF_ROLLUPS.includes(rollupId)) {
+    const PP = artifact("PreconfPool").abi;
+    const [liq, bps, max] = await Promise.all([read<bigint>(PRECONF.pool, "liquidity", [], PP), read<number>(PRECONF.pool, "feeBps", [], PP), read<bigint>(PRECONF.pool, "maxPayoutWei", [], PP)]);
+    const fee = (wei * BigInt(bps)) / 10000n;
+    opts.push({ pool: PRECONF.pool, label: "Pre-confirmation pool (two bonded pre-confirmers, ML-DSA-87)", feeQor: qor(fee), payoutQor: qor(wei - fee), canPayNow: wei <= max && wei - fee <= liq, paidWhen: "seconds after the withdrawal is posted, before any batch" });
+  }
   for (const p of await pools()) {
     if (p.rollupId && p.rollupId !== rollupId) continue;
     const lane = await read<any[]>(p.pool, "lanes", [key]);
@@ -59,7 +67,7 @@ server.registerTool("wicketgate_quote_exit", {
     const [bps, risk, idle, paused] = await Promise.all([read<bigint>(p.pool, "feeBpsFor", [key, wei]), read<any[]>(p.pool, "risk", [key]), read<bigint>(p.pool, "idleLiquidity"), read<boolean>(p.pool, "paused")]);
     const fee = (wei * bps) / 10000n + BigInt(risk[4]);
     const canPay = !paused && fee < wei && wei - fee <= idle && (BigInt(risk[2]) === 0n || wei <= BigInt(risk[2]));
-    opts.push({ pool: p.pool, label: p.label, feeQor: qor(fee), payoutQor: qor(wei - fee), canPayNow: canPay });
+    opts.push({ pool: p.pool, label: p.label, feeQor: qor(fee), payoutQor: qor(wei - fee), canPayNow: canPay, paidWhen: "once watchers confirm the batch that carries it" });
   }
   opts.sort((a, b) => Number(b.canPayNow) - Number(a.canPayNow) || a.feeQor - b.feeQor);
   return ok({ rollupId, amountQor, best: opts.find((o) => o.canPayNow) ?? null, options: opts });

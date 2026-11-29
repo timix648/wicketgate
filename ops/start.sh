@@ -50,3 +50,6 @@ start wicketgate-demo "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/r
 start wicketgate-preconf-1 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.ts --as PRECONF_1 --port 8791" preconf-1
 start wicketgate-preconf-2 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.ts --as PRECONF_2 --port 8792" preconf-2
 start wicketgate-preconf-keeper "$ROOT/packages/scripts" "npx tsx src/preconf-keeper.ts --interval 30" preconf-keeper
+# The private preview's queues (wallet posts and exits), served from PRECONF_2 so it never shares a
+# transaction sequence with op-pay; ADMIN_A's ML-KEM key opens the sealed requests and sends nothing.
+start wicketgate-op-private "$ROOT/packages/operator" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; WICKETGATE_RELAY_URL=https://wicketgate-private.vercel.app/api/operator npx tsx src/cli.ts --rollup wicketgate-pay --as PRECONF_2 --relay-only --seal-as ADMIN_A --interval 10" op-private
