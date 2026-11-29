@@ -208,8 +208,14 @@ async function drips() {
   }
 }
 
+// the app's API sits behind Vercel's firewall, which challenges a server that polls it too often
+// (it did on 29 Nov): test-fund requests are read every 30 s, demo jobs every 5 s as before
+let lastDrip = 0;
 for (;;) {
-  await drips().catch((e) => log(`drip poll failed: ${e?.message ?? e}`));
+  if (Date.now() - lastDrip >= 30_000) {
+    lastDrip = Date.now();
+    await drips().catch((e) => log(`drip poll failed: ${e?.message ?? e}`));
+  }
   try {
     const jobs = (await (await fetch(`${RELAY}/demo/pending`, { headers: H })).json()) as { id: string }[];
     for (const j of jobs) {
