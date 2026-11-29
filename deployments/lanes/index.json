@@ -41,6 +41,12 @@
       "pool": "0x13b7b7516D3604C5C3d7B762A633ae823158e1B8",
       "registry": "0xf422D3fB06a65413cD6ed9cb19F6a15F32C1b28e",
       "deployBlock": 10786398
+    },
+    {
+      "rollupId": "sdiqt-1",
+      "pool": "0x649237cbAD02F9C2009B6812bb4bE403110fd6AC",
+      "registry": "0x171a20889DebF88e1d9AdD69432b078360A183F0",
+      "deployBlock": 10984801
     }
   ]
 }
