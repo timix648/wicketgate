@@ -224,5 +224,5 @@ for (;;) {
   } catch (e: any) {
     log(`poll failed: ${e?.message ?? e}`);
   }
-  await sleep(5000);
+  await sleep(8000); // demo jobs every 8 s: with the other pollers this stays under what the app's firewall tolerated
 }

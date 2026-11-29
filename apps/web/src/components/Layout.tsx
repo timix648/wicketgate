@@ -67,6 +67,8 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/r", label: "Rollups", hint: "Every rollup and batch, re-executed" },
       { href: "/watchers", label: "Watchers", hint: "Who vouches for batches, with what stake" },
       { href: "/lanes", label: "Lanes", hint: "Instant-exit pools, one per rollup" },
+      { href: "/preconf", label: "Pre-confirmers", hint: "Paid before the batch exists, backed by bonds" },
+      { href: "/agent", label: "AI agent", hint: "Moves liquidity where exits need it, ML-DSA-87 signed" },
       { href: "/pool", label: "Pool", hint: "Liquidity behind the main lane" },
       { href: "/alerts", label: "Alerts", hint: "Signed, sealed fraud alerts for any rollup" },
     ],

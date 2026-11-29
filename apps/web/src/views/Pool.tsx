@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
@@ -129,6 +131,10 @@ export function Pool() {
           <Stat label="Share value since the first deposit" value={growth === undefined ? "…" : `${growth >= 0 ? "+" : ""}${num(growth, 3)}%`} sub={`pool v${LIVE.version}`} source={{ label: "Deposited / Withdrawn events: table below", href: "#share-history" }} />
         </div>
       )}
+      <p className="small muted" style={{ marginTop: 12 }}>
+        This is the main pool. Lanes have their own pools on <Link href="/lanes" className="text-link">Lanes</Link>, and the pool that pays before any batch exists is on{" "}
+        <Link href="/preconf" className="text-link">Pre-confirmers</Link>.
+      </p>
 
       <div className="section grid two">
         <div className="card">
@@ -156,8 +162,12 @@ export function Pool() {
         </div>
         <div className="card">
           <h2 className="h3-size">Add or remove liquidity</h2>
-          <p className="small muted" style={{ marginTop: 0 }}>
-            Both are EVM transactions from your own address. QoreX signs these for accounts imported from MetaMask; with any other account the button says so.
+          <p className="small" style={{ marginTop: 0 }}>
+            <strong>Any QoreX account:</strong> use <Link href="/wallet" className="text-link">Wallet → Earn fees</Link>. One QoreX approval of a plain transfer adds liquidity to
+            this pool or any lane, and only you can take it back out (LiquidityBox).
+          </p>
+          <p className="small muted">
+            Or directly here, as EVM transactions from your own address: QoreX signs these for accounts imported from MetaMask; with any other account the button says so.
           </p>
           <div className="row">
             <input className="input" inputMode="decimal" placeholder="QOR to deposit" aria-label="QOR to deposit" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ flex: "0 1 180px" }} />

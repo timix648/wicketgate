@@ -13,6 +13,11 @@
     {
       "evm": "0x877f8F2A2661e2666dd51271b3f0D83618532A80",
       "cosmos": "qor1salc723xv83xvmw4zfcm8uxcxcv9x25q4u5vsf"
+    },
+    {
+      "evm": "0xc7A7Aeb25cCC42b26b0317bc9a9dc4e982fb2957",
+      "cosmos": "qor1c7n6avjue3pty6crz77f48wyaxp0k22h962sgn",
+      "joined": "preconf-join.ts, 29 Nov"
     }
   ],
   "deployedAt": "2026-11-28T23:52:04.129Z",

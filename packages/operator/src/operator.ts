@@ -57,7 +57,9 @@ export interface OperatorConfig {
 }
 
 const ZERO = `0x${"00".repeat(32)}` as Hex;
-const QUEUE_POLL_MS = Number(process.env.WICKETGATE_QUEUE_POLL_S ?? 60) * 1000;
+// one combined request (/queues) covers posts and exits, so the queue is read every 15 s; the app's
+// firewall throttles servers that poll it often, and this keeps the total below what it tolerated
+const QUEUE_POLL_MS = Number(process.env.WICKETGATE_QUEUE_POLL_S ?? 15) * 1000;
 /** Plain reasons for the app when the pool refuses an exit. */
 const EXIT_REFUSALS: Record<string, string> = {
   TooLate: "the batch's window closed before the exit could be taken; collect with sweepToBeneficiary after the batch finalises",
@@ -117,8 +119,13 @@ export class Operator {
     // the app's queues live on a free-tier store: read them once a minute, not every round
     if (Date.now() - this.lastQueuePoll >= QUEUE_POLL_MS) {
       this.lastQueuePoll = Date.now();
-      await this.relay().catch((e) => this.log(`relay: ${e?.message ?? e}`));
-      await this.exitRelay().catch((e) => this.log(`exit relay: ${e?.shortMessage ?? e?.message ?? e}`));
+      const both = await this.readQueues().catch(() => undefined);
+      if (both) await this.drain(both.relay, both.exits);
+      else {
+        // an app without the combined route: the two queues one by one
+        await this.relay().catch((e) => this.log(`relay: ${e?.message ?? e}`));
+        await this.exitRelay().catch((e) => this.log(`exit relay: ${e?.shortMessage ?? e?.message ?? e}`));
+      }
     }
     if (this.cfg.relayOnly) return;
     const state = await this.rebuild();
@@ -191,6 +198,17 @@ export class Operator {
     const msg = submitBatchMsg({ ...plan.input, sequencer: me.cosmos, ...(anchorSignature ? { anchorSignature } : {}) } as any);
     const r = await sendNative(me, [msg], { gas: 2_000_000 });
     this.log(`submitted batch ${plan.input.batchIndex} (inbox to ${plan.input.inboxEnd}, ${plan.result.withdrawals.length} withdrawals${anchorSignature ? ", anchored" : ""}): ${explorerTx(r.transactionHash)}`);
+  }
+
+  /** Both of this rollup's queues in one request (GET {url}/queues), or undefined if the app has no such route. */
+  private async readQueues(): Promise<{ relay: any[]; exits: any[] } | undefined> {
+    const { relayUrl, relayToken, rollupId } = this.cfg;
+    if (!relayUrl) return { relay: [], exits: [] };
+    const res = await fetch(`${relayUrl}/queues?rollupIds=${encodeURIComponent(rollupId)}`, { headers: relayToken ? { authorization: `Bearer ${relayToken}` } : {} });
+    if (res.status === 404) return undefined;
+    if (!res.ok) throw new Error(`queues answered ${res.status}`);
+    const j = (await res.json()) as { relay?: Record<string, any[]>; exits?: Record<string, any[]> };
+    return { relay: j.relay?.[rollupId] ?? [], exits: j.exits?.[rollupId] ?? [] };
   }
 
   /**
