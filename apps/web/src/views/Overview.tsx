@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRef } from "react";
 import { isCaught, isWrong, type RollupFeed } from "../lib/feed";
 import { deriveExits, type LiveExit } from "../lib/events";
-import { useAllRollups, useBatchKeyMap, useEvents, useFraudSummary, useLaneEvents, useMetrics } from "../lib/queries";
+import { useAllRollups, useBatchKeyMap, useEvents, useFraudSummary, useLaneEvents, useMetrics, usePreconfs } from "../lib/queries";
+import type { PreconfExit } from "../lib/preconf";
 import { METRICS_SOURCE, repoFile } from "../lib/config";
 import { ago, dateTime, num } from "../lib/format";
 import { featured } from "../lib/trace";
@@ -41,6 +42,7 @@ export function Overview() {
   const metrics = useMetrics();
   const { rollups, isLoading, error } = useAllRollups();
   const live = useLiveExits();
+  const pre = usePreconfs();
   const m = metrics.data;
 
   return (
@@ -58,7 +60,7 @@ export function Overview() {
             <Link href="/demo" className="text-link">Try one, no wallet needed</Link>
           </div>
         </div>
-        <Paid rows={live.rows} loading={live.loading} error={live.error} m={m} />
+        <Paid rows={live.rows} pre={pre.exits} loading={live.loading} error={live.error} m={m} />
       </section>
       <WatchersOnline />
 
@@ -125,22 +127,29 @@ function Waves() {
 
 type ExitRow = ReturnType<typeof useLiveExits>["rows"][number];
 
-function Paid({ rows, loading, error, m }: { rows: ExitRow[]; loading: boolean; error: unknown; m: Metrics }) {
+function Paid({ rows, pre, loading, error, m }: { rows: ExitRow[]; pre: PreconfExit[]; loading: boolean; error: unknown; m: Metrics }) {
   if (error) return <ErrorBox error={error} />;
   if (loading) return <Loading lines={3} />;
-  const timed = rows.filter((r) => r.x.time).sort((a, b) => a.x.time! - b.x.time!);
+  // every exit paid early: batch-confirmed pools and lanes, plus the pre-confirmation pool
+  const points = [
+    ...rows.filter((r) => r.x.time).map((r) => ({ t: r.x.time!, wei: r.x.amountWei })),
+    ...pre.filter((p) => p.time).map((p) => ({ t: p.time!, wei: p.paidWei })),
+  ].sort((a, b) => a.t - b.t);
   let total = 0n;
-  const pts = timed.map((r) => ((total += r.x.amountWei), { t: r.x.time!, v: Number(total) / 1e18 }));
+  const pts = points.map((p) => ((total += p.wei), { t: p.t, v: Number(total) / 1e18 }));
   const secs = median(rows.map((r) => r.secs).filter((s): s is number => s !== undefined)) ?? m?.speed.medianSecondsFromBatchPostedToPaid;
-  const repaid = rows.filter(({ x }) => x.status === "settled" || x.status === "recovered").length;
-  const last = rows[0]?.x.time;
+  const repaid = rows.filter(({ x }) => x.status === "settled" || x.status === "recovered").length + pre.filter((p) => p.status === "settled").length;
+  const count = rows.length + pre.length;
+  const open = pre.filter((p) => p.status === "open").length;
+  const last = points.length ? points[points.length - 1].t : undefined;
   return (
     <div className="paid" aria-label="QOR paid out instantly">
       <div className="big"><CountUp value={Math.round(Number(total) / 1e18)} /><small>QOR</small></div>
       <p className="under">
-        paid out instantly by the pools live now, in <b><CountUp value={rows.length} /> exits</b>
-        {secs !== undefined && <>, median <b>{num(secs, 0)} s</b></>}.{" "}
-        {repaid === rows.length ? "The chain repaid every one." : `${repaid} repaid by the chain so far.`}
+        paid out instantly by the pools live now, in <b><CountUp value={count} /> exits</b>
+        {pre.length > 0 && <>: <b>{pre.length}</b> pre-confirmed, paid seconds after posting before any batch existed</>}
+        {secs !== undefined && <>; batch-confirmed ones median <b>{num(secs, 0)} s</b></>}.{" "}
+        {repaid + open === count ? (open ? `The chain repaid every one so far (${open} awaiting their batch).` : "The chain repaid every one.") : `${repaid} repaid by the chain so far.`}
         {last && <> Last one {ago(last * 1000)}.</>}
       </p>
       <Sparkline pts={pts} />
@@ -215,7 +224,8 @@ function WaysBars({ m, live }: { m: NonNullable<Metrics>; live: ExitRow[] }) {
   const MAX = Math.log10(7 * 86_400);
   const width = (secs: number) => `${Math.max(3, (Math.log10(Math.max(secs, 1)) / MAX) * 100)}%`;
   const rows = [
-    { cls: "fast", what: "Wicketgate", how: "pays once two watchers sign", secs: fast, time: <>{num(fast, 0)}<small>s</small></> },
+    { cls: "fast", what: "Wicketgate, pre-confirmed", how: "two bonded signers vouch before any batch (6 to 15 s measured)", secs: 10, time: <>~10<small>s</small></> },
+    { cls: "fast", what: "Wicketgate, batch-confirmed", how: "pays once two watchers sign the batch", secs: fast, time: <>{num(fast, 0)}<small>s</small></> },
     { cls: "", what: "Normal, testnet", how: "waits out the 1 hour window", secs: m.speed.medianNormalPathSeconds, time: <>{num(m.speed.medianNormalPathSeconds / 60, 0)}<small>min</small></> },
     { cls: "", what: "Normal, chain default", how: "the 7 day window most rollups keep", secs: 7 * 86_400, time: <>7<small>days</small></> },
   ];
@@ -237,7 +247,7 @@ function WaysBars({ m, live }: { m: NonNullable<Metrics>; live: ExitRow[] }) {
         </div>
         <span />
       </div>
-      <p className="ways-foot">Bars on a log scale; on a normal one the instant exit would be invisible. About {num((7 * 86_400) / fast, 0)} times faster than the default.</p>
+      <p className="ways-foot">Bars on a log scale; on a normal one the instant exit would be invisible. Pre-confirmed exits are about {num((7 * 86_400) / 10, 0)} times faster than the default; batch-confirmed about {num((7 * 86_400) / fast, 0)} times.</p>
     </div>
   );
 }
