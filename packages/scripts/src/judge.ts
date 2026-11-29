@@ -107,7 +107,7 @@ async function main() {
 
   await check("requirements", "4b. Watchtower speed: a forged batch rejected one or two blocks after it landed", async () => {
     const cases = [
-      { what: "organiser's Workshop 4 forgery (DAB0S)", tx: "E5CA77A792210EA7D5D8F75457D122A3C01572035ADC32B1E63631AA133A8FA9", rollup: "qday-w4-zvtdw", batch: 1 },
+      { what: "organiser's Workshop 4 forgery (Wicketgate 6)", tx: "E5CA77A792210EA7D5D8F75457D122A3C01572035ADC32B1E63631AA133A8FA9", rollup: "qday-w4-zvtdw", batch: 1 },
       { what: "staged forgery on wicketgate-pay batch 39 (W5)", tx: "17C74405745690F27DB5B0225C3B0EA447EF19D3674F03B1D3E1B15FA8E4545D", rollup: "wicketgate-pay", batch: 39 },
     ];
     const out: string[] = [];
@@ -152,9 +152,9 @@ async function main() {
       const pq = (await rest(`/qorechain/pqc/v1/account/${addr}`)).account ?? {};
       const good = active && pq.possession_proven === true;
       ok &&= good;
-      out.push(`${name} ${good ? "✓" : "✗"}`);
+      out.push(`${name === "DAB0S" ? "Wicketgate 6" : name.replace(/^W(\d)$/, "Wicketgate $1")} ${good ? "✓" : "✗"}`);
     }
-    return { ok, detail: `${out.join(", ")} (DAB0S runs on @da-b0s's own server)`, source: `${SITE}/watchers` };
+    return { ok, detail: `${out.join(", ")} (Wicketgate 6 runs on its own server)`, source: `${SITE}/watchers` };
   });
 
   await check("more", "Attestations: watchers' ML-DSA-87 signatures verified on chain by the pqcVerify precompile inside ExitPool", async () => {

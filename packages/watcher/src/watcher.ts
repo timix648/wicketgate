@@ -853,10 +853,10 @@ let teamNames: Map<string, string> | undefined;
 async function teamWatcherName(address: string): Promise<string | undefined> {
   if (!teamNames) {
     // team watchers whose keys live on other machines (their key never comes here)
-    teamNames = new Map([["qor1ratyegj6gxuvdaqjzh7f7x2ufs5f5rgmpu79vw", "DAB0S"]]);
+    teamNames = new Map([["qor1ratyegj6gxuvdaqjzh7f7x2ufs5f5rgmpu79vw", "Wicketgate 6"]]);
     for (const role of ["W1", "W2", "W3", "W4", "W5"]) {
       try {
-        teamNames.set((await account(role)).cosmos, role);
+        teamNames.set((await account(role)).cosmos, `Wicketgate ${role.slice(1)}`);
       } catch {}
     }
   }
