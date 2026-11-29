@@ -6,7 +6,7 @@
 // this test, so it never reaches Redis or the team's operator; chain reads go to the public testnet.
 import { expect, test, type Page } from "@playwright/test";
 import { createQorexMock } from "@qorechain/qorex-wallet-mock";
-import { decodeQledgerTx, hexToBech32, verifyQledgerTx } from "@qorechain/rdk";
+import { bech32ToHex, decodeQledgerTx, hexToBech32, verifyQledgerTx } from "@qorechain/rdk";
 
 const PASSPHRASE = "e2e-test-passphrase";
 const ROLLUP = "wicketgate-pay";
@@ -64,7 +64,7 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   const dialog = page.getByRole("dialog");
   // The QoreX entry from @qorechain/qorex-rainbowkit (not the auto-discovered "QoreX (mock)" one).
   await dialog.getByText("QoreX", { exact: true }).click();
-  await expect(shown(page, addresses.evm)).toBeVisible();
+  await expect(shown(page, addresses.native)).toBeVisible(); // exits pay this account, so the money shows in QoreX
   await expect(shown(page, addresses.native)).toBeVisible();
 
   // ---- 2. create the rollup account (fresh random seed, encrypted in IndexedDB)
@@ -137,7 +137,8 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   expect(Object.keys(exitBodies[0]).sort()).toEqual(["rollupId", "sealed"]);
   expect(exitBodies[0].rollupId).toBe(ROLLUP);
   expect(exitBodies[0].sealed).toMatch(/^qoreseal:/);
-  for (const secret of [addresses.evm.slice(2), exit.salt.slice(2)]) expect(exitBodies[0].sealed.toLowerCase()).not.toContain(secret.toLowerCase());
+  const payTo = bech32ToHex(addresses.native).replace(/^0x/, "");
+  for (const secret of [payTo, exit.salt.slice(2)]) expect(exitBodies[0].sealed.toLowerCase()).not.toContain(secret.toLowerCase());
   expect(after.nextNonce[ROLLUP]).toBe("1");
 
   // "What the server saw" shows exactly the body /api/exit received

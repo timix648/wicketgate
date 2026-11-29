@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
+import { bech32ToHex } from "@qorechain/rdk";
 import type { Address } from "viem";
 import { feedAccount, type RollupFeed } from "../lib/feed";
 import { useAllRollups, useLanes } from "../lib/queries";
@@ -70,6 +71,10 @@ export function Wallet() {
   const { address: evm, isConnected } = useAccount();
   const [native, setNative] = useState<string>();
   const [nativeError, setNativeError] = useState<string>();
+  // Instant exits pay the user's own QoreX account, read as an EVM address (same 20 bytes, same balance),
+  // so the money shows in QoreX and the moves after it (IBC, swap, pay a request) spend it. The EVM
+  // address QoreX gives a site is a separate account, used only until the native address is known.
+  const payTo: Address | undefined = native ? (`0x${bech32ToHex(native).replace(/^0x/, "")}` as Address) : evm;
   const [hasQorex, setHasQorex] = useState<boolean>();
 
   const [records, setRecords] = useState<VaultRecord[]>();
@@ -160,10 +165,8 @@ export function Wallet() {
         </div>
         {isConnected && (
           <dl className="kv small" style={{ marginTop: 12 }}>
-            <dt>EVM address</dt>
-            <dd>{evm && <Hash value={evm} full />} <span className="muted">(instant exits pay here)</span></dd>
-            <dt>Native address</dt>
-            <dd>{native ? <Hash value={native} full /> : nativeError ? <span style={{ color: "var(--bad)" }}>{nativeError}</span> : "…"} <span className="muted">(signs deposits)</span></dd>
+            <dt>Your QoreX account</dt>
+            <dd>{native ? <Hash value={native} full /> : nativeError ? <span style={{ color: "var(--bad)" }}>{nativeError}</span> : "…"} <span className="muted">(signs deposits; instant exits pay here, so the money shows in QoreX)</span></dd>
           </dl>
         )}
       </Section>
@@ -208,7 +211,7 @@ export function Wallet() {
               keys={keys}
               rollupId={rollupId}
               feed={feed}
-              evm={evm}
+              evm={payTo}
               native={native}
               update={update}
             />
@@ -527,7 +530,7 @@ function Actions(props: {
   };
 
   const doWithdraw = async () => {
-    if (!evm) throw new Error("Connect QoreX first: the instant exit pays your EVM address");
+    if (!evm) throw new Error("Connect QoreX first: the instant exit pays your QoreX account");
     if (!uqor || uqor <= 0n) throw new Error("Enter an amount");
     setLastSealed(undefined);
     const st = newStages();
@@ -647,7 +650,7 @@ function Actions(props: {
             <dl className="kv">
               <dt>You receive</dt><dd><strong>{qorFromWei(estimate.data.payoutWei, 6)} QOR</strong></dd>
               <dt>Fee</dt><dd>{qorFromWei(estimate.data.feeWei, 6)} QOR ({Number(estimate.data.feeBps) / 100}%{estimate.data.tipWei > 0n && <> plus a {qorFromWei(estimate.data.tipWei, 4)} QOR execution fee</>})</dd>
-              <dt>Paid to</dt><dd>{evm ? <Hash value={evm} /> : "your EVM address, once connected"}</dd>
+              <dt>Paid to</dt><dd>{evm ? <><Hash value={evm} /> <span className="muted">(your QoreX account)</span></> : "your QoreX account, once connected"}</dd>
               {estimate.data.blocker && <><dt>Cannot exit</dt><dd style={{ color: "var(--bad)" }}>{estimate.data.blocker}</dd></>}
               <dt>Before payment</dt><dd className="muted">{chosen?.kind === "preconf" ? "Fixed now: the pre-confirmation pool pays exactly this once two pre-confirmers have seen your withdrawal in the inbox." : "The exact figure is fixed once the watchers confirm the batch carrying your withdrawal, and is shown below."}</dd>
             </dl>
