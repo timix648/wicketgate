@@ -44,7 +44,13 @@ import {
 import { Hash, Loading, Pill } from "../components/ui";
 
 const DEFAULT_ROLLUP = "wicketgate-pay";
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** QoreX refuses to sign for a chain other than the one it is set to; say how to switch it. */
+function plainQorexError(m: string): string {
+  if (/does not match the active network qorechain-vladi/.test(m))
+    return "QoreX is on mainnet. Wicketgate runs on testnet: in QoreX, tap the version number at the bottom seven times to turn on Developer mode, choose Switch to testnet (diana), then try again.";
+  return m;
+}
+const errText = (e: unknown) => plainQorexError(e instanceof Error ? e.message : String(e));
 
 export function Wallet() {
   const { address: evm, isConnected } = useAccount();
