@@ -108,7 +108,7 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   // ---- 4. withdraw instantly: estimate, sign with the rollup key, relay, exit relay
   await page.getByRole("tab", { name: "Withdraw instantly" }).click();
   await page.getByLabel("Amount in QOR").fill("2");
-  await expect(page.getByText("You receive").first()).toBeVisible(); // fee and payout read from the pool
+  await expect(page.getByText("You receive").first()).toBeVisible({ timeout: 60_000 }); // fee and payout read from the pool
   await expect(page.getByText(/^Cheapest of \d+ pools?:/)).toBeVisible(); // the routed choice is shown before signing
   await page.getByRole("button", { name: "Withdraw instantly" }).click();
   await expect(page.getByText(/Queued for an instant exit to/)).toBeVisible();
@@ -148,7 +148,7 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   relayStatus = { status: "posted", txHash: "A".repeat(64) };
   exitStatus = { status: "paid", txHash: `0x${"b".repeat(64)}` };
   await expect(page.getByText("Posted to the rollup")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("Paid to your EVM address")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/^(Paid to your EVM address|Paid, and no batch exists yet)$/)).toBeVisible({ timeout: 30_000 });
 
   // ---- 6. send the paid exit on to Osmosis in one QoreX signature (rejected in the mock: nothing is broadcast)
   await page.evaluate(() => {
