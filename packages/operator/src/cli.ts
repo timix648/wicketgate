@@ -28,7 +28,9 @@ async function main() {
   const me = await account((arg("as", "ADMIN_A") as Role));
   const sealAs = arg("seal-as");
   const op = new Operator({
-    rollupId, me, relayUrl: process.env.WICKETGATE_RELAY_URL, relayToken: process.env.WICKETGATE_RELAY_TOKEN,
+    // --no-queues: batch only, and leave the app's queues to the relay-only process, whose rounds never
+    // wait on re-reading the rollup's batches (a round here can take a minute under the public API's limits)
+    rollupId, me, relayUrl: process.argv.includes("--no-queues") ? undefined : process.env.WICKETGATE_RELAY_URL, relayToken: process.env.WICKETGATE_RELAY_TOKEN,
     relayOnly: process.argv.includes("--relay-only"),
     ...(sealAs ? { sealAs: await account(sealAs as Role) } : {}),
   });
@@ -89,6 +91,10 @@ async function multiRelay() {
   const sealAs = arg("seal-as") ? await account(arg("seal-as") as Role) : undefined;
   const skip = new Set((arg("skip", "") ?? "").split(",").filter(Boolean));
   const interval = Number(arg("interval", "30")) * 1000;
+  // while visitors are active, read the queues every few seconds; when idle, every `interval`, which
+  // keeps the queue store's free allowance
+  const hotEvery = Number(arg("hot-interval", "4")) * 1000;
+  let lastWork = 0;
   const ops = new Map<string, Operator>();
   let ids: string[] = [], lastDiscover = 0;
   console.log(`wicketgate relay for every rollup without our operator, as ${me.cosmos}; skipping ${[...skip].join(", ") || "none"}`);
@@ -102,6 +108,7 @@ async function multiRelay() {
       const res = await fetch(`${url}/queues?rollupIds=${ids.map(encodeURIComponent).join(",")}&lp=1`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
       if (!res.ok) throw new Error(`queues answered ${res.status}`);
       const q = (await res.json()) as { relay: Record<string, any[]>; exits: Record<string, any[]>; lp?: any[] };
+      if (q.lp?.length || Object.keys(q.relay ?? {}).length || Object.keys(q.exits ?? {}).length) lastWork = Date.now();
       if (q.lp?.length) await liquidity(q.lp, me, url, token).catch((e) => console.error(`liquidity: ${e?.shortMessage ?? e?.message ?? e}`));
       for (const id of new Set([...Object.keys(q.relay ?? {}), ...Object.keys(q.exits ?? {})])) {
         let op = ops.get(id);
@@ -111,7 +118,7 @@ async function multiRelay() {
     } catch (e: any) {
       console.error(`${new Date().toISOString()} relay poll failed: ${e?.message ?? e}`);
     }
-    await new Promise((r) => setTimeout(r, interval));
+    await new Promise((r) => setTimeout(r, Date.now() - lastWork < 10 * 60_000 ? hotEvery : interval));
   }
 }
 

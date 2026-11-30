@@ -30,7 +30,7 @@ start wicketgate-w2     "$ROOT/packages/watcher"  "WICKETGATE_MIN_GAP_MS=400 npx
 # W5 runs the independent reader (payloads recovered by their committed hash), so a bug in the RDK
 # reader that W1 and W2 use cannot blind every watcher. With three watchers, quorum 2 survives one being down.
 start wicketgate-w5     "$ROOT/packages/watcher"  "WICKETGATE_MIN_GAP_MS=400 npx tsx src/cli.ts --mode challenge --reader independent --as W5 --rollup $ROLLUPS --interval 30 --feed $HOME/.wicketgate/feed-w5" w5
-start wicketgate-op-pay "$ROOT/packages/operator" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; WICKETGATE_ALERTS=1 WICKETGATE_ALERT_ENV=/opt/opportunity-hunter/.env npx tsx src/cli.ts --rollup wicketgate-pay --interval 20" op-pay
+start wicketgate-op-pay "$ROOT/packages/operator" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; WICKETGATE_ALERTS=1 WICKETGATE_ALERT_ENV=/opt/opportunity-hunter/.env npx tsx src/cli.ts --rollup wicketgate-pay --interval 20 --no-queues" op-pay
 start wicketgate-op-e2e "$ROOT/packages/operator" "npx tsx src/cli.ts --rollup rdk-v328-e2e-mwd5v89d --interval 20" op-e2e
 start wicketgate-op-vigil "$ROOT/packages/operator" "npx tsx src/cli.ts --rollup vigil-1 --interval 30" op-vigil   # not bonded there: only pays out and settles withdrawals behind our advances
 start wicketgate-op-vigilpay "$ROOT/packages/operator" "npx tsx src/cli.ts --rollup vigil-pay-1 --interval 30" op-vigilpay   # likewise for vigil-pay-1 (another team's rollup)
@@ -61,6 +61,6 @@ start wicketgate-preconf-3 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.
 start wicketgate-preconf-keeper "$ROOT/packages/scripts" "npx tsx src/preconf-keeper.ts --interval 30" preconf-keeper
 # Relay for every rollup without an operator of ours (posts users' transactions, pays their exits),
 # polling the app once for all of them; sealed requests open with ADMIN_A's ML-KEM key.
-start wicketgate-relay-all "$ROOT/packages/operator" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/cli.ts --rollup all --relay-only --seal-as ADMIN_A --as PRECONF_2 --skip wicketgate-pay --interval 15" relay-all
+start wicketgate-relay-all "$ROOT/packages/operator" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/cli.ts --rollup all --relay-only --seal-as ADMIN_A --as PRECONF_2 --interval 20 --hot-interval 4" relay-all
 # Lanes visitors request on /lanes: checks the rollup, opens the lane, stakes two watchers.
 start wicketgate-lane-desk "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/lane-desk.ts" lane-desk
