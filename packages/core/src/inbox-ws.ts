@@ -2,8 +2,9 @@
 // so followers read the chain's REST API only when something happened instead of polling it (the
 // public endpoint limits each server's requests). Reconnects by itself, with backoff.
 import { NET } from "./env.js";
+import { inboxEntriesFromWs, type WsInboxEntry } from "./ws-entries.js";
 
-export function onInboxActivity(cb: (rollupIds: Set<string>) => void, log: (m: string) => void = () => {}) {
+export function onInboxActivity(cb: (rollupIds: Set<string>, entries: WsInboxEntry[]) => void, log: (m: string) => void = () => {}) {
   const url = process.env.QORE_RPC_WS ?? `${NET.rpc.replace(/^http/, "ws")}/websocket`;
   let backoff = 2000;
   const connect = () => {
@@ -16,9 +17,10 @@ export function onInboxActivity(cb: (rollupIds: Set<string>) => void, log: (m: s
     };
     ws.onmessage = (m) => {
       try {
-        const ev = JSON.parse(String(m.data)).result?.events ?? {};
+        const result = JSON.parse(String(m.data)).result;
+        const ev = result?.events ?? {};
         const ids = new Set<string>([...(ev["rdk_data_posted.rollup_id"] ?? []), ...(ev["rdk_rollup_deposit.rollup_id"] ?? [])]);
-        if (ids.size) cb(ids);
+        if (ids.size) cb(ids, inboxEntriesFromWs(result));
       } catch {}
     };
     // reconnect exactly once per socket, however it ends

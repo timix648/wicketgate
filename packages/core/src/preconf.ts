@@ -103,7 +103,52 @@ export class InboxFollower {
       this.acc = qledgerAccumulate({ chainId: NET.chainId, rollupId: this.rollupId, from: this.seq, accFrom: this.acc, entries } as any);
       this.seq = to;
     }
+    for (const k of [...this.pendingWs.keys()]) if (k <= this.seq) this.pendingWs.delete(k);
     return head;
+  }
+
+  /** Entries seen on the websocket that are not replayed yet, by inbox sequence. */
+  private pendingWs = new Map<number, { entry: any; inboxAcc?: string }>();
+
+  /**
+   * Replay entries delivered by the chain's websocket, with no REST read. Only the run of entries
+   * that follows straight on from what is replayed is applied, and only if it reproduces the chain's
+   * own inbox accumulator (carried by the last entry's event); returns false when there is a gap or a
+   * mismatch, so the caller reads the chain instead (catchUp). Never throws.
+   */
+  ingest(items: { rollupId: string; seq: number; entry: any; inboxAcc?: string }[]): boolean {
+    try {
+      for (const it of items) if (it.rollupId === this.rollupId && it.seq > this.seq) this.pendingWs.set(it.seq, { entry: it.entry, inboxAcc: it.inboxAcc });
+      if (this.catching) return false; // a chain read is replaying right now: keep these for after it
+      const run: { entry: any; inboxAcc?: string }[] = [];
+      for (let n = this.seq + 1; this.pendingWs.has(n); n++) run.push(this.pendingWs.get(n)!);
+      if (!run.length) return this.pendingWs.size === 0;
+      // the accumulator must match at the end of the run (find the last entry that carries one)
+      let upto = run.length;
+      while (upto > 0 && !run[upto - 1].inboxAcc) upto--;
+      if (!upto) return false;
+      const entries = run.slice(0, upto).map((r) => r.entry);
+      const acc = qledgerAccumulate({ chainId: NET.chainId, rollupId: this.rollupId, from: this.seq, accFrom: this.acc, entries } as any);
+      const want = String(run[upto - 1].inboxAcc).replace(/^0x/, "").toLowerCase();
+      if (toHex(acc as any).replace(/^0x/, "").toLowerCase() !== want && Buffer.from(acc as any).toString("base64") !== run[upto - 1].inboxAcc) return false;
+      const env = { chainId: NET.chainId, rollupId: this.rollupId };
+      entries.forEach((e: any, k: number) => {
+        const r = executeQledger(env, this.ledger, [e]);
+        this.rootAt.set(this.seq + k + 1, toHex(r.stateRoot));
+        if (Number(e.height) > this.lastHeight) this.lastHeight = Number(e.height);
+        for (const w of r.withdrawals) {
+          const evm = recipientAddress(w.recipient);
+          if (evm) this.withdrawals.push({ inboxIndex: this.seq + k + 1, height: Number(e.height), recipientEvm: evm, amountUqor: w.amount, raw: w });
+          else this.others.push({ inboxIndex: this.seq + k + 1, raw: w });
+        }
+      });
+      for (let n = this.seq + 1; n <= this.seq + upto; n++) this.pendingWs.delete(n);
+      this.acc = acc;
+      this.seq += upto;
+      return upto === run.length && this.pendingWs.size === 0;
+    } catch {
+      return false;
+    }
   }
 
   /** The inbox head on the chain, without replaying. */

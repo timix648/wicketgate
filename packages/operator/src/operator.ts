@@ -81,6 +81,8 @@ const wroot = (r: Uint8Array | string | undefined) => {
 };
 const hex = (v: Uint8Array | string) => `0x${(typeof v === "string" ? v : bytesToHex(v)).replace(/^0x/, "").toLowerCase()}` as Hex;
 
+type PreconfReady = { it: { id: string; beneficiary: string; salt: string; amountUqor: string }; args: unknown[]; exitAddr: Address; inboxIndex: number; failCollect: (body: Record<string, unknown>) => Promise<void> };
+
 export class Operator {
   private rest = robustRest(new RestClient(NET.rest, { fetch: politeFetch as any }));
   private entryCache = new Map<string, any[]>();
@@ -230,19 +232,35 @@ export class Operator {
       if (!res.ok) throw new Error(`queue answered ${res.status}`);
       items = (await res.json()) as { id: string; rollupId: string; tx: string }[];
     }
+    const report = (body: Record<string, unknown>) => fetch(`${relayUrl}/done`, { method: "POST", headers, body: JSON.stringify(body) });
+    // check each one, then post up to 20 in one transaction, in queue order (a batch waits for one
+    // block instead of one block per withdrawal); if a batch is refused, post its items one by one
+    const valid: { id: string; bytes: Uint8Array }[] = [];
     for (const it of items) {
-      let done: Record<string, unknown> = { id: it.id };
+      const bytes = hexToBytes(it.tx);
+      const tx = decodeQledgerTx(bytes);
+      if (!tx || !verifyQledgerTx(tx, NET.chainId, rollupId) || bytes.length > 6144) await report({ id: it.id, error: "not a valid signed ledger transaction for this rollup" });
+      else valid.push({ id: it.id, bytes });
+    }
+    const post = (group: typeof valid) => sendNative(me, group.map((g) => postRollupDataMsg({ poster: me.cosmos, rollupId, data: g.bytes })), { gas: 250_000 * group.length + 450_000 });
+    for (let i = 0; i < valid.length; i += 20) {
+      const group = valid.slice(i, i + 20);
       try {
-        const bytes = hexToBytes(it.tx);
-        const tx = decodeQledgerTx(bytes);
-        if (!tx || !verifyQledgerTx(tx, NET.chainId, rollupId) || bytes.length > 6144) throw new Error("not a valid signed ledger transaction for this rollup");
-        const r = await sendNative(me, [postRollupDataMsg({ poster: me.cosmos, rollupId, data: bytes })], { gas: 700_000 });
-        done = { ...done, txHash: r.transactionHash };
-        this.log(`relayed ${it.id}: ${explorerTx(r.transactionHash)}`);
+        const r = await post(group);
+        this.log(`relayed ${group.length} in one transaction: ${explorerTx(r.transactionHash)}`);
+        for (const g of group) await report({ id: g.id, txHash: r.transactionHash });
       } catch (e: any) {
-        done = { ...done, error: String(e?.message ?? e) };
+        if (group.length > 1) this.log(`relay: a batch of ${group.length} was refused (${String(e?.message ?? e).slice(0, 120)}); posting them one by one`);
+        for (const g of group) {
+          try {
+            const r = group.length > 1 ? await post([g]) : (() => { throw e; })();
+            this.log(`relayed ${g.id}: ${explorerTx(r.transactionHash)}`);
+            await report({ id: g.id, txHash: r.transactionHash });
+          } catch (e2: any) {
+            await report({ id: g.id, error: String(e2?.message ?? e2) });
+          }
+        }
       }
-      await fetch(`${relayUrl}/done`, { method: "POST", headers, body: JSON.stringify(done) });
     }
   }
 
@@ -307,15 +325,13 @@ export class Operator {
     const feed = await this.rollupFeed();
     const rollupKey = keccak256(toHex(rollupId));
     const ready: { id: string; args: unknown[]; exitAddr: string; pool: Address; it: { id: string; beneficiary: string; salt: string; amountUqor: string; pool: Address } }[] = [];
+    const preconfItems: typeof items = [];
     for (const it of items) {
       if (!isAddress(it.beneficiary) || !/^0x[0-9a-fA-F]{64}$/.test(it.salt) || !/^[1-9][0-9]*$/.test(String(it.amountUqor))) {
         await done(it.id, { status: "failed", error: "malformed request: beneficiary, salt or amountUqor" });
         continue;
       }
-      if (this.preconf && it.pool === this.preconf) {
-        await this.preconfExit(it, done).catch((e) => this.log(`exit relay: ${it.id} pre-confirmation: ${e?.shortMessage ?? e?.message ?? e}`));
-        continue;
-      }
+      if (this.preconf && it.pool === this.preconf) { preconfItems.push(it); continue; }
       const exitAddr = ((await publicClient.readContract({ address: it.pool, abi: POOL, functionName: "exitAddressFor", args: [it.beneficiary, it.salt] })) as string).toLowerCase();
       // the batch that carries this withdrawal, re-executed and matching
       let found: { b: any; w: any } | undefined;
@@ -350,6 +366,7 @@ export class Operator {
         await this.queueCollect(it, "pool");
       }
     }
+    if (preconfItems.length) await this.preconfBatch(preconfItems, done).catch((e) => this.log(`exit relay: pre-confirmations: ${e?.shortMessage ?? e?.message ?? e}`));
     if (!ready.length) return;
     await withAccountLock(me, async () => {
       await openWindow(me, { blocks: 300, maxTxs: ready.length, maxValueUqor: await windowBudget(ready.length, 600_000n), allowedTargets: [...new Set(ready.map((r) => r.pool))] });
@@ -394,14 +411,15 @@ export class Operator {
     return this.seen.get(id)!;
   }
 
-  private async preconfExit(it: { id: string; beneficiary: string; salt: string; amountUqor: string }, done: (id: string, body: Record<string, unknown>) => Promise<unknown>) {
+  /** Signatures and a dry run for one pre-confirmed exit; returns what to pay, or undefined once it has been answered or should wait. */
+  private async preconfPrepare(it: { id: string; beneficiary: string; salt: string; amountUqor: string }, done: (id: string, body: Record<string, unknown>) => Promise<unknown>): Promise<PreconfReady | undefined> {
     const { rollupId, me } = this.cfg;
     const pool = this.preconf!;
     // a failure after which the withdrawal is still the owner's: the collector pays it once final
     const failCollect = async (body: Record<string, unknown>) => { await done(it.id, body); await this.queueCollect({ ...it, pool }, "preconf"); };
     const exitAddr = (await publicClient.readContract({ address: pool, abi: PP, functionName: "exitAddressFor", args: [it.beneficiary, it.salt] })) as Address;
     const taken = (await publicClient.readContract({ address: pool, abi: PP, functionName: "preconfOfExit", args: [exitAddr] })) as Hex;
-    if (taken !== ZERO) return done(it.id, { status: "failed", error: "this exit was already pre-confirmed or collected" });
+    if (taken !== ZERO) { await done(it.id, { status: "failed", error: "this exit was already pre-confirmed or collected" }); return; }
     const deadline = Math.floor(Date.now() / 1000) + 4 * 3600; // the batch finalises ~85 min after it is submitted
     const body = JSON.stringify({ rollupId, beneficiary: it.beneficiary, salt: it.salt, amountUqor: it.amountUqor, deadline });
     const { sigs, answers } = await collectSignatures(body);
@@ -409,32 +427,70 @@ export class Operator {
       // not in their replay yet, or a signer is restarting: keep it queued, but not for ever. The
       // signers replay the inbox within seconds, so a withdrawal still missing after 15 minutes is
       // one the rollup refused (more than the account held, or a wrong nonce): say so and stop.
-      if (answers.some((x) => x.code === 404 || x.code === 0)) {
-        if (Date.now() - this.firstSeen(it.id) < 15 * 60_000) return;
+      // no answer at all, a timeout or "busy" (5xx): ask again next round, for up to 15 minutes
+      if (!answers.length || answers.every((x) => x.code === 0 || x.code >= 500)) {
+        if (Date.now() - this.firstSeen(it.id) < 15 * 60_000) return undefined;
+        await failCollect({ status: "failed", error: "the pre-confirmers could not be reached for 15 minutes; the withdrawal is collected for you with claimUnconfirmed once its batch finalises" });
+        return undefined;
+      }
+      if (answers.some((x) => x.code === 404 || x.code === 0 || x.code >= 500)) {
+        if (Date.now() - this.firstSeen(it.id) < 15 * 60_000) return undefined;
         this.log(`exit relay: ${it.id} closed: no pre-confirmer found its withdrawal in the inbox after 15 minutes`);
-        return done(it.id, { status: "failed", error: "the rollup did not apply this withdrawal (it was more than the account held, or signed out of order), so nothing left your rollup account and nothing was paid" });
+        await done(it.id, { status: "failed", error: "the rollup did not apply this withdrawal (it was more than the account held, or signed out of order), so nothing left your rollup account and nothing was paid" });
+        return undefined;
       }
       const why = answers.map((x) => x.body?.error).filter(Boolean)[0] ?? "no two pre-confirmers vouched";
-      return failCollect({ status: "failed", error: `the pre-confirmers did not vouch (${why}); the withdrawal is collected for you with claimUnconfirmed once its batch finalises` });
+      await failCollect({ status: "failed", error: `the pre-confirmers did not vouch (${why}); the withdrawal is collected for you with claimUnconfirmed once its batch finalises` });
+      return undefined;
     }
     const [a, b] = sigs;
-    if (a.inboxIndex !== b.inboxIndex) return failCollect({ status: "failed", error: "the pre-confirmers disagree on the inbox entry; the withdrawal is collected for you once its batch finalises" });
+    if (a.inboxIndex !== b.inboxIndex) { await failCollect({ status: "failed", error: "the pre-confirmers disagree on the inbox entry; the withdrawal is collected for you once its batch finalises" }); return undefined; }
     const terms = { rollupKey: keccak256(toHex(rollupId)), inboxIndex: BigInt(a.inboxIndex), beneficiary: it.beneficiary, amountUqor: BigInt(it.amountUqor), salt: it.salt, deadline: BigInt(deadline) };
     const args = [terms, a.signer, a.signature, b.signer, b.signature];
     try {
       await publicClient.simulateContract({ address: pool, abi: PP, functionName: "pay", args, account: me.evm as Address } as any);
     } catch (e: any) {
       let c = e; while (c && !c.data?.errorName) c = c.cause;
-      return failCollect( { status: "failed", error: `the pre-confirmation pool refuses this exit (${c?.data?.errorName ?? e?.shortMessage ?? "unknown"}); it is collected for you with claimUnconfirmed once its batch finalises` });
+      await failCollect({ status: "failed", error: `the pre-confirmation pool refuses this exit (${c?.data?.errorName ?? e?.shortMessage ?? "unknown"}); it is collected for you with claimUnconfirmed once its batch finalises` });
+      return undefined;
     }
+    return { it, args, exitAddr, inboxIndex: a.inboxIndex, failCollect };
+  }
+
+  /**
+   * Pay many pre-confirmed exits at once: signatures for all of them in parallel (a few at a time),
+   * then every payout inside one EVM window, with consecutive nonces, instead of a window per exit.
+   */
+  private async preconfBatch(items: { id: string; beneficiary: string; salt: string; amountUqor: string }[], done: (id: string, body: Record<string, unknown>) => Promise<unknown>) {
+    const { me } = this.cfg;
+    const pool = this.preconf!;
+    const prepared: PreconfReady[] = [];
+    for (let i = 0; i < items.length; i += 6) {
+      const got = await Promise.all(items.slice(i, i + 6).map((it) => this.preconfPrepare(it, done).catch((e) => { this.log(`exit relay: ${it.id} pre-confirmation: ${e?.shortMessage ?? e?.message ?? e}`); return undefined; })));
+      for (const g of got) if (g) prepared.push(g);
+    }
+    if (!prepared.length) return;
     await withAccountLock(me, async () => {
-      await openWindow(me, { blocks: 300, maxTxs: 1, maxValueUqor: await windowBudget(1, 1_500_000n), allowedTargets: [pool] });
+      await openWindow(me, { blocks: 300, maxTxs: prepared.length, maxValueUqor: await windowBudget(prepared.length, 1_500_000n), allowedTargets: [pool] });
       try {
-        const hash = await walletFor(me).writeContract({ address: pool, abi: PP, functionName: "pay", args, gas: 1_500_000n } as any);
-        const rc = await publicClient.waitForTransactionReceipt({ hash });
-        if (rc.status === "success") await done(it.id, { status: "paid", txHash: hash, exitAddr });
-        else await failCollect({ status: "failed", txHash: hash, error: "the pre-confirmed payout reverted; the withdrawal is collected for you once its batch finalises" });
-        this.log(`exit relay: ${it.id} pre-confirmed (inbox ${a.inboxIndex}) and paid before any batch: ${rc.status} ${hash}`);
+        let nonce = await publicClient.getTransactionCount({ address: me.evm as Address, blockTag: "pending" });
+        const sent: { p: PreconfReady; hash?: Hex; error?: string }[] = [];
+        for (const p of prepared) {
+          try {
+            const hash = (await walletFor(me).writeContract({ address: pool, abi: PP, functionName: "pay", args: p.args, gas: 1_500_000n, nonce: nonce++ } as any)) as Hex;
+            sent.push({ p, hash });
+          } catch (e: any) {
+            sent.push({ p, error: String(e?.shortMessage ?? e?.message ?? e).slice(0, 200) });
+            nonce = await publicClient.getTransactionCount({ address: me.evm as Address, blockTag: "pending" });
+          }
+        }
+        await Promise.all(sent.map(async ({ p, hash, error }) => {
+          if (!hash) return p.failCollect({ status: "failed", error: `the payout could not be sent (${error}); the withdrawal is collected for you once its batch finalises` });
+          const rc = await publicClient.waitForTransactionReceipt({ hash });
+          if (rc.status === "success") await done(p.it.id, { status: "paid", txHash: hash, exitAddr: p.exitAddr });
+          else await p.failCollect({ status: "failed", txHash: hash, error: "the pre-confirmed payout reverted; the withdrawal is collected for you once its batch finalises" });
+          this.log(`exit relay: ${p.it.id} pre-confirmed (inbox ${p.inboxIndex}) and paid before any batch: ${rc.status} ${hash}`);
+        }));
       } finally {
         await closeWindow(me);
       }

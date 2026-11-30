@@ -36,7 +36,10 @@ export async function signerUrls(): Promise<string[]> {
 const downUntil = new Map<string, number>();
 
 export async function collectSignatures(body: string, need = 2): Promise<{ sigs: any[]; answers: SignerAnswer[] }> {
-  const urls = (await signerUrls()).filter((u) => (downUntil.get(u) ?? 0) < Date.now());
+  const all = await signerUrls();
+  // skip a listed signer that failed recently, but never skip everyone: asking costs little
+  const up = all.filter((u) => (downUntil.get(u) ?? 0) < Date.now());
+  const urls = up.length >= need ? up : all;
   const answers: SignerAnswer[] = [];
   const seen = new Set<string>(), sigs: any[] = [];
   await new Promise<void>((resolve) => {
@@ -45,7 +48,8 @@ export async function collectSignatures(body: string, need = 2): Promise<{ sigs:
     for (const url of urls) {
       fetch(`${url}/sign`, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(20_000) })
         .then(async (r) => ({ url, code: r.status, body: await r.json().catch(() => ({})) }), (e) => {
-          downUntil.set(url, Date.now() + 5 * 60_000);
+          // a team signer on this machine that is slow (catching up) is not down; a remote one is skipped for a minute
+          if (!/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url)) downUntil.set(url, Date.now() + 60_000);
           return { url, code: 0, body: { error: String(e?.message ?? e) } };
         })
         .then((a) => {

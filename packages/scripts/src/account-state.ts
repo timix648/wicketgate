@@ -33,14 +33,16 @@ interface Followed { f: InboxFollower; last: Map<string, string>; busy?: Promise
 const followed = new Map<string, Followed>();
 
 /** Replay what is new and write the accounts that changed, plus the rollup's head. */
-async function refresh(rollupId: string) {
+async function refresh(rollupId: string, fromWs = false) {
   const s = followed.get(rollupId)!;
   if (s.busy) { s.again = true; return s.busy; }
   s.busy = (async () => {
     do {
       s.again = false;
       const before = s.f.seq;
-      const head = await s.f.catchUp();
+      // entries already applied from the websocket need no chain read
+      const head = fromWs ? s.f.seq : await s.f.catchUp();
+      fromWs = false;
       // the height of the newest replayed entry: a deposit at or below it is counted
       if (s.f.lastHeight) s.height = s.f.lastHeight;
       const cmds: (string | number)[][] = [];
@@ -80,7 +82,15 @@ async function start1(id: string) {
   catch (e: any) { followed.delete(id); log(`${id}: could not start (${e?.message ?? e})`); }
 }
 
-onInboxActivity((ids) => { for (const id of ids) if (followed.has(id)) refresh(id).catch((e) => log(`${id}: ${e?.message ?? e}`)); }, log);
+onInboxActivity((ids, entries) => {
+  for (const id of ids) {
+    const s = followed.get(id);
+    if (!s) continue;
+    // apply the websocket's entries if they check out against the chain's accumulator; else read the chain
+    const ok = !s.busy && s.f.ingest(entries);
+    refresh(id, ok).catch((e) => log(`${id}: ${e?.message ?? e}`));
+  }
+}, log);
 await start();
 // a safety read in case the websocket missed something
 setInterval(() => { for (const id of followed.keys()) refresh(id).catch((e) => log(`${id}: ${e?.message ?? e}`)); }, 60_000);

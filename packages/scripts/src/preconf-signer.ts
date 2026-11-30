@@ -84,7 +84,13 @@ async function main() {
   // replay new entries when the chain's websocket says something was posted or deposited, instead of
   // asking every rollup's inbox head every 15 s; a vouch request catches up on its own anyway, and a
   // safety pass every 5 min covers anything the websocket missed
-  onInboxActivity((ids) => { for (const id of ids) followers.get(id)?.catchUp().catch((e) => log(`${id}: ${e?.message ?? e}`)); }, log);
+  onInboxActivity((ids, entries) => {
+    for (const id of ids) {
+      const f = followers.get(id);
+      // apply the websocket's entries if they check out against the chain's accumulator; else read the chain
+      if (f && !f.ingest(entries)) f.catchUp().catch((e) => log(`${id}: ${e?.message ?? e}`));
+    }
+  }, log);
   setInterval(() => { for (const f of followers.values()) f.catchUp().catch((e) => log(`${f.rollupId}: ${e?.message ?? e}`)); }, 300_000);
   /** Signed but possibly not yet settled, per rollup: inbox index -> amount and deadline. */
   const outstanding = new Map<string, Map<number, { uqor: bigint; deadline: bigint }>>();
@@ -109,7 +115,12 @@ async function main() {
       exitCache.set(k, exitAddr);
     }
     let w = f.find(exitAddr, amountUqor);
-    if (!w) { await f.catchUp(); w = f.find(exitAddr, amountUqor); }
+    if (!w) {
+      // catch up, but never keep the caller waiting on a rate-limited chain read: say "ask again"
+      const caught = await Promise.race([f.catchUp().then(() => true, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), 6_000))]);
+      w = f.find(exitAddr, amountUqor);
+      if (!w && !caught) return { code: 503, out: { error: "still reading the rollup's inbox; ask again in a few seconds" } };
+    }
     if (!w) return { code: 404, out: { error: "no inbox entry withdraws that amount to that exit address yet", inboxHead: f.seq } };
     if (!rd.ours) {
       const book = outstanding.get(rollupId) ?? new Map();
