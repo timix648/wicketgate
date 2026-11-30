@@ -20,7 +20,7 @@ if (!URL_ || !TOKEN || !BEARER) throw new Error("UPSTASH_REDIS_REST_URL, UPSTASH
 
 const ROLLUP_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const TTL = 60 * 60 * 24 * 30;
-type Kind = "relay" | "exit" | "alert" | "demo" | "drip" | "lp" | "lane";
+type Kind = "relay" | "exit" | "alert" | "demo" | "drip" | "lp" | "lane" | "collect";
 type Item = { id: string; rollupId: string; status: string; createdAt: number; updatedAt: number; [k: string]: unknown };
 const itemKey = (k: Kind, id: string) => `wg:${k}:item:${id}`;
 const pendingKey = (k: Kind, rollupId: string) => `wg:${k}:pending:${rollupId}`;
@@ -112,6 +112,7 @@ async function route(method: string, path: string, q: URLSearchParams, body: any
       case "/demo/pending": return ok((await pending("demo", "wicketgate-pay", 10)).map((x) => ({ id: x.id, createdAt: x.createdAt })));
       case "/drip/pending": return ok((await pending("drip", "wicketgate-pay", 10)).map((x) => ({ id: x.id, accountId: x.accountId })));
       case "/lane-request/pending": return ok((await pending("lane", "lane", 10)).map((x) => ({ id: x.id, rollupId: x.target })));
+      case "/collect/pending": return ok(await pending("collect", "collect", 100));
       case "/alerts": {
         const rollupId = q.get("rollupId") ?? "";
         if (!ROLLUP_ID.test(rollupId)) return no(400, "rollupId is required");
@@ -131,6 +132,27 @@ async function route(method: string, path: string, q: URLSearchParams, body: any
   const now = Date.now();
   const err = str(error) ? { error: (error as string).slice(0, 300) } : {};
   switch (path) {
+    case "/collect/add": {
+      // an exit the operator could not pay instantly but whose withdrawal is still the owner's
+      const { rollupId, pool, beneficiary, salt, amountUqor, kind } = body;
+      if (!ROLLUP_ID.test(String(rollupId)) || ![pool, beneficiary].every((x) => /^0x[0-9a-fA-F]{40}$/.test(String(x))) || !/^0x[0-9a-fA-F]{64}$/.test(String(salt)) || !/^[1-9][0-9]*$/.test(String(amountUqor)) || !["preconf", "pool"].includes(kind)) return no(400, "rollupId, pool, beneficiary, salt, amountUqor and kind (preconf or pool) are required");
+      if (await get("collect", id)) return ok({ ok: true, duplicate: true });
+      await put({ id, rollupId: "collect", target: rollupId, pool, beneficiary, salt, amountUqor, kind, status: "queued", createdAt: now, updatedAt: now }, "collect");
+      const ex = await get("exit", id);
+      if (ex) await put({ ...ex, collect: { status: "waiting", note: "collected to you once its batch is final", at: now } } as Item, "exit");
+      return ok({ ok: true });
+    }
+    case "/collect/done": {
+      // status: waiting (with a note), collected (with txHash) or failed (with error)
+      if (!["waiting", "collected", "failed"].includes(status)) return no(400, "status: waiting, collected or failed");
+      const job = await get("collect", id);
+      if (!job) return no(404, "No such collection");
+      const note = str(body.note) ? (body.note as string).slice(0, 200) : undefined;
+      await put({ ...job, status: status === "waiting" ? "queued" : status, updatedAt: now, ...(str(txHash) ? { txHash } : {}), ...err, ...(note ? { note } : {}) }, "collect", status !== "waiting");
+      const ex = await get("exit", id);
+      if (ex) await put({ ...ex, collect: { status, ...(str(txHash) ? { txHash } : {}), ...(note || str(error) ? { note: note ?? (error as string).slice(0, 200) } : {}), at: now } } as Item, "exit");
+      return ok({ ok: true });
+    }
     case "/done": case "/exits/done": {
       const kind: Kind = path === "/done" ? "relay" : "exit";
       let outcome: Record<string, unknown>;

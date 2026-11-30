@@ -135,6 +135,8 @@ export const publicExit = (i: ExitItem) => ({
   ...(i.txHash ? { txHash: i.txHash } : {}),
   ...(i.error ? { error: i.error } : {}),
   ...(i.exitAddr ? { exitAddr: i.exitAddr } : {}),
+  // when it was not paid instantly: the team's collector pays it to the owner once its batch is final
+  ...(i.collect ? { collect: i.collect as { status: string; txHash?: string; note?: string; at: number } } : {}),
 });
 
 // ---------------------------------------------------------------- operator side

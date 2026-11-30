@@ -24,6 +24,9 @@ start wicketgate-local-relay "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicke
 # Account state from the inbox: each wallet rollup's accounts replayed entry by entry and written to
 # the app's Redis, so a wallet sees a deposit or payment in seconds (served by /api/account).
 start wicketgate-account-state "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/account-state.ts" account-state
+# Collector: pays exits that were not paid instantly to their owners once their batch is final
+# (executes the withdrawal, then claimUnconfirmed or sweepToBeneficiary). Sends as PRECONF_3.
+start wicketgate-collector "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/collector.ts --as PRECONF_3" collector
 
 start wicketgate-w1     "$ROOT/packages/watcher"  "WICKETGATE_MIN_GAP_MS=400 WICKETGATE_ALERTS=1 WICKETGATE_ALERT_ENV=/opt/opportunity-hunter/.env npx tsx src/cli.ts --mode challenge --as W1 --rollup $ROLLUPS --interval 30 --feed $HOME/.wicketgate/feed-w1" w1
 start wicketgate-w2     "$ROOT/packages/watcher"  "WICKETGATE_MIN_GAP_MS=400 npx tsx src/cli.ts --mode challenge --as W2 --rollup $ROLLUPS --interval 30 --feed $HOME/.wicketgate/feed-w2" w2

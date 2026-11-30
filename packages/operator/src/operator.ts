@@ -306,7 +306,7 @@ export class Operator {
     }
     const feed = await this.rollupFeed();
     const rollupKey = keccak256(toHex(rollupId));
-    const ready: { id: string; args: unknown[]; exitAddr: string; pool: Address }[] = [];
+    const ready: { id: string; args: unknown[]; exitAddr: string; pool: Address; it: { id: string; beneficiary: string; salt: string; amountUqor: string; pool: Address } }[] = [];
     for (const it of items) {
       if (!isAddress(it.beneficiary) || !/^0x[0-9a-fA-F]{64}$/.test(it.salt) || !/^[1-9][0-9]*$/.test(String(it.amountUqor))) {
         await done(it.id, { status: "failed", error: "malformed request: beneficiary, salt or amountUqor" });
@@ -341,12 +341,13 @@ export class Operator {
       const args = [rollupKey, BigInt(found.b.index), facts, BigInt(found.w.index), it.beneficiary, it.salt, BigInt(it.amountUqor), found.w.exitProof];
       try {
         await publicClient.simulateContract({ address: it.pool, abi: POOL, functionName: "instantExit", args, account: me.evm as Address } as any);
-        ready.push({ id: it.id, args, exitAddr, pool: it.pool });
+        ready.push({ id: it.id, args, exitAddr, pool: it.pool, it });
       } catch (e: any) {
         let c = e; while (c && !c.data?.errorName) c = c.cause;
         const why = c?.data?.errorName as string | undefined;
         if (why === "NotConfirmed") continue;
         await done(it.id, { status: "failed", error: EXIT_REFUSALS[why ?? ""] ?? `the pool refuses this exit (${why ?? e?.shortMessage ?? "unknown"})` });
+        await this.queueCollect(it, "pool");
       }
     }
     if (!ready.length) return;
@@ -358,9 +359,11 @@ export class Operator {
             const hash = await walletFor(me).writeContract({ address: r.pool, abi: POOL, functionName: "instantExit", args: r.args, gas: 600_000n } as any);
             const rc = await publicClient.waitForTransactionReceipt({ hash });
             await done(r.id, rc.status === "success" ? { status: "paid", txHash: hash, exitAddr: r.exitAddr } : { status: "failed", txHash: hash, error: "the exit transaction reverted" });
+            if (rc.status !== "success") await this.queueCollect(r.it, "pool");
             this.log(`exit relay: ${r.id} ${rc.status} ${hash}`);
           } catch (e: any) {
             await done(r.id, { status: "failed", error: String(e?.shortMessage ?? e?.message ?? e).slice(0, 200) });
+            await this.queueCollect(r.it, "pool");
           }
         }
       } finally {
@@ -375,6 +378,15 @@ export class Operator {
    * item stays queued; a refusal for any other reason fails it, and the money still reaches the
    * beneficiary through claimUnconfirmed once its batch finalises.
    */
+  /** File a collection for an exit not paid instantly: the collector pays it to its owner once its batch is final. */
+  private async queueCollect(it: { id: string; beneficiary: string; salt: string; amountUqor: string; pool: Address }, kind: "preconf" | "pool") {
+    const { relayUrl, relayToken, rollupId } = this.cfg;
+    if (!relayUrl) return;
+    const headers = { "content-type": "application/json", ...(relayToken ? { authorization: `Bearer ${relayToken}` } : {}) };
+    await fetch(`${relayUrl}/collect/add`, { method: "POST", headers, body: JSON.stringify({ id: it.id, rollupId, pool: it.pool, beneficiary: it.beneficiary, salt: it.salt, amountUqor: String(it.amountUqor), kind }) })
+      .then((r) => this.log(`exit relay: ${it.id} filed for collection (${r.status})`), (e) => this.log(`exit relay: ${it.id} could not be filed for collection: ${e?.message ?? e}`));
+  }
+
   private seen = new Map<string, number>();
   /** When this process first saw a queued exit (a restart starts the clock again, which only delays closing it). */
   private firstSeen(id: string): number {
@@ -385,6 +397,8 @@ export class Operator {
   private async preconfExit(it: { id: string; beneficiary: string; salt: string; amountUqor: string }, done: (id: string, body: Record<string, unknown>) => Promise<unknown>) {
     const { rollupId, me } = this.cfg;
     const pool = this.preconf!;
+    // a failure after which the withdrawal is still the owner's: the collector pays it once final
+    const failCollect = async (body: Record<string, unknown>) => { await done(it.id, body); await this.queueCollect({ ...it, pool }, "preconf"); };
     const exitAddr = (await publicClient.readContract({ address: pool, abi: PP, functionName: "exitAddressFor", args: [it.beneficiary, it.salt] })) as Address;
     const taken = (await publicClient.readContract({ address: pool, abi: PP, functionName: "preconfOfExit", args: [exitAddr] })) as Hex;
     if (taken !== ZERO) return done(it.id, { status: "failed", error: "this exit was already pre-confirmed or collected" });
@@ -401,24 +415,25 @@ export class Operator {
         return done(it.id, { status: "failed", error: "the rollup did not apply this withdrawal (it was more than the account held, or signed out of order), so nothing left your rollup account and nothing was paid" });
       }
       const why = answers.map((x) => x.body?.error).filter(Boolean)[0] ?? "no two pre-confirmers vouched";
-      return done(it.id, { status: "failed", error: `the pre-confirmers did not vouch (${why}); the withdrawal is collected for you with claimUnconfirmed once its batch finalises` });
+      return failCollect({ status: "failed", error: `the pre-confirmers did not vouch (${why}); the withdrawal is collected for you with claimUnconfirmed once its batch finalises` });
     }
     const [a, b] = sigs;
-    if (a.inboxIndex !== b.inboxIndex) return done(it.id, { status: "failed", error: "the pre-confirmers disagree on the inbox entry" });
+    if (a.inboxIndex !== b.inboxIndex) return failCollect({ status: "failed", error: "the pre-confirmers disagree on the inbox entry; the withdrawal is collected for you once its batch finalises" });
     const terms = { rollupKey: keccak256(toHex(rollupId)), inboxIndex: BigInt(a.inboxIndex), beneficiary: it.beneficiary, amountUqor: BigInt(it.amountUqor), salt: it.salt, deadline: BigInt(deadline) };
     const args = [terms, a.signer, a.signature, b.signer, b.signature];
     try {
       await publicClient.simulateContract({ address: pool, abi: PP, functionName: "pay", args, account: me.evm as Address } as any);
     } catch (e: any) {
       let c = e; while (c && !c.data?.errorName) c = c.cause;
-      return done(it.id, { status: "failed", error: `the pre-confirmation pool refuses this exit (${c?.data?.errorName ?? e?.shortMessage ?? "unknown"}); it is collected for you with claimUnconfirmed once its batch finalises` });
+      return failCollect( { status: "failed", error: `the pre-confirmation pool refuses this exit (${c?.data?.errorName ?? e?.shortMessage ?? "unknown"}); it is collected for you with claimUnconfirmed once its batch finalises` });
     }
     await withAccountLock(me, async () => {
       await openWindow(me, { blocks: 300, maxTxs: 1, maxValueUqor: await windowBudget(1, 1_500_000n), allowedTargets: [pool] });
       try {
         const hash = await walletFor(me).writeContract({ address: pool, abi: PP, functionName: "pay", args, gas: 1_500_000n } as any);
         const rc = await publicClient.waitForTransactionReceipt({ hash });
-        await done(it.id, rc.status === "success" ? { status: "paid", txHash: hash, exitAddr } : { status: "failed", txHash: hash, error: "the pre-confirmed payout reverted" });
+        if (rc.status === "success") await done(it.id, { status: "paid", txHash: hash, exitAddr });
+        else await failCollect({ status: "failed", txHash: hash, error: "the pre-confirmed payout reverted; the withdrawal is collected for you once its batch finalises" });
         this.log(`exit relay: ${it.id} pre-confirmed (inbox ${a.inboxIndex}) and paid before any batch: ${rc.status} ${hash}`);
       } finally {
         await closeWindow(me);
