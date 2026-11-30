@@ -14,12 +14,13 @@ export const useIndex = () => useQuery({ queryKey: ["index"], queryFn: fetchInde
 
 export const useMetrics = () => useQuery({ queryKey: ["metrics"], queryFn: fetchMetrics, staleTime: 10 * MIN });
 
-export function useRollup(rollupId: string | undefined) {
+/** One rollup's feed; `every` reads it more often (the wallet does while a deposit or payment is on its way). */
+export function useRollup(rollupId: string | undefined, every = 2 * MIN) {
   return useQuery({
     queryKey: ["rollup", rollupId],
     queryFn: () => fetchRollup(`${rollupId}.json`),
     enabled: !!rollupId,
-    refetchInterval: 2 * MIN,
+    refetchInterval: every,
   });
 }
 

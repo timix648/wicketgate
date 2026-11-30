@@ -8,7 +8,8 @@ import { useAccount } from "wagmi";
 import { bech32ToHex } from "@qorechain/rdk";
 import type { Address } from "viem";
 import { feedAccount, type RollupFeed } from "../lib/feed";
-import { useAllRollups, useLanes } from "../lib/queries";
+import { useAllRollups, useLanes, useRollup } from "../lib/queries";
+import { heldInTab, holdInTab, releaseTab } from "../lib/wallet/session";
 import { ago, dateTime, qorFromUqor, qorFromWei } from "../lib/format";
 import { isPreconfPool, NET } from "../lib/config";
 import { depositThroughKey, qorexCannotShowDeposit } from "../lib/wallet/deposit";
@@ -105,7 +106,11 @@ export function Wallet() {
     listRecords()
       .then((rs) => {
         setRecords(rs);
-        if (rs.length) setRecord(rs.sort((a, b) => b.createdAt - a.createdAt)[0]);
+        if (!rs.length) return;
+        const latest = rs.sort((a, b) => b.createdAt - a.createdAt)[0];
+        setRecord(latest);
+        // still unlocked in this tab (a refresh): no passphrase needed
+        heldInTab(latest.accountId).then((k) => k && setKeys((cur) => cur ?? k));
       })
       .catch((e) => setStorageError(errText(e)));
   }, []);
@@ -189,7 +194,7 @@ export function Wallet() {
         ) : !keys ? (
           <UnlockForm record={record} onUnlocked={setKeys} />
         ) : (
-          <AccountCard record={record} keys={keys} backedUp={backedUp} onBackup={() => { downloadBackup(record); setBackedUp(true); }} onLock={() => setKeys(undefined)} />
+          <AccountCard record={record} keys={keys} backedUp={backedUp} onBackup={() => { downloadBackup(record); setBackedUp(true); }} onLock={() => { releaseTab(record.accountId); setKeys(undefined); }} />
         )}
       </Section>
 
@@ -203,6 +208,7 @@ export function Wallet() {
               </select>
             </div>
             <BalanceView record={record} feed={feed} rollupId={rollupId} />
+            <FastFeed record={record} feed={feed} rollupId={rollupId} />
           </Section>
 
           <Section n={4} title="Move money">
@@ -222,7 +228,7 @@ export function Wallet() {
           </Section>
 
           {record.exits.length > 0 && (
-            <Section n={5} title="Instant exits">
+            <Section n={6} title="Instant exits">
               <div className="grid" style={{ gap: 12 }}>
                 {[...record.exits].reverse().map((e) => (
                   <ExitProgress key={e.salt} exit={e} feed={rollups.find((r) => r.rollupId === e.rollupId)} />
@@ -232,7 +238,7 @@ export function Wallet() {
           )}
 
           {(record.activity?.length ?? 0) > 0 && (
-            <Section n={record.exits.length ? 6 : 5} title="Activity">
+            <Section n={record.exits.length ? 7 : 6} title="Activity">
               <ActivityList items={record.activity ?? []} />
             </Section>
           )}
@@ -268,7 +274,7 @@ function CreateOrRestore({ onReady }: { onReady: (r: VaultRecord, k: Unlocked) =
     if (pass !== pass2) return setError("The two passphrases differ");
     setBusy(true);
     try {
-      const { record, keys } = await createAccount(pass, DEFAULT_ROLLUP);
+      const { record, keys } = await createAccount(pass, DEFAULT_ROLLUP, holdInTab);
       await onReady(record, keys);
     } catch (e) {
       setError(errText(e));
@@ -281,7 +287,7 @@ function CreateOrRestore({ onReady }: { onReady: (r: VaultRecord, k: Unlocked) =
     if (!file) return setError("Choose your backup file first");
     setBusy(true);
     try {
-      const keys = await unlock(file, pass);
+      const keys = await unlock(file, pass, holdInTab);
       await onReady(file, keys);
     } catch (e) {
       setError(errText(e));
@@ -352,7 +358,7 @@ function UnlockForm({ record, onUnlocked }: { record: VaultRecord; onUnlocked: (
         setBusy(true);
         setError(undefined);
         try {
-          onUnlocked(await unlock(record, pass));
+          onUnlocked(await unlock(record, pass, holdInTab));
         } catch (err) {
           setError(errText(err));
         } finally {
@@ -394,17 +400,12 @@ function AccountCard({ record, keys, backedUp, onBackup, onLock }: { record: Vau
         <button className="btn" onClick={onBackup}>Download backup</button>
         <button className="icon-btn" onClick={onLock}>Lock</button>
       </div>
+      <p className="small muted" style={{ margin: 0 }}>Stays unlocked in this tab, refreshes included, until you close the tab or press Lock.</p>
     </div>
   );
 }
 
 // ------------------------------------------------------------- balance and nonce
-
-function pendingOut(record: VaultRecord, rollupId: string, fromNonce: bigint) {
-  return (record.activity ?? [])
-    .filter((a) => a.rollupId === rollupId && (a.kind === "send" || a.kind === "withdraw") && a.nonce !== undefined && BigInt(a.nonce) >= fromNonce)
-    .reduce((s, a) => s + BigInt(a.amountUqor), 0n);
-}
 
 /** The nonce to sign with: the feed's, or one past this browser's last transaction, whichever is higher. */
 function nextNonce(record: VaultRecord, feed: RollupFeed | undefined, rollupId: string): bigint {
@@ -413,31 +414,107 @@ function nextNonce(record: VaultRecord, feed: RollupFeed | undefined, rollupId: 
   return fromFeed > local ? fromFeed : local;
 }
 
-function BalanceView({ record, feed, rollupId }: { record: VaultRecord; feed?: RollupFeed; rollupId: string }) {
+/** The block a transaction landed in, read through the site's chain relay (QoreChain's REST sends no CORS headers). */
+async function txHeight(hash: string): Promise<number | undefined> {
+  try {
+    const r = await fetch(`/api/chain/cosmos/tx/v1beta1/txs/${hash.replace(/^0x/i, "").toUpperCase()}`);
+    const h = Number((await r.json())?.tx_response?.height);
+    return Number.isFinite(h) && h > 0 ? h : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What this browser sent that the watchers have not counted yet: deposits not in any batch the feed
+ * has re-executed, and payments whose nonce the account has not reached.
+ */
+function onItsWay(record: VaultRecord, feed: RollupFeed | undefined, rollupId: string) {
   const acct = feedAccount(feed, record.accountId);
-  const deposits = (record.activity ?? []).filter((a) => a.kind === "deposit" && a.rollupId === rollupId).reduce((s, a) => s + BigInt(a.amountUqor), 0n);
-  const spent = (record.activity ?? []).filter((a) => a.kind !== "deposit" && a.rollupId === rollupId).reduce((s, a) => s + BigInt(a.amountUqor), 0n);
+  const batches = feed?.batches ?? [];
+  const lastBatchMs = Math.max(0, ...batches.map((x) => x.submittedTime * 1000));
+  const lastHeight = Math.max(0, ...batches.map((x) => x.submission?.height ?? 0));
+  const mine = (record.activity ?? []).filter((a) => a.rollupId === rollupId);
+  const deposits = acct === undefined ? [] : mine.filter((a) => a.kind === "deposit" && (a.height ? a.height >= lastHeight : a.at > lastBatchMs));
+  const outgoing = acct === undefined ? [] : mine.filter((a) => a.kind !== "deposit" && a.nonce !== undefined && BigInt(a.nonce) >= (acct?.nonce ?? 0n));
+  return { acct, deposits, outgoing, any: deposits.length + outgoing.length > 0 };
+}
+
+/** While something is on its way, read the rollup's feed every 20 s instead of every 2 minutes. */
+function FastFeed({ record, feed, rollupId }: { record: VaultRecord; feed?: RollupFeed; rollupId: string }) {
+  useRollup(onItsWay(record, feed, rollupId).any ? rollupId : undefined, 20_000);
+  return null;
+}
+
+function BalanceView({ record, feed, rollupId }: { record: VaultRecord; feed?: RollupFeed; rollupId: string }) {
+  const { acct, deposits, outgoing } = onItsWay(record, feed, rollupId);
+  const all = record.activity ?? [];
   if (acct === undefined) {
+    const inn = all.filter((a) => a.kind === "deposit" && a.rollupId === rollupId).reduce((s, a) => s + BigInt(a.amountUqor), 0n);
+    const out = all.filter((a) => a.kind !== "deposit" && a.rollupId === rollupId).reduce((s, a) => s + BigInt(a.amountUqor), 0n);
     return (
       <div className="grid" style={{ gap: 6 }}>
-        <div className="stat"><div className="value">{qorFromUqor((deposits - spent).toString())}<small>QOR, estimated</small></div></div>
+        <div className="stat"><div className="value">{qorFromUqor((inn - out).toString())}<small>QOR, estimated</small></div></div>
         <p className="small muted" style={{ margin: 0 }}>
           Estimated from this browser&apos;s own deposits and payments until the watchers publish balances.
         </p>
       </div>
     );
   }
-  const verified = acct?.balance ?? 0n;
-  const pending = pendingOut(record, rollupId, acct?.nonce ?? 0n);
+  const counted = acct?.balance ?? 0n;
+  const inn = deposits.reduce((s, a) => s + BigInt(a.amountUqor), 0n);
+  const out = outgoing.reduce((s, a) => s + BigInt(a.amountUqor), 0n);
+  const moving = deposits.length + outgoing.length > 0;
   return (
-    <div className="grid" style={{ gap: 6 }}>
-      <div className="stat"><div className="value">{qorFromUqor(verified.toString())}<small>QOR</small></div></div>
+    <div className="grid" style={{ gap: 10 }}>
+      <div className="stat">
+        <div className="value">{qorFromUqor((counted + inn - out).toString())}<small>QOR{moving ? ", once what is on its way is counted" : ""}</small></div>
+      </div>
       <p className="small muted" style={{ margin: 0 }}>
-        After the last batch the watchers re-executed{feed?.updatedAt ? ` (feed ${ago(feed.updatedAt)})` : ""}.
-        {pending > 0n && <> {qorFromUqor(pending.toString())} QOR of your payments are waiting to be batched.</>}
-        {acct === null && " This account has no balance on this rollup yet; a deposit shows up once it is batched."}
+        {moving ? <>{qorFromUqor(counted.toString())} QOR counted so far, after</> : "After"} the last batch the watchers re-executed
+        {feed?.updatedAt ? ` (checked ${ago(feed.updatedAt)})` : ""}.
+        {acct === null && !moving && " This account has no balance on this rollup yet; a deposit shows up once it is batched."}
       </p>
+      {moving && (
+        <ul className="arriving" aria-live="polite">
+          {deposits.map((a) => <Arriving key={`d${a.at}`} a={a} rollupId={rollupId} />)}
+          {outgoing.map((a) => <Arriving key={`o${a.nonce}`} a={a} rollupId={rollupId} />)}
+        </ul>
+      )}
     </div>
+  );
+}
+
+/** One deposit or payment the watchers have not counted yet, with a moving bar and what it waits for. */
+function Arriving({ a, rollupId }: { a: Activity; rollupId: string }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  const mins = (Date.now() - a.at) / 60_000;
+  const slow = mins > 20;
+  const amount = qorFromUqor(a.amountUqor);
+  const title =
+    a.kind === "deposit" ? <>+{amount} QOR deposit on its way</>
+    : a.kind === "withdraw" ? <>&minus;{amount} QOR withdrawal</>
+    : <>&minus;{amount} QOR sent</>;
+  const why =
+    a.kind === "deposit"
+      ? slow
+        ? <>Taking longer than usual. The deposit is safe on chain{a.txHash ? <> (<Hash value={a.txHash} tx />)</> : null}; it counts once {rollupId}&apos;s operator batches it.</>
+        : <>Waiting for {rollupId}&apos;s next batch and the watchers&apos; check, usually 2 to 10 minutes. This updates by itself; no need to refresh.</>
+      : <>{a.kind === "withdraw" ? "Its instant payout is followed under Instant exits below. " : ""}Your rollup balance drops once {rollupId} batches it. This updates by itself.</>;
+  return (
+    <li className={slow ? "slow" : undefined}>
+      <div className="row" style={{ gap: 8 }}>
+        <strong>{title}</strong>
+        <span className="spacer" />
+        <span className="small muted">{mins < 1 ? "just now" : ago(a.at)}</span>
+      </div>
+      <div className="progress" aria-hidden="true"><span /></div>
+      <div className="small muted">{why}</div>
+    </li>
   );
 }
 
@@ -490,8 +567,8 @@ function Actions(props: {
     if (!uqor || uqor < MIN_DEPOSIT_UQOR) throw new Error("The chain's minimum deposit is 1 QOR");
     try {
       const res = await deposit({ depositor: native, rollupId, accountId: keys.accountId, amountUqor: uqor });
-      await log({ kind: "deposit", rollupId, amountUqor: uqor.toString(), at: Date.now(), txHash: res.txHash });
-      setMsg({ ok: true, text: <>Deposited. Transaction <Hash value={res.txHash.toUpperCase()} tx />{res.shield !== "shielded" && <> (post-quantum layer: {res.shield})</>}. It counts once a submitter batches it.</> });
+      await log({ kind: "deposit", rollupId, amountUqor: uqor.toString(), at: Date.now(), txHash: res.txHash, height: res.height ?? (await txHeight(res.txHash)) });
+      setMsg({ ok: true, text: <>Deposited. Transaction <Hash value={res.txHash.toUpperCase()} tx />{res.shield !== "shielded" && <> (post-quantum layer: {res.shield})</>}. It shows under Balance as on its way, and counts once the rollup batches it.</> });
       return;
     } catch (e) {
       if (!qorexCannotShowDeposit(e)) throw e;
@@ -511,8 +588,8 @@ function Actions(props: {
             ? "Registering the deposit key's ML-DSA-87 key on QoreChain (first deposit only)…"
             : "The deposit key is signing the deposit (secp256k1 + ML-DSA-87)…"),
     });
-    await log({ kind: "deposit", rollupId, amountUqor: uqor.toString(), at: Date.now(), txHash: r.depositTx });
-    setMsg({ ok: true, text: <>Deposited through this account&apos;s deposit key. Deposit <Hash value={r.depositTx} tx />{r.transferTx && <>, transfer from QoreX <Hash value={r.transferTx} tx /></>}. It counts once a submitter batches it, usually within a minute or two.</> });
+    await log({ kind: "deposit", rollupId, amountUqor: uqor.toString(), at: Date.now(), txHash: r.depositTx, height: await txHeight(r.depositTx) });
+    setMsg({ ok: true, text: <>Deposited through this account&apos;s deposit key. Deposit <Hash value={r.depositTx} tx />{r.transferTx && <>, transfer from QoreX <Hash value={r.transferTx} tx /></>}. It shows under Balance as on its way, and counts once the rollup batches it.</> });
   };
 
   const doSend = async () => {

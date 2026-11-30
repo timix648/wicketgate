@@ -108,7 +108,8 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   // ---- 4. withdraw instantly: estimate, sign with the rollup key, relay, exit relay
   await page.getByRole("tab", { name: "Withdraw instantly" }).click();
   await page.getByLabel("Amount in QOR").fill("2");
-  await expect(page.getByText("You receive").first()).toBeVisible({ timeout: 60_000 }); // fee and payout read from the pool
+  // the summary line, not the folded "Why this pool" table, which has a You receive column too
+  await expect(page.locator("dt", { hasText: "You receive" })).toBeVisible({ timeout: 60_000 }); // fee and payout read from the pool
   await expect(page.getByText(/^Paid by the /)).toBeVisible(); // the routed choice is shown before signing
   await page.getByRole("button", { name: "Withdraw instantly" }).click();
   await expect(page.getByText(/Queued for an instant exit to/)).toBeVisible();
