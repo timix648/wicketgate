@@ -92,7 +92,15 @@ async function runOne(id: string) {
   await report(id, "running", { routed: { at: now(), pool: r.best.pool, label: r.best.label, feeQor: r.best.feeQor, options: r.options.map((o) => ({ label: o.label, feeQor: o.feeQor, ok: o.ok })) } });
 
   const feedNonce = BigInt((feed().accounts ?? []).find((a: any) => a.id.replace(/^0x/, "") === myId)?.nonce ?? 0);
-  const nonce = feedNonce > lastNonce ? feedNonce : lastNonce + 1n;
+  // the inbox's nonce for the demo account (account-state, seconds old) beats the batch feed's, which
+  // lags while earlier demos wait for their batch; after a restart it is the only safe source
+  let inboxNonce = 0n;
+  try {
+    const u = process.env.UPSTASH_REDIS_REST_URL, t = process.env.UPSTASH_REDIS_REST_TOKEN;
+    if (u && t) { const r: any = await (await fetch(`${u}/get/wg:acct:${ROLLUP}:${myId}`, { headers: { authorization: `Bearer ${t}` } })).json(); if (r.result) inboxNonce = BigInt(JSON.parse(r.result).nonce); }
+  } catch {}
+  const floor = feedNonce > inboxNonce ? feedNonce : inboxNonce;
+  const nonce = floor > lastNonce ? floor : lastNonce + 1n;
   const salt = `0x${randomBytes(32).toString("hex")}` as Hex;
   const preconf = r.best.kind === "preconf";
   const exitAddr = preconf
@@ -176,12 +184,15 @@ async function preconfirmed(id: string, D: any, pool: Address, salt: Hex, exitAd
       await closeWindow(D);
     }
   });
-  // for the record: when the batch that carries it arrives (the payout did not wait for it)
-  for (let t = 0; t < 120; t++) {
-    const bt = batchNow();
-    if (bt) { await report(id, "paid", { batchedAfter: { at: Number(bt.submittedTime ?? now()), index: bt.index, verdict: bt.verdict } }); return; }
-    await sleep(3000);
-  }
+  // for the record: when the batch that carries it arrives (the payout did not wait for it). Watched
+  // in the background, so the next visitor's live exit starts at once instead of after this batch.
+  void (async () => {
+    for (let t = 0; t < 120; t++) {
+      const bt = batchNow();
+      if (bt) { await report(id, "paid", { batchedAfter: { at: Number(bt.submittedTime ?? now()), index: bt.index, verdict: bt.verdict } }); return; }
+      await sleep(3000);
+    }
+  })().catch(() => {});
 }
 
 /**
