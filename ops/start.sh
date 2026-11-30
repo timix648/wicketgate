@@ -17,6 +17,11 @@ start() { # name, workdir, command, log
   echo "started  $1"
 }
 
+# The local relay serves the app's operator API from the same Upstash Redis the app writes to, so the
+# services below never call the app over the internet (its host challenges a server that polls it).
+# relay.env holds the Redis URL and token; WICKETGATE_RELAY_URL there points at http://127.0.0.1:8790/api/operator.
+start wicketgate-local-relay "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/local-relay.ts --port 8790" local-relay
+
 start wicketgate-w1     "$ROOT/packages/watcher"  "WICKETGATE_MIN_GAP_MS=400 WICKETGATE_ALERTS=1 WICKETGATE_ALERT_ENV=/opt/opportunity-hunter/.env npx tsx src/cli.ts --mode challenge --as W1 --rollup $ROLLUPS --interval 30 --feed $HOME/.wicketgate/feed-w1" w1
 start wicketgate-w2     "$ROOT/packages/watcher"  "WICKETGATE_MIN_GAP_MS=400 npx tsx src/cli.ts --mode challenge --as W2 --rollup $ROLLUPS --interval 30 --feed $HOME/.wicketgate/feed-w2" w2
 # W5 runs the independent reader (payloads recovered by their committed hash), so a bug in the RDK
