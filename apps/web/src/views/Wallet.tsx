@@ -1,5 +1,6 @@
 "use client";
 
+import { GetPaid, PayRequestBanner } from "../components/GetPaid";
 import { Paged } from "../components/Paged";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -148,12 +149,13 @@ export function Wallet() {
     <>
       <div className="page-head">
         <h1>Wallet</h1>
-        <p>QoreX signs only your deposit. Everything after that is signed in this browser and needs no recovery phrase.</p>
+        <p>Your QoreX wallet approves deposits. Everything else is signed right here in your browser, protected by a passphrase you choose.</p>
         <More>
           <p>Your QoreX wallet signs one thing: the deposit into a rollup. Transfers and withdrawals inside the rollup are signed by a rollup key made
           in this browser, and the instant exit is taken for you by Wicketgate&apos;s exit relay. Your recovery phrase is never asked for.</p>
         </More>
       </div>
+      <PayRequestBanner native={native} />
 
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <Section n={1} title={<>Connect <img src="/qorex.png" alt="" width={22} height={22} style={{ verticalAlign: "-4px", borderRadius: 6, margin: "0 2px" }} /> QoreX</>}>
@@ -176,12 +178,12 @@ export function Wallet() {
         {isConnected && (
           <dl className="kv small" style={{ marginTop: 12 }}>
             <dt>Your QoreX account</dt>
-            <dd>{native ? <Hash value={native} full /> : nativeError ? <span style={{ color: "var(--bad)" }}>{nativeError}</span> : "…"} <span className="muted">(signs deposits; instant exits pay here, so the money shows in QoreX)</span></dd>
+            <dd>{native ? <Hash value={native} full /> : nativeError ? <span style={{ color: "var(--bad)" }}>{nativeError}</span> : "…"} <span className="muted">(approves your deposits and receives your withdrawals)</span></dd>
           </dl>
         )}
       </Section>
 
-      <Section n={2} title="Your rollup account">
+      <Section n={2} title="Your account on the rollup">
         {storageError ? (
           <div className="error-box card">This browser refused local storage ({storageError}). A private window cannot keep a rollup account.</div>
         ) : records === undefined ? (
@@ -232,8 +234,12 @@ export function Wallet() {
             <ProvideLiquidity keys={keys} native={native} />
           </Section>
 
+          <Section n={6} title="Get paid with a link">
+            <GetPaid native={native} />
+          </Section>
+
           {record.exits.length > 0 && (
-            <Section n={6} title="Instant exits">
+            <Section n={7} title="Instant exits">
               <div className="grid" style={{ gap: 12 }}>
 <Paged items={[...record.exits].reverse()} label="exits" initial={10}>{(page) => <>{page.map((e) => (
                   <ExitProgress key={e.salt} exit={e} feed={rollups.find((r) => r.rollupId === e.rollupId)} />
@@ -243,7 +249,7 @@ export function Wallet() {
           )}
 
           {(record.activity?.length ?? 0) > 0 && (
-            <Section n={record.exits.length ? 7 : 6} title="Activity">
+            <Section n={record.exits.length ? 8 : 7} title="Activity">
               <ActivityList items={record.activity ?? []} />
             </Section>
           )}
@@ -519,8 +525,8 @@ function BalanceView({ record, feed, rollupId }: { record: VaultRecord; feed?: R
       <p className="small muted" style={{ margin: 0 }}>
         {moving ? <>{qorFromUqor(counted.toString())} QOR counted so far, </> : null}
         {source === "inbox"
-          ? <>after every entry in {rollupId}&apos;s inbox on QoreChain{now.inbox ? ` (read ${ago(now.inbox.at)})` : ""}. The next batch commits to exactly this, or is challenged.</>
-          : <>after the last batch the watchers re-executed{feed?.updatedAt ? ` (checked ${ago(feed.updatedAt)})` : ""}.</>}
+          ? <>up to date{now.inbox ? ` (checked ${ago(now.inbox.at)})` : ""}.</>
+          : <>as of the rollup&apos;s last checked batch{feed?.updatedAt ? ` (checked ${ago(feed.updatedAt)})` : ""}.</>}
         {acct === null && !moving && " This account has no balance on this rollup yet."}
       </p>
       {(moving || refused.length > 0) && (
@@ -553,11 +559,11 @@ function Arriving({ a, rollupId, source, refused }: { a: Activity; rollupId: str
     ? <>{rollupId} did not apply this {a.kind === "withdraw" ? "withdrawal" : "payment"}: it was more than the account held, or signed out of order. Nothing left your account, and your next payment is signed in order again.</>
     : a.kind === "deposit"
       ? slow
-        ? <>Taking longer than usual. The deposit is safe on chain{a.txHash ? <> (<Hash value={a.txHash} tx />)</> : null}; it counts once it reaches {rollupId}&apos;s inbox.</>
+        ? <>Taking longer than usual. Your deposit is safe on QoreChain{a.txHash ? <> (<Hash value={a.txHash} tx />)</> : null}; it is added as soon as the rollup records it.</>
         : source === "inbox"
-          ? <>Waiting for its block to reach {rollupId}&apos;s inbox, usually a few seconds. This updates by itself; no need to refresh.</>
-          : <>Waiting for {rollupId}&apos;s next batch and the watchers&apos; check, usually 2 to 10 minutes. This updates by itself; no need to refresh.</>
-      : <>{a.kind === "withdraw" ? "Its instant payout is followed under Instant exits below. " : ""}Your balance drops once it reaches {rollupId}&apos;s inbox{source === "inbox" ? ", usually within a minute" : " and the next batch"}. This updates by itself.</>;
+          ? <>Arriving, usually within a few seconds. This updates by itself; no need to refresh.</>
+          : <>Arriving, usually within 2 to 10 minutes on this rollup. This updates by itself; no need to refresh.</>
+      : <>{a.kind === "withdraw" ? "Its payout is shown under Instant exits below. " : ""}Your balance updates {source === "inbox" ? "within about a minute" : "once the rollup records it"}. This updates by itself.</>;
   return (
     <li className={slow || refused ? "slow" : undefined}>
       <div className="row" style={{ gap: 8 }}>
@@ -590,7 +596,7 @@ function Actions(props: {
   const checkFunds = (amt: bigint) => {
     if (now.spendable === undefined || amt <= now.spendable) return;
     const have = now.spendable > 0n ? now.spendable : 0n;
-    throw new Error(`You can spend ${qorFromUqor(have.toString())} QOR on ${rollupId} right now${now.deposits.length ? "; a deposit still on its way counts once it reaches the rollup's inbox, usually in seconds" : ""}.`);
+    throw new Error(`You can spend ${qorFromUqor(have.toString())} QOR on ${rollupId} right now${now.deposits.length ? "; a deposit still on its way is added within seconds" : ""}.`);
   };
   const [tab, setTab] = useState<Tab>("deposit");
   const [amount, setAmount] = useState("");
@@ -645,16 +651,16 @@ function Actions(props: {
         say(stage === "transfer"
           ? <>QoreX cannot sign a rollup deposit yet, so it will ask you to approve a plain transfer of {qorFromUqor(uqor.toString())} QOR plus a small fee to this account&apos;s deposit key <Hash value={detail ?? ""} />.</>
           : stage === "register"
-            ? "Registering the deposit key's ML-DSA-87 key on QoreChain (first deposit only)…"
-            : "The deposit key is signing the deposit (secp256k1 + ML-DSA-87)…"),
+            ? "Setting up your deposit address (first deposit only)…"
+            : "Moving your deposit into the rollup…"),
     });
     await log({ kind: "deposit", rollupId, amountUqor: uqor.toString(), at: Date.now(), txHash: r.depositTx, height: await txHeight(r.depositTx) });
-    setMsg({ ok: true, text: <>Deposited through this account&apos;s deposit key. Deposit <Hash value={r.depositTx} tx />{r.transferTx && <>, transfer from QoreX <Hash value={r.transferTx} tx /></>}. It shows under Balance as on its way, and counts once the rollup batches it.</> });
+    setMsg({ ok: true, text: <>Deposited. Transaction <Hash value={r.depositTx} tx />{r.transferTx && <>, approved in QoreX <Hash value={r.transferTx} tx /></>}. It shows under Balance as on its way, and counts once the rollup batches it.</> });
   };
 
   const doSend = async () => {
     const dest = to.trim().replace(/^0x/, "").toLowerCase();
-    if (!/^[0-9a-f]{64}$/.test(dest)) throw new Error("Send to a rollup account id: 64 hex characters");
+    if (!/^[0-9a-f]{64}$/.test(dest)) throw new Error("That is not an account ID: it is 64 letters and digits, copied from the other person's wallet");
     if (dest === keys.accountId) throw new Error("That is your own account");
     if (!uqor || uqor <= 0n) throw new Error("Enter an amount");
     checkFunds(uqor);
@@ -664,7 +670,7 @@ function Actions(props: {
     await log({ kind: "send", rollupId, amountUqor: uqor.toString(), at: Date.now(), relayId: id, to: dest, nonce: nonce.toString() }, (r) => {
       r.nextNonce = { ...(r.nextNonce ?? {}), [rollupId]: (nonce + 1n).toString() };
     });
-    setMsg({ ok: true, text: "Signed and handed to the relay; it is posted to the rollup within about a minute." });
+    setMsg({ ok: true, text: "Sent. It reaches their account within about a minute." });
   };
 
   const doWithdraw = async () => {
@@ -687,7 +693,7 @@ function Actions(props: {
       if (!route.best) throw new Error(route.options[0]?.estimate.blocker ?? "No pool serves this rollup");
       const best = route.best;
       const pool = best.pool;
-      mark("route", "done", <>{best.label}: cheapest of {route.options.length} pool{route.options.length === 1 ? "" : "s"}, fee {qorFromWei(best.estimate.feeWei, 4)} QOR</>);
+      mark("route", "done", <>{best.label}, the best of {route.options.length} option{route.options.length === 1 ? "" : "s"}; fee {qorFromWei(best.estimate.feeWei, 4)} QOR</>);
 
       current = "sign";
       mark("sign", "now");
@@ -701,12 +707,12 @@ function Actions(props: {
         r.nextNonce = { ...(r.nextNonce ?? {}), [rollupId]: (nonce + 1n).toString() };
         return r;
       });
-      mark("sign", "done", <>ML-DSA-44 rollup key, nonce {nonce.toString()}; salt saved in this browser before anything was sent</>);
+      mark("sign", "done", <>Signed in your browser with a post-quantum key (ML-DSA-44); the recovery details were saved here first</>);
 
       current = "relay";
       mark("relay", "now");
       const posted = await relay(rollupId, tx);
-      mark("relay", "done", "queued for the operator to post to the rollup");
+      mark("relay", "done", "it goes onto the rollup within seconds");
 
       current = "seal";
       const queued = await requestExit({
@@ -718,13 +724,13 @@ function Actions(props: {
         onStage: (stage) => {
           if (stage === "sealing") mark("seal", "now");
           else {
-            mark("seal", "done", <>ML-KEM-1024 + X25519 to the operator&apos;s key, fingerprint {fp(EXIT_OPERATOR_KEY.fingerprint)}</>);
+            mark("seal", "done", <>Post-quantum encryption (ML-KEM-1024); key {fp(EXIT_OPERATOR_KEY.fingerprint)}</>);
             current = "send";
             mark("send", "now");
           }
         },
       });
-      mark("send", "done", "the server stored ciphertext only");
+      mark("send", "done", "the server only ever sees the encrypted request");
       const saved = { ...exit, relayId: posted.id, exitId: queued.id, sealedText: queued.sealedText };
       await update((r) => {
         r.exits = r.exits.map((x) => (x.salt === salt ? saved : x));
@@ -732,7 +738,7 @@ function Actions(props: {
         return r;
       });
       setLastSealed(saved);
-      setMsg({ ok: true, text: <>Queued for an instant exit to <Hash value={evm} />. Follow it under Instant exits below, and download a fresh backup: it holds this exit&apos;s salt.</> });
+      setMsg({ ok: true, text: <>Your withdrawal is on its way to <Hash value={evm} />. Follow it under Instant exits below. Download a fresh backup now: you need it to recover this withdrawal if anything goes wrong.</> });
     } catch (e) {
       mark(current, "bad", errText(e));
       throw e;
@@ -764,11 +770,11 @@ function Actions(props: {
         ))}
       </div>
       <p className="small muted" style={{ margin: 0 }}>
-        {tab === "deposit" && <>From your QoreX wallet into <span className="mono">{rollupId}</span>, signed with post-quantum keys. Until QoreX can show a rollup deposit, it signs a plain transfer to your account&apos;s deposit key and that key signs the deposit. Minimum 1 QOR.</>}
-        {tab === "send" && <>To another rollup account on <span className="mono">{rollupId}</span>, signed with your rollup key. Nothing to sign in QoreX.</>}
-        {tab === "withdraw" && <>Out of <span className="mono">{rollupId}</span> to your EVM address. Where the pre-confirmation pool serves the rollup it pays seconds after posting, before any batch; otherwise a pool pays about a minute after the watchers verify the batch. Either way you skip the challenge window.</>}
+        {tab === "deposit" && <>Move QOR from your QoreX wallet into your account on <span className="mono">{rollupId}</span>. QoreX asks you to approve one transfer. Minimum 1 QOR.</>}
+        {tab === "send" && <>Send QOR to someone else&apos;s account on <span className="mono">{rollupId}</span>. Signed here in your browser; nothing to approve in QoreX.</>}
+        {tab === "withdraw" && <>Take QOR out of <span className="mono">{rollupId}</span> into your QoreX wallet, usually within a minute, instead of waiting out the rollup&apos;s safety period (an hour here, often a week elsewhere). A small fee goes to the people who put up the money that pays you early.</>}
       </p>
-      {tab === "send" && <input className="input" placeholder="Recipient rollup account id (64 hex characters)" value={to} onChange={(e) => setTo(e.target.value)} spellCheck={false} />}
+      {tab === "send" && <input className="input" placeholder="Their account ID (they can copy it from their wallet)" value={to} onChange={(e) => setTo(e.target.value)} spellCheck={false} />}
       <div className="row">
         <input className="input" inputMode="decimal" placeholder="Amount in QOR" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ flex: "0 1 220px" }} aria-label="Amount in QOR" />
         <button className="btn" disabled={busy || !uqor || (tab === "withdraw" && !!route.data && !route.data.best)} onClick={run}>
@@ -791,7 +797,7 @@ function Actions(props: {
               <dt>Fee</dt><dd>{qorFromWei(estimate.data.feeWei, 6)} QOR ({Number(estimate.data.feeBps) / 100}%{estimate.data.tipWei > 0n && <> plus a {qorFromWei(estimate.data.tipWei, 4)} QOR execution fee</>})</dd>
               <dt>Paid to</dt><dd>{evm ? <><Hash value={evm} /> <span className="muted">(your QoreX account)</span></> : "your QoreX account, once connected"}</dd>
               {estimate.data.blocker && <><dt>Cannot exit</dt><dd style={{ color: "var(--bad)" }}>{estimate.data.blocker}</dd></>}
-              <dt>Before payment</dt><dd className="muted">{chosen?.kind === "preconf" ? "Fixed now: the pre-confirmation pool pays exactly this once two pre-confirmers have seen your withdrawal in the inbox." : "The exact figure is fixed once the watchers confirm the batch carrying your withdrawal, and is shown below."}</dd>
+              <dt>Before payment</dt><dd className="muted">{chosen?.kind === "preconf" ? "This is exactly what you receive." : "The exact amount is confirmed in about a minute and shown below."}</dd>
             </dl>
             </>
           ) : null}
@@ -822,11 +828,11 @@ interface WithdrawStage {
 
 function newStages(): WithdrawStage[] {
   return [
-    { key: "route", label: "Choosing the cheapest pool that can pay now…", done: "Pool chosen", state: "wait" },
-    { key: "sign", label: "Signing the withdrawal with your rollup key…", done: "Withdrawal signed", state: "wait" },
-    { key: "relay", label: "Handing the signed withdrawal to the relay…", done: "Withdrawal relayed", state: "wait" },
-    { key: "seal", label: "Sealing your exit request to the operator's ML-KEM-1024 key…", done: "Sealed ✓ (the relay only sees ciphertext)", state: "wait" },
-    { key: "send", label: "Queuing the sealed request for the exit relay…", done: "Queued for an instant exit", state: "wait" },
+    { key: "route", label: "Finding the fastest, cheapest way to pay you…", done: "Payout route chosen", state: "wait" },
+    { key: "sign", label: "Signing your withdrawal…", done: "Withdrawal signed", state: "wait" },
+    { key: "relay", label: "Sending your withdrawal…", done: "Withdrawal sent", state: "wait" },
+    { key: "seal", label: "Encrypting your payout request so only Wicketgate can read it…", done: "Encrypted ✓", state: "wait" },
+    { key: "send", label: "Queuing your payout…", done: "Queued for payout", state: "wait" },
   ];
 }
 
@@ -870,9 +876,9 @@ function SealedBadge({ exit }: { exit: ExitRecord }) {
   return (
     <div className="sealed">
       <div className="row" style={{ gap: 8 }}>
-        <Pill tone="ok">Sealed ✓ ML-KEM-1024 + X25519</Pill>
+        <Pill tone="ok">Encrypted ✓ post-quantum</Pill>
         <span className="small">
-          to the exit operator&apos;s key, fingerprint <code>{fp(EXIT_OPERATOR_KEY.fingerprint)}</code> (
+          only Wicketgate&apos;s payout service can read it (ML-KEM-1024, key <code>{fp(EXIT_OPERATOR_KEY.fingerprint)}</code>,
           <a href={EXIT_OPERATOR_KEY.chainUrl} target="_blank" rel="noreferrer">the key on chain ↗</a>)
         </span>
         <span className="spacer" />
@@ -966,7 +972,7 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
       <div className="live-head">
         <div>
           <div className="live-amount">{qorFromUqor(exit.amountUqor)} QOR <span>from <span className="mono">{exit.rollupId}</span></span></div>
-          <div className="small muted">{paid ? "Paid. The money is in your wallet." : failed ? (/did not apply/.test(String(exitQ.data?.error ?? "")) ? "Not paid: the rollup did not apply this withdrawal, so nothing left your account." : "Not paid instantly; it still reaches you the normal way.") : "On its way. Each step lights up as it happens."}</div>
+          <div className="small muted">{paid ? "Paid. The money is in your QoreX wallet." : failed ? (/did not apply/.test(String(exitQ.data?.error ?? "")) ? "Not paid: the rollup did not apply this withdrawal, so nothing left your account." : "Not paid instantly; it still reaches you the normal way.") : "On its way. Each step lights up as it happens."}</div>
         </div>
         <LiveClock from={exit.createdAt} stopped={paid || failed} />
       </div>
@@ -977,12 +983,12 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
             {relayQ.data?.txHash && <Hash value={relayQ.data.txHash} tx />}
             {relayQ.data?.error}
           </Step>
-          <Step state={paid ? "done" : failed ? "bad" : rs === "posted" ? "now" : "wait"} title={paid ? "Vouched for by two bonded pre-confirmers" : "Two pre-confirmers replaying the inbox"}>
-            Each replays the rollup&apos;s inbox itself and signs the entry with ML-DSA-87; their bonds pay if they are wrong.
+          <Step state={paid ? "done" : failed ? "bad" : rs === "posted" ? "now" : "wait"} title={paid ? "Confirmed by two independent checkers" : "Two independent checkers are confirming it"}>
+            Each checks your withdrawal on its own and puts its own money behind it (signed with ML-DSA-87).
           </Step>
-          <Step state={paid ? "done" : failed ? "bad" : "wait"} title={paid ? (batch ? "Paid to your EVM address" : "Paid, and no batch exists yet") : failed ? "Not paid instantly" : "Paid by the pre-confirmation pool"}>
+          <Step state={paid ? "done" : failed ? "bad" : "wait"} title={paid ? (batch ? "Paid to your QoreX wallet" : "Paid, before the rollup even batched it") : failed ? "Not paid instantly" : "Paying you"}>
             {exitQ.data?.txHash && <Hash value={exitQ.data.txHash} />}
-            {failed && <>{exitQ.data?.error} <Collected c={exitQ.data?.collect} /> Keep your backup: it holds this exit&apos;s salt.</>}
+            {failed && <>{exitQ.data?.error} <Collected c={exitQ.data?.collect} /> Keep your backup file: you need it to recover this withdrawal.</>}
           </Step>
           {paid && batch && (
             <Step state="done" title={`Batched afterwards, in batch ${batch.index}`}>
@@ -996,10 +1002,10 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
             {relayQ.data?.txHash && <Hash value={relayQ.data.txHash} tx />}
             {relayQ.data?.error}
           </Step>
-          <Step state={batch ? "done" : rs === "posted" ? "now" : "wait"} title={batch ? `Batched in batch ${batch.index}` : "Waiting for a submitter to batch it"}>
+          <Step state={batch ? "done" : rs === "posted" ? "now" : "wait"} title={batch ? `Included in batch ${batch.index}` : "Waiting for the rollup to include it"}>
             {batch && <Link href={`/r/${exit.rollupId}/${batch.index}`}>{dateTime(batch.submittedTime * 1000)}</Link>}
           </Step>
-          <Step state={!batch ? "wait" : verified ? (confirmed ? "done" : "now") : "bad"} title={!batch ? "Verified by the watchers" : !verified ? "The watchers found this batch wrong" : confirmed ? `Verified by ${batch.pool!.watchers.length} watchers` : "Watchers re-executing and attesting"}>
+          <Step state={!batch ? "wait" : verified ? (confirmed ? "done" : "now") : "bad"} title={!batch ? "Verified by the watchers" : !verified ? "The watchers found this batch wrong" : confirmed ? `Verified by ${batch.pool!.watchers.length} watchers` : "Watchers are checking it"}>
             {quote.data && !paid && (
               <>
                 {quote.data.text}
@@ -1007,14 +1013,14 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
               </>
             )}
           </Step>
-          <Step state={paid ? "done" : failed ? "bad" : confirmed ? "now" : "wait"} title={paid ? "Paid to your EVM address" : failed ? "Not paid instantly" : "Paid by the exit relay"}>
+          <Step state={paid ? "done" : failed ? "bad" : confirmed ? "now" : "wait"} title={paid ? "Paid to your QoreX wallet" : failed ? "Not paid instantly" : "Paying you"}>
             {exitQ.data?.txHash && <Hash value={exitQ.data.txHash} />}
             {paid && exitQ.data?.exitAddr && (
               exitQ.data.exitAddr.toLowerCase() === exit.exitAddr.toLowerCase()
                 ? <> · paid against <Hash value={exitQ.data.exitAddr} />, the exit address saved in this browser</>
                 : <span style={{ color: "var(--bad)" }}> · the operator reports exit address <Hash value={exitQ.data.exitAddr} />, not the one saved here (<Hash value={exit.exitAddr} />)</span>
             )}
-            {failed && <>{exitQ.data?.error} {exitQ.data?.collect ? <Collected c={exitQ.data.collect} /> : <>The money is still yours: after the batch is final it is collected to your address (<code>sweepToBeneficiary</code>).</>} Keep your backup: it holds this exit&apos;s salt.</>}
+            {failed && <>{exitQ.data?.error} {exitQ.data?.collect ? <Collected c={exitQ.data.collect} /> : <>The money is still yours: it is paid to your QoreX wallet once the rollup&apos;s safety period ends.</>} Keep your backup file: you need it to recover this withdrawal.</>}
           </Step>
         </ol>
       )}
@@ -1064,8 +1070,8 @@ function TestFunds({ accountId }: { accountId: string }) {
   };
   return (
     <div className="small muted" style={{ marginTop: 4 }}>
-      {!state.status && <>Testnet only: no test QOR in your QoreX? <button className="btn ghost small" onClick={ask}>Get 2 test QOR</button> deposited into this rollup account by our demo account.</>}
-      {(state.status === "asking" || state.status === "queued") && <>Asking the demo account to deposit 2 test QOR into your rollup account…</>}
+      {!state.status && <>Testnet only: no test QOR? <button className="btn ghost small" onClick={ask}>Get 2 test QOR</button> added to your account for free.</>}
+      {(state.status === "asking" || state.status === "queued") && <>Adding 2 test QOR to your account…</>}
       {state.status === "done" && <>Deposited 2 test QOR into your rollup account{state.txHash && <> (<Hash value={state.txHash} tx />)</>}. Your balance shows it once the next batch carries it, usually within a minute or two.</>}
       {state.status === "failed" && <span style={{ color: "var(--bad)" }}>No test funds: {state.error}</span>}
     </div>

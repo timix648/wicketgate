@@ -298,7 +298,7 @@ export async function routeExit(rollupId: string, amountUqor: bigint): Promise<{
   // Preferred whenever it can pay; it is also the cheapest (no keeper tip, since it settles itself).
   if (await preconfServes(rollupId)) {
     try {
-      options.unshift({ pool: PRECONF.pool, label: "Pre-confirmation pool", kind: "preconf", estimate: await estimatePreconf(amountUqor) });
+      options.unshift({ pool: PRECONF.pool, label: "Instant pool", kind: "preconf", estimate: await estimatePreconf(amountUqor) });
     } catch {
       // unreachable: the batch-confirmed pools alone
     }

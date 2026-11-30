@@ -23,7 +23,7 @@ import { Hash } from "./ui";
 const BOX = boxDep.box as Address;
 const boxAbi = boxAbiJson as Abi, poolAbi = poolAbiJson as Abi;
 const POOLS: { pool: Address; label: string }[] = [
-  { pool: CONTRACTS.pool, label: "Wicketgate main pool (every lane it serves)" },
+  { pool: CONTRACTS.pool, label: "Wicketgate main pool" },
   ...(laneIndex.lanes as { rollupId: string; pool: string }[]).map((l) => ({ pool: l.pool as Address, label: `Lane for ${l.rollupId}` })),
 ];
 const WITHDRAW_ASK_UQOR = 10_000n; // 0.01 QOR, returned with the position
@@ -104,13 +104,13 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
         slot = await read<Address>(BOX, boxAbi, "withdrawSlot", [user, pool, h]);
         tag = h;
       }
-      setMsg({ ok: true, text: action === "fund" ? "QoreX will ask you to approve a plain transfer to your own deposit slot for this pool…" : "QoreX will ask you to approve a 0.01 QOR transfer to your own withdraw slot (it comes back with your position)…" });
+      setMsg({ ok: true, text: action === "fund" ? "QoreX will ask you to approve the transfer into the pool…" : "QoreX will ask you to approve a 0.01 QOR request (it comes back to you with everything else)…" });
       const tx = await qorexSend(native, slot, uqor, action === "fund" ? "Wicketgate: add liquidity" : "Wicketgate: withdraw liquidity");
       const r = await fetch("/api/lp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, user, pool, tag }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
       setPending(j.id);
-      setMsg({ ok: true, text: <>Transfer sent (<Hash value={tx} tx />). The box moves it {action === "fund" ? "into the pool" : "back to you"} within a minute.</> });
+      setMsg({ ok: true, text: <>Sent (<Hash value={tx} tx />). It is {action === "fund" ? "in the pool" : "back in your QoreX wallet"} within a minute.</> });
       setAmount("");
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -122,7 +122,7 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
   return (
     <div className="grid" style={{ gap: 12 }}>
       <p className="small muted" style={{ margin: 0 }}>
-        Earn a share of exit fees by backing a pool. QoreX signs only plain transfers; the LiquidityBox contract moves them in and out for you, and money only ever goes back to your QoreX address.
+        Earn a share of the fees by putting QOR into a pool that pays people early. Take it all back whenever you like; it only ever goes back to your own QoreX wallet. Each step is one QoreX approval.
       </p>
       <div className="row">
         <label className="small muted" htmlFor="lp-pool">Pool</label>
