@@ -88,7 +88,11 @@ async function main() {
     for (const id of ids) {
       const f = followers.get(id);
       // apply the websocket's entries if they check out against the chain's accumulator; else read the chain
-      if (f && !f.ingest(entries)) f.catchUp().catch((e) => log(`${id}: ${e?.message ?? e}`));
+      if (!f || f.ingest(entries)) continue;
+      // not applied yet: most often a run of deposits, which carry no accumulator and are checked by
+      // the next post's. Wait for that; read the chain only if nothing has filled the gap in 15 s.
+      const target = Math.max(0, ...entries.filter((x) => x.rollupId === id).map((x) => x.seq));
+      setTimeout(() => { if (f.seq < target) f.catchUp().catch((e) => log(`${id}: ${e?.message ?? e}`)); }, 15_000);
     }
   }, log);
   setInterval(() => { for (const f of followers.values()) f.catchUp().catch((e) => log(`${f.rollupId}: ${e?.message ?? e}`)); }, 300_000);
@@ -117,6 +121,9 @@ async function main() {
       exitCache.set(k, exitAddr);
     }
     let w = f.find(exitAddr, amountUqor);
+    // the websocket usually delivers the entry within a second or two: give it a moment before
+    // reading the chain, whose rate limit would also hold up the websocket's entries
+    for (let i = 0; !w && i < 8; i++) { await new Promise((r) => setTimeout(r, 500)); w = f.find(exitAddr, amountUqor); }
     if (!w) {
       // catch up, but never keep the caller waiting on a rate-limited chain read: say "ask again"
       const caught = await Promise.race([f.catchUp().then(() => true, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), 6_000))]);
