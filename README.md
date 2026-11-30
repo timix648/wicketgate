@@ -630,6 +630,7 @@ Real problems we met while building, and their fixes:
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | An explorer link says "Transaction not found" | The explorer opens on mainnet | Press **Testnet** at the top right once |
+| QoreX says the chain `qorechain-diana` does not match the active network | A new QoreX wallet starts on mainnet, and a site cannot switch it | In QoreX, tap the version number at the bottom seven times (Developer mode), then **Switch to testnet (diana)** |
 | An explorer search for a `0x…` hash fails | The explorer only knows native (Cosmos) hashes | Use `eth_getTransactionReceipt` on `https://evm-testnet.qore.host` |
 | `forge test` cannot find `forge-std` | The submodule was not fetched | `git submodule update --init` |
 | `account sequence mismatch` | Two processes signing for the same account at once | Fixed in `packages/core/src/chain.ts`: re-read the sequence and retry |

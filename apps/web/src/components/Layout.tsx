@@ -1,9 +1,11 @@
 "use client";
 
+import { Logo } from "./Logo";
+import { NetworkBadge } from "./NetworkBadge";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { NET, REPO_URL, FEED_BASE } from "../lib/config";
+import { REPO_URL, FEED_BASE } from "../lib/config";
 import { useIndex, usePool } from "../lib/queries";
 import { ago } from "../lib/format";
 import { flushSync } from "react-dom";
@@ -47,14 +49,6 @@ function useTheme(): [Theme, (e?: { clientX: number; clientY: number }) => void]
   return [theme, toggle];
 }
 
-function Logo() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
-      <rect x="3" y="3" width="26" height="26" rx="3" fill="none" stroke="var(--accent)" strokeWidth="3" />
-      <rect x="12" y="13" width="8" height="16" fill="var(--accent)" />
-    </svg>
-  );
-}
 
 interface NavLinkDef { href: string; label: string; hint?: string }
 interface NavGroup { label: string; links: NavLinkDef[] }
@@ -217,7 +211,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <HealthNotice latest={latest} indexError={index.error} />
         {children}
         <footer className="footer">
-          <span title={`${NET.name}, EVM chain id ${NET.evmChainId}`}><strong>QoreChain testnet.</strong> Mainnet coming soon.</span>
+          <NetworkBadge />
           <a href={REPO_URL} target="_blank" rel="noreferrer">Source</a>
           <a href={FEED_BASE.replace("raw.githubusercontent.com", "github.com").replace("/main", "/tree/main")} target="_blank" rel="noreferrer">Watcher feed</a>
           <a href={`${REPO_URL}/blob/main/PROOF.md`} target="_blank" rel="noreferrer">Proof</a>
