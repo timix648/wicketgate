@@ -81,6 +81,8 @@ export function Wallet() {
 
   const [records, setRecords] = useState<VaultRecord[]>();
   const [storageError, setStorageError] = useState<string>();
+  /** True while a refresh restores the unlocked account from this tab, so the passphrase form does not flash up. */
+  const [restoring, setRestoring] = useState(false);
   const [record, setRecord] = useState<VaultRecord>();
   const [keys, setKeys] = useState<Unlocked>();
   const [backedUp, setBackedUp] = useState(false);
@@ -111,7 +113,8 @@ export function Wallet() {
         const latest = rs.sort((a, b) => b.createdAt - a.createdAt)[0];
         setRecord(latest);
         // still unlocked in this tab (a refresh): no passphrase needed
-        heldInTab(latest.accountId).then((k) => k && setKeys((cur) => cur ?? k));
+        setRestoring(true);
+        heldInTab(latest.accountId).then((k) => k && setKeys((cur) => cur ?? k)).finally(() => setRestoring(false));
       })
       .catch((e) => setStorageError(errText(e)));
   }, []);
@@ -194,7 +197,7 @@ export function Wallet() {
             }}
           />
         ) : !keys ? (
-          <UnlockForm record={record} onUnlocked={setKeys} />
+          restoring ? <p className="muted">Unlocking your account in this tab…</p> : <UnlockForm record={record} onUnlocked={setKeys} />
         ) : (
           <AccountCard record={record} keys={keys} backedUp={backedUp} onBackup={() => { downloadBackup(record); setBackedUp(true); }} onLock={() => { releaseTab(record.accountId); setKeys(undefined); }} />
         )}
