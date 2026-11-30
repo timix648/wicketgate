@@ -1002,3 +1002,13 @@ main:focus-visible { outline: none; }
 /* ---- a long unbroken word in a figure (an error name such as CoverExceeded) wraps instead of widening a phone screen */
 .stat, .grid.stats > * { min-width: 0; }
 .stat .value, .stat .value small { overflow-wrap: anywhere; }
+
+/* wallet: deposits and payments on their way, with a moving bar until the watchers count them */
+.arriving { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.arriving li { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--surface); display: grid; gap: 8px; }
+.arriving li.slow { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+.progress { position: relative; height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.progress span { position: absolute; top: 0; bottom: 0; width: 35%; border-radius: 999px; background: var(--accent); animation: progress-slide 1.6s ease-in-out infinite; }
+.arriving li.slow .progress span { background: var(--warn); }
+@keyframes progress-slide { from { left: -35%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .progress span { animation: none; left: 0; width: 100%; opacity: 0.5; } }

@@ -45,6 +45,8 @@ export interface Activity {
   to?: string;
   nonce?: string;
   exitAddr?: string;
+  /** For a deposit: the block it landed in, so the page knows which batch counts it. */
+  height?: number;
 }
 
 /** The backup file and the stored record share this shape (brief: version, rollupId, accountId, encryptedSeed, kdf, salt, iv). */
@@ -92,7 +94,7 @@ async function deriveKey(passphrase: string, salt: Uint8Array, kdf: Kdf) {
   );
 }
 
-async function keysFromSeed(seed: Uint8Array): Promise<Unlocked> {
+export async function keysFromSeed(seed: Uint8Array): Promise<Unlocked> {
   const kp = qledgerKeypairFromSeed(seed);
   const tag = new TextEncoder().encode("wicketgate-deposit-key-v1:");
   const depositSeed = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array([...tag, ...seed])));
@@ -100,7 +102,7 @@ async function keysFromSeed(seed: Uint8Array): Promise<Unlocked> {
 }
 
 /** Makes a new rollup account. Returns the record to store and the unlocked keys. */
-export async function createAccount(passphrase: string, rollupId: string): Promise<{ record: VaultRecord; keys: Unlocked }> {
+export async function createAccount(passphrase: string, rollupId: string, hold?: (accountId: string, seed: Uint8Array) => Promise<void>): Promise<{ record: VaultRecord; keys: Unlocked }> {
   if (passphrase.length < MIN_PASSPHRASE) throw new Error(`Use a passphrase of at least ${MIN_PASSPHRASE} characters`);
   const seed = crypto.getRandomValues(new Uint8Array(32));
   const keys = await keysFromSeed(seed);
@@ -109,6 +111,7 @@ export async function createAccount(passphrase: string, rollupId: string): Promi
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveKey(passphrase, salt, kdf);
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(keys.accountId) }, key, seed));
+  await hold?.(keys.accountId, seed);
   seed.fill(0);
   const record: VaultRecord = {
     version: 1,
@@ -127,7 +130,7 @@ export async function createAccount(passphrase: string, rollupId: string): Promi
 }
 
 /** Decrypts the seed and rebuilds the keys; a wrong passphrase or a tampered file fails here. */
-export async function unlock(record: VaultRecord, passphrase: string): Promise<Unlocked> {
+export async function unlock(record: VaultRecord, passphrase: string, hold?: (accountId: string, seed: Uint8Array) => Promise<void>): Promise<Unlocked> {
   const key = await deriveKey(passphrase, unb64(record.salt), record.kdf);
   let seed: Uint8Array;
   try {
@@ -138,8 +141,12 @@ export async function unlock(record: VaultRecord, passphrase: string): Promise<U
     throw new Error("Wrong passphrase, or the backup has been changed");
   }
   const keys = await keysFromSeed(seed);
+  if (keys.accountId !== record.accountId) {
+    seed.fill(0);
+    throw new Error("This backup's seed does not match its account id");
+  }
+  await hold?.(keys.accountId, seed);
   seed.fill(0);
-  if (keys.accountId !== record.accountId) throw new Error("This backup's seed does not match its account id");
   return keys;
 }
 
