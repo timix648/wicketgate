@@ -15,10 +15,12 @@ export const diana = defineChain({
   rpcUrls: { default: { http: [NET.evm] } },
 });
 
-export const publicClient = createPublicClient({ chain: diana, transport: http(NET.evm) });
+/** The public EVM node slows down under load (and rate-limits): wait longer and retry before failing a call. */
+const evmTransport = () => http(NET.evm, { timeout: 30_000, retryCount: 3, retryDelay: 1_500 });
+export const publicClient = createPublicClient({ chain: diana, transport: evmTransport() });
 
 export function walletFor(acc: UnifiedAccount) {
-  return createWalletClient({ chain: diana, transport: http(NET.evm), account: privateKeyToAccount(acc.privateKey as Hex) });
+  return createWalletClient({ chain: diana, transport: evmTransport(), account: privateKeyToAccount(acc.privateKey as Hex) });
 }
 
 /** ABI from packages/core/abi (always present); bytecode from contracts/out (after forge build). */

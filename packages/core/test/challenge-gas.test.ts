@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { challengeGas } from "../src/chain";
+import { challengeGas } from "../src/chain.js";
 
 describe("challengeGas", () => {
   it("keeps the old floor for a small proof", () => {

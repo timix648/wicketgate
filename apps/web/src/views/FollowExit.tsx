@@ -136,6 +136,8 @@ function Lookup({ traces }: { traces: ExitTrace[] }) {
     if (!v) return;
     const hit = traces.find((x) => x.exit.tx.toLowerCase() === v.toLowerCase());
     if (hit) return router.push(`/follow/${hit.exit.tx}`);
+    // any other payment transaction, a pre-confirmed exit's included: its page resolves it
+    if (/^0x[0-9a-f]{64}$/i.test(v)) return router.push(`/follow/${v.toLowerCase()}`);
     const m = v.match(/^(?:([a-z0-9-]+)\s*[#\s]\s*)?(\d+)$/i);
     if (m) {
       const id = m[1]?.toLowerCase();
