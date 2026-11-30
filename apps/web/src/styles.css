@@ -642,11 +642,12 @@ main:focus-visible { outline: none; }
 @keyframes spark-draw { to { clip-path: inset(0 0 0 0); } }
 
 /* the exit timeline (home and /follow) */
-.exit-timeline { --fill: 0px; position: relative; list-style: none; margin: 0; padding: 0; max-width: 840px; }
-.exit-timeline::before, .exit-timeline::after { content: ""; position: absolute; left: 105px; top: 8px; width: 2px; }
+.exit-timeline { --fill: 0px; --tcol: 88px; --tgap: 18px; position: relative; list-style: none; margin: 0; padding: 0; max-width: 840px; }
+/* the line runs through the dots' centres: time column + gap + half a 14 px dot, less half the 2 px line */
+.exit-timeline::before, .exit-timeline::after { content: ""; position: absolute; left: calc(var(--tcol) + var(--tgap) + 6px); top: 8px; width: 2px; }
 .exit-timeline::before { bottom: 8px; background: var(--border); }
 .exit-timeline::after { height: min(var(--fill), calc(100% - 16px)); background: var(--accent); }
-.exit-timeline li { display: grid; grid-template-columns: 88px 14px minmax(0, 1fr); gap: 0 18px; padding: 0 0 30px; position: relative; }
+.exit-timeline li { display: grid; grid-template-columns: var(--tcol) 14px minmax(0, 1fr); gap: 0 var(--tgap); padding: 0 0 30px; position: relative; }
 .exit-timeline li:last-child { padding-bottom: 0; }
 .exit-timeline .t { font: 500 14px/1.6 var(--mono); color: var(--faint); text-align: right; white-space: nowrap; transition: color 300ms; }
 .exit-timeline .dot { width: 14px; height: 14px; margin-top: 5px; border-radius: 50%; background: var(--bg); border: 2px solid var(--border-strong); position: relative; z-index: 1; transition: background 300ms, border-color 300ms, box-shadow 300ms; }
@@ -726,8 +727,7 @@ main:focus-visible { outline: none; }
 @media (max-width: 720px) {
   .home-section { padding: 56px 0; }
   .home .sub { margin-bottom: 30px; }
-  .exit-timeline::before, .exit-timeline::after { left: 85px; }
-  .exit-timeline li { grid-template-columns: 68px 14px minmax(0, 1fr); gap: 0 10px; }
+  .exit-timeline { --tcol: 68px; --tgap: 10px; }
   .exit-timeline .t { font-size: 12px; white-space: normal; line-height: 1.35; padding-top: 3px; }
   .home .way { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
   .home .way .bar { grid-column: 1 / -1; grid-row: 2; }
@@ -1012,3 +1012,30 @@ main:focus-visible { outline: none; }
 .arriving li.slow .progress span { background: var(--warn); }
 @keyframes progress-slide { from { left: -35%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .progress span { animation: none; left: 0; width: 100%; opacity: 0.5; } }
+
+/* Pages for long tables (components/Paged.tsx), explorer style */
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.pager select, .pager input { height: 30px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-family: var(--mono); padding: 0 8px; }
+.pager input { width: 64px; }
+.pager-size, .pager-jump label { display: inline-flex; align-items: center; gap: 8px; }
+.pager-jump { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.pager-count, .pager-of { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.pager-pages { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pager button { min-width: 30px; height: 30px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-family: var(--mono); font-variant-numeric: tabular-nums; cursor: pointer; }
+.pager button:hover:not(:disabled) { border-color: var(--accent); }
+.pager button:disabled { opacity: 0.4; cursor: default; }
+.pager button.is-current { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.pager button:focus-visible, .pager input:focus-visible, .pager select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pager-gap { padding: 0 4px; }
+.pager-jump button[type="submit"] { padding: 0 14px; }
+@media (max-width: 640px) {
+  .pager { justify-content: space-between; }
+  .pager-pages { order: 3; width: 100%; justify-content: center; }
+}
+
+/* The catch chart on /races: on a narrow screen it scrolls sideways, 56 px per day, so the day labels never overlap */
+.river-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width: 760px) {
+  .river-scroll .river-plot { min-width: max(100%, calc(var(--days, 14) * 56px)); }
+  .river-scroll { padding-bottom: 6px; }
+}

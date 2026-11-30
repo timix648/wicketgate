@@ -13,8 +13,9 @@ import { LANE_HUB } from "../lanes";
 import { client } from "../chain";
 import { CONTRACTS, FEED_BASE, NET, PRECONF } from "../config";
 import { toHexStr, type Unlocked } from "./vault";
-import { EXIT_OPERATOR, sealExitRequest } from "@wicketgate/core/sealed-exit";
-import type { RecipientCard } from "@qorechain/qoreseal";
+import { EXIT_OPERATOR, mlkemFingerprint, sealExitRequest } from "@wicketgate/core/sealed-exit";
+import { envelopeToText, seal, type RecipientCard } from "@qorechain/qoreseal";
+import { resolveRecipient } from "@qorechain/qoreseal/network";
 import operatorCard from "../../../../../cards/security.json";
 
 const poolAbi = poolAbiJson as Abi;
@@ -126,6 +127,21 @@ const kemFetch = ((url: string | URL, init?: RequestInit) => {
   if (!m) return Promise.reject(new WalletError(`unexpected chain lookup: ${String(url)}`));
   return fetch(`/api/kem/${m[1]}/${m[2]}`, init);
 }) as typeof fetch;
+
+/**
+ * Seal a vulnerability report in this browser to the team's ML-KEM-1024 security key (the card pinned
+ * in the app, checked against the chain's KEM registry), anonymously. Only the team can open it
+ * (npx tsx src/disclose.ts --open); the page only shows the sealed text for a public GitHub issue.
+ */
+export async function sealSecurityReport(text: string): Promise<string> {
+  if (!text.trim()) throw new WalletError("Write what you found first");
+  if (text.length > 20_000) throw new WalletError("Keep the report under 20,000 characters, or link to a longer write-up inside it");
+  const card = operatorCard as RecipientCard;
+  const recipient = await resolveRecipient({ rest: `${window.location.origin}/api/kem-rest`, fetch: kemFetch, chainId: NET.chainId, address: card.address, card });
+  if (mlkemFingerprint(recipient.mlkemPublicKey) !== EXIT_OPERATOR.mlkemKeySha3) throw new WalletError("The chain's security key is not the one pinned in this app; do not send the report and tell us in a GitHub issue");
+  const env = seal({ chainId: NET.chainId, purpose: "wicketgate-security-report", recipients: [recipient], plaintext: new TextEncoder().encode(text), anonymous: true });
+  return envelopeToText(env);
+}
 
 export const exitStatus = (id: string) => api<{ status: "queued" | "paid" | "failed"; txHash?: string; error?: string; exitAddr?: Address; collect?: { status: "waiting" | "collected" | "failed"; txHash?: string; note?: string; at: number } }>(`/api/exit/${id}`);
 

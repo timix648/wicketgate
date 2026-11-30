@@ -1,4 +1,5 @@
 "use client";
+import { Paged } from "../components/Paged";
 import type { ReactNode } from "react";
 
 import Link from "next/link";
@@ -159,7 +160,8 @@ export function RollupDetail() {
         <History rollup={r} />
         <h2 className="h3-size" style={{ margin: "36px 0 6px" }}>Every batch</h2>
         <SignatureNote rollups={[r]} />
-        <div className="table-wrap">
+        <Paged items={[...r.batches].reverse()} label="batches" initial={20}>{(page) => (
+          <div className="table-wrap">
           <table>
             <thead>
               <tr>
@@ -172,7 +174,7 @@ export function RollupDetail() {
               </tr>
             </thead>
             <tbody>
-              {[...r.batches].reverse().map((b) => {
+              {page.map((b) => {
                 const to = `/r/${r.rollupId}/${b.index}`;
                 const total = (b.withdrawals ?? []).reduce((s, w) => s + Number(w.amountUqor), 0);
                 return (
@@ -191,6 +193,7 @@ export function RollupDetail() {
             </tbody>
           </table>
         </div>
+        )}</Paged>
       </div>
     </>
   );

@@ -3,7 +3,7 @@
 // events, via /api/frauds), drawn as a ring, the catchers, a river of catches over time, and a replay of
 // the organiser's Workshop 4 race. Nothing here is typed in: it is all read from the chain.
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { short } from "../lib/format";
 import { ErrorBox, Hash, Loading } from "../components/ui";
@@ -56,8 +56,7 @@ export function Races() {
           <River rows={rows} />
           <Replay rows={rows} />
           <p className="small muted races-foot">
-            On a rollup&apos;s own staged forgery, its team can send the proof before the chain even announces the batch, so a few of these were
-            never a fair race. On everyone else&apos;s rollups it is one. The full list, with every transaction: <Link href="/fraud">fraud caught →</Link>
+            The full list, with every transaction: <Link href="/fraud">fraud caught →</Link>
           </p>
         </>
       )}
@@ -88,6 +87,10 @@ function Lookup({ rows }: { rows: Row[] }) {
     <section className="lookup-catch">
       <h2>Did Wicketgate catch your cheat?</h2>
       <p className="muted">Ran a staged forgery, at Workshop 4 or on your own? Enter your rollup&apos;s id.</p>
+      <p className="small muted" style={{ marginTop: -4 }}>
+        One thing to know first: on a rollup&apos;s own staged forgery, its team can send the proof before the chain even announces the batch,
+        so on those a few races were never fair. On everyone else&apos;s rollups it is a real race.
+      </p>
       <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="lookup-row">
         <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="your-rollup-id" spellCheck={false} aria-label="Rollup id" />
         <button className="btn" type="submit">Check</button>
@@ -226,7 +229,9 @@ function River({ rows }: { rows: Row[] }) {
   return (
     <section className="river" ref={ref}>
       <h2>Every catch, as it happened</h2>
-      <div className="river-plot">
+      {/* on a phone the days need more room than the screen: the chart scrolls sideways instead */}
+      <div className="river-scroll" tabIndex={0} aria-label="Catches by day; scroll sideways on a small screen">
+      <div className="river-plot" style={{ ["--days" as string]: days.length } as CSSProperties}>
         <div className="river-line" />
         {days.map((d) => (
           <span key={d} className="river-day" style={{ left: `${((d - t0) / (t1 - t0)) * 100}%` }}>
@@ -244,6 +249,7 @@ function River({ rows }: { rows: Row[] }) {
             aria-label={`${r.rollupId} batch ${r.batch}, caught by ${who(r)}`}
           />
         ))}
+      </div>
       </div>
       <div className="river-card" aria-live="polite">
         <span className={shown.ours ? "tag ours" : "tag"}>{who(shown)}</span>

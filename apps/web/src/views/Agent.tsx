@@ -3,6 +3,7 @@
 // The AI liquidity agent: an AgentVault whose agent moves liquidity between Wicketgate's main pool and
 // the lanes, every move signed with the agent's ML-DSA-87 key and checked on chain, inside limits the
 // owner set (a cap per pool, a pause). Read live from the vault and its Allocated / Released events.
+import { Paged } from "../components/Paged";
 import { useQuery } from "@tanstack/react-query";
 import { parseAbiItem, type Abi, type Address } from "viem";
 import vaultAbiJson from "@wicketgate/core/abi/AgentVault.json";
@@ -79,11 +80,12 @@ export function Agent() {
           <div className="section">
             <div className="section-head"><h2>Every move</h2><p>Signed by the agent, checked by the vault</p></div>
             {d.moves.length ? (
-              <div className="table-wrap">
+              <Paged items={d.moves} label="moves" initial={20}>{(page) => (
+                <div className="table-wrap">
                 <table>
                   <thead><tr><th>Move</th><th>Pool</th><th className="num">Amount</th><th className="num">Signed move no.</th><th>Transaction</th></tr></thead>
                   <tbody>
-                    {d.moves.slice(0, 30).map((m) => (
+                    {page.map((m) => (
                       <tr key={m.tx + m.nonce}>
                         <td>{m.kind === "in" ? <Pill tone="ok">put in</Pill> : <Pill tone="muted">taken out</Pill>}</td>
                         <td>{labelOf(m.pool)}</td>
@@ -95,6 +97,7 @@ export function Agent() {
                   </tbody>
                 </table>
               </div>
+              )}</Paged>
             ) : <div className="card empty">No moves yet.</div>}
           </div>
         </>

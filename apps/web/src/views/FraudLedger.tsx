@@ -1,5 +1,6 @@
 "use client";
 
+import { Paged } from "../components/Paged";
 import { useQuery } from "@tanstack/react-query";
 import { repoFile } from "../lib/config";
 import { Hash, Loading, Pill, Stat, More } from "../components/ui";
@@ -94,7 +95,8 @@ export function FraudLedger() {
               />
               <Stat label="Paid to our watchers by the chain" value={qor(d.onOtherTeamsRollups.rewardsToWicketgateUqor ?? d.rewardsToWicketgateUqor)} unit="QOR" sub="half of each slashed bond, on other teams' rollups" source={src} />
             </div>
-            <div className="table-wrap" style={{ marginTop: 10 }}>
+            <Paged items={rows} label="fraud proofs" initial={20}>{(page) => (
+              <div className="table-wrap" style={{ marginTop: 10 }}>
               <table>
                 <thead>
                   <tr>
@@ -107,7 +109,7 @@ export function FraudLedger() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((x) => {
+                  {page.map((x) => {
                     const r = rejectedAfter(x);
                     return (
                       <tr key={x.tx}>
@@ -129,6 +131,7 @@ export function FraudLedger() {
                 </tbody>
               </table>
             </div>
+            )}</Paged>
             <p className="small muted">
               Checked {String(d.checkedAt).replace("T", " ").slice(0, 16)} UTC across every rollup on the chain. Wicketgate&apos;s watchers find every
               qledger-v1 rollup by themselves; nobody asks them to watch.

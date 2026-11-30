@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SecurityReport } from "../components/SecurityReport";
 import { Fragment, type ReactNode } from "react";
 import { FRAUD_DEMO, QDAY, REDTEAM, SOURCES, STRESS, WITHDRAWALS_ROOT_LIE, hashesIn, sourceUrl, withoutHashes, type Attempt } from "../lib/proof";
 import { NET, repoFile } from "../lib/config";
@@ -42,8 +43,8 @@ function Crumb({ children }: { children: ReactNode }) {
 // ------------------------------------------------------------- hub
 
 export function ProofIndex() {
-  // the count of 28 Nov; the home page reads it live from /api/frauds
-  const ft = { byWicketgate: 15, total: 20, rollups: 10, rewards: "7,500" };
+  // the count of 30 Nov (the chain's rdk_fraud_upheld events on other teams' rollups); the home page reads it live from /api/frauds
+  const ft = { byWicketgate: 18, total: 31, rollups: 10, rewards: "9,000" };
   const cards: { href: string; title: string; line: string; big: ReactNode; bigLabel: string; figure: string; external?: boolean }[] = [
     { href: "/qday", title: "Q-Day on chain", line: "A watcher's classical key cracked from public data; the classical twin of the pool drained, Wicketgate refused the same key.", big: <>{QDAY.crack.seconds}<small>s</small></>, bigLabel: "to crack a classical key", figure: `${QDAY.drain.stolenQor} QOR stolen from the twin, 0 from Wicketgate` },
     { href: "/redteam", title: "Red team", line: "Every attack we could think of, replayed against the live pool at the block of a real exit.", big: <>{REDTEAM.passed}<small>/ {REDTEAM.total}</small></>, bigLabel: "attacks refused", figure: `${REDTEAM.controls.length} honest controls accepted` },
@@ -80,6 +81,7 @@ export function ProofIndex() {
           );
         })}
       </div>
+      <SecurityReport />
     </>
   );
 }
@@ -296,7 +298,7 @@ export function Stress() {
 
       <div className="section">
         <div className="section-head"><h2>The cover filling up</h2><p>Confirmed by {s.watchers.length} watchers, {s.coverQor} QOR of their stake behind the batch</p></div>
-        <div className="table-wrap">
+          <div className="table-wrap">
           <table>
             <thead><tr><th className="num">Exit</th><th className="num">Paid at</th><th className="num">Amount</th><th>Cover used</th><th className="num">Posted to paid</th><th>Transaction</th></tr></thead>
             <tbody>

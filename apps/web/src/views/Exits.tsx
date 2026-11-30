@@ -1,5 +1,6 @@
 "use client";
 
+import { Paged } from "../components/Paged";
 import Link from "next/link";
 import { useAllRollups, useBatchKeyMap, useEvents, useLaneEvents, useMetrics, usePreconfs } from "../lib/queries";
 import { deriveExits, type LiveExit } from "../lib/events";
@@ -93,7 +94,8 @@ export function Exits() {
             {exits.length === 0 ? (
               <div className="card empty">No instant exits from this pool yet.</div>
             ) : (
-              <div className="table-wrap">
+              <Paged items={exits} label="exits" initial={20}>{(page) => (
+                <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
@@ -109,7 +111,7 @@ export function Exits() {
                     </tr>
                   </thead>
                   <tbody>
-                    {exits.map((x) => {
+                    {page.map((x) => {
                       const b = keys.get(x.batchKey.toLowerCase());
                       const s = toMoney(x);
                       return (
@@ -145,6 +147,7 @@ export function Exits() {
                   </tbody>
                 </table>
               </div>
+              )}</Paged>
             )}
             <More label="About these figures">
               <p>Amount is the withdrawal; the beneficiary received it minus the fee (hover for the exact payout). Pool v3.1 adds a fixed 0.08 QOR execution fee per exit for the keeper who settles it; lanes set their own. EVM transaction hashes cannot be looked up on
@@ -157,13 +160,14 @@ export function Exits() {
       {earlier.length > 0 && (
         <details className="section card">
           <summary><strong>{earlier.length} exits from earlier pool versions</strong> <span className="muted small">(from docs/metrics.json)</span></summary>
-          <div className="table-wrap" style={{ marginTop: 12 }}>
+          <Paged items={earlier} label="earlier exits" initial={20}>{(page) => (
+            <div className="table-wrap" style={{ marginTop: 12 }}>
             <table>
               <thead>
                 <tr><th>Pool</th><th>Rollup / batch</th><th className="num">Amount</th><th className="num">Batch to money</th><th>Repaid</th><th>Exit transaction</th></tr>
               </thead>
               <tbody>
-                {earlier.map((e) => (
+                {page.map((e) => (
                   <tr key={e.exitTx}>
                     <td>v{e.pool}</td>
                     <td><span className="mono">{e.rollupId}</span><span className="muted"> #{e.batchIndex}</span></td>
@@ -176,6 +180,7 @@ export function Exits() {
               </tbody>
             </table>
           </div>
+          )}</Paged>
         </details>
       )}
     </>

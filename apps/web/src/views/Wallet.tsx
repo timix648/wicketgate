@@ -1,5 +1,6 @@
 "use client";
 
+import { Paged } from "../components/Paged";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -230,9 +231,9 @@ export function Wallet() {
           {record.exits.length > 0 && (
             <Section n={6} title="Instant exits">
               <div className="grid" style={{ gap: 12 }}>
-                {[...record.exits].reverse().map((e) => (
+<Paged items={[...record.exits].reverse()} label="exits" initial={10}>{(page) => <>{page.map((e) => (
                   <ExitProgress key={e.salt} exit={e} feed={rollups.find((r) => r.rollupId === e.rollupId)} />
-                ))}
+                ))}</>}</Paged>
               </div>
             </Section>
           )}
@@ -933,7 +934,8 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
     queryKey: ["exit", exit.exitId],
     queryFn: () => exitStatus(exit.exitId!),
     enabled: !!exit.exitId,
-    refetchInterval: (q) => (q.state.data?.status === "queued" ? 10_000 : false),
+    // queued: every 10 s; not paid instantly: every 30 s until the collector has paid it out
+    refetchInterval: (q) => (q.state.data?.status === "queued" ? 10_000 : q.state.data?.status === "failed" && q.state.data?.collect && !["collected", "failed"].includes(q.state.data.collect.status) ? 30_000 : false),
   });
   const batch = useMemo(
     () => feed?.batches.find((b) => b.withdrawals?.some((w) => w.recipientEvm.toLowerCase() === exit.exitAddr.toLowerCase())),
@@ -976,7 +978,7 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
           </Step>
           <Step state={paid ? "done" : failed ? "bad" : "wait"} title={paid ? (batch ? "Paid to your EVM address" : "Paid, and no batch exists yet") : failed ? "Not paid instantly" : "Paid by the pre-confirmation pool"}>
             {exitQ.data?.txHash && <Hash value={exitQ.data.txHash} />}
-            {failed && <>{exitQ.data?.error} Keep your backup: it holds this exit&apos;s salt.</>}
+            {failed && <>{exitQ.data?.error} <Collected c={exitQ.data?.collect} /> Keep your backup: it holds this exit&apos;s salt.</>}
           </Step>
           {paid && batch && (
             <Step state="done" title={`Batched afterwards, in batch ${batch.index}`}>
@@ -1008,7 +1010,7 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
                 ? <> · paid against <Hash value={exitQ.data.exitAddr} />, the exit address saved in this browser</>
                 : <span style={{ color: "var(--bad)" }}> · the operator reports exit address <Hash value={exitQ.data.exitAddr} />, not the one saved here (<Hash value={exit.exitAddr} />)</span>
             )}
-            {failed && <>{exitQ.data?.error} The money is still yours: after the batch is final it is collected to your address (<code>sweepToBeneficiary</code>). Keep your backup: it holds this exit&apos;s salt.</>}
+            {failed && <>{exitQ.data?.error} {exitQ.data?.collect ? <Collected c={exitQ.data.collect} /> : <>The money is still yours: after the batch is final it is collected to your address (<code>sweepToBeneficiary</code>).</>} Keep your backup: it holds this exit&apos;s salt.</>}
           </Step>
         </ol>
       )}
@@ -1186,10 +1188,19 @@ function ForwardOverIbc({ exit }: { exit: ExitRecord }) {
   );
 }
 
+/** What the collector has done with an exit that was not paid instantly. */
+function Collected({ c }: { c?: { status: string; txHash?: string; note?: string } }) {
+  if (!c) return null;
+  if (c.status === "collected") return <strong>Collected to your address{c.txHash ? <> (<Hash value={c.txHash} tx />)</> : null}.</strong>;
+  if (c.status === "failed") return <>Collection stopped: {c.note}.</>;
+  return <>Being collected for you: {c.note ?? "once its batch is final"}.</>;
+}
+
 function ActivityList({ items }: { items: Activity[] }) {
   return (
+    <Paged items={[...items].reverse()} label="activity" initial={10}>{(page) => (
     <ul className="activity">
-      {[...items].reverse().map((a, i) => (
+      {page.map((a, i) => (
         <li key={`${a.at}-${i}`}>
           <span className="when" title={dateTime(a.at)}>{ago(a.at)}</span>
           <span>
@@ -1203,6 +1214,7 @@ function ActivityList({ items }: { items: Activity[] }) {
         </li>
       ))}
     </ul>
+    )}</Paged>
   );
 }
 

@@ -177,6 +177,21 @@ export function Watchers() {
           <code>BadSignature</code>. See the <Link href="/exits">instant exits</Link> those attestations paid for.</p>
         </More>
       </div>
+
+      <div className="section">
+        <div className="section-head"><h2>Run a watcher</h2><p>One command to join, then run it</p></div>
+        <div className="card">
+          <p style={{ marginTop: 0 }}>With a fresh testnet key in <code>~/.wicketgate/keys.env</code> and some test QOR, from a clone of the <a className="text-link" href={REPO_URL}>repository</a>:</p>
+          <pre className="mono small" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{`cd packages/scripts
+npx tsx src/onboard-watcher.ts <NAME> <stake QOR>
+cd ../watcher
+npx tsx src/cli.ts --mode challenge --as <NAME> --rollup all --reader independent`}</pre>
+          <p className="small muted" style={{ marginBottom: 0 }}>The first command registers your account&apos;s ML-DSA-87 key with proof of possession and stakes in the live
+          watcher registry through an EVM window that is closed straight after. The watcher then finds every qledger-v1 rollup by itself, re-executes
+          each batch, signs what it found and challenges any batch that does not match. Your stake backs the batches you confirm and is slashed only if you
+          confirm one that is wrong. <code>--reader independent</code> runs the second, from-scratch inbox reader, so your watcher does not share a bug with ours.</p>
+        </div>
+      </div>
     </>
   );
 }

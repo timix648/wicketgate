@@ -224,6 +224,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <span className="spacer" />
           <Link href="/proof">Proof pages</Link>
           <Link href="/receipt">Check a receipt</Link>
+          <Link href="/proof#report">Report a vulnerability</Link>
         </footer>
       </main>
     </>

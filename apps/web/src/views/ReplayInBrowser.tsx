@@ -1,5 +1,6 @@
 "use client";
 
+import { Paged } from "../components/Paged";
 import { More } from "../components/ui";
 import { useState } from "react";
 import { QledgerLedger, executeQledger } from "@qorechain/rdk";
@@ -76,11 +77,12 @@ export function ReplayInBrowser({ rollupId, index }: { rollupId: string; index: 
         </div>
       )}
       {rows && (
-        <div className="table-wrap" style={{ marginTop: 10, maxHeight: 260, overflow: "auto" }}>
+        <Paged items={rows} label="batches" initial={20}>{(page) => (
+          <div className="table-wrap" style={{ marginTop: 10, maxHeight: 260, overflow: "auto" }}>
           <table>
             <thead><tr><th>Batch</th><th>Entries</th><th>State root</th><th>Withdrawals root</th><th>Time</th></tr></thead>
             <tbody>
-              {rows.map((x) => (
+              {page.map((x) => (
                 <tr key={x.index}>
                   <td>{x.index}</td><td>{x.entries}</td>
                   <td>{x.stateOk === undefined ? x.status : x.stateOk ? "match" : <strong>differs</strong>}</td>
@@ -91,6 +93,7 @@ export function ReplayInBrowser({ rollupId, index }: { rollupId: string; index: 
             </tbody>
           </table>
         </div>
+        )}</Paged>
       )}
     </div>
   );

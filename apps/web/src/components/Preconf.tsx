@@ -1,5 +1,6 @@
 "use client";
 
+import { Paged } from "../components/Paged";
 import Link from "next/link";
 import type { PreconfExit } from "../lib/preconf";
 import { ago, dateTime, qorFromWei, short } from "../lib/format";
@@ -14,7 +15,8 @@ export function PreconfPill({ x }: { x: PreconfExit }) {
 /** The pre-confirmed exits, on the exits page. */
 export function PreconfTable({ exits, rollupOf }: { exits: PreconfExit[]; rollupOf: (key: string) => string | undefined }) {
   return (
-    <div className="table-wrap">
+    <Paged items={exits} label="pre-confirmed exits" initial={20}>{(page) => (
+      <div className="table-wrap">
       <table>
         <thead>
           <tr>
@@ -27,7 +29,7 @@ export function PreconfTable({ exits, rollupOf }: { exits: PreconfExit[]; rollup
           </tr>
         </thead>
         <tbody>
-          {exits.map((x) => {
+          {page.map((x) => {
             const id = rollupOf(x.rollupKey);
             return (
               <tr key={`${x.pool}-${x.id}`}>
@@ -43,6 +45,7 @@ export function PreconfTable({ exits, rollupOf }: { exits: PreconfExit[]; rollup
         </tbody>
       </table>
     </div>
+    )}</Paged>
   );
 }
 
