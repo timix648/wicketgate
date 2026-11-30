@@ -8,8 +8,8 @@ export function Logo({ size = 22 }: { size?: number }) {
     <svg className="wg-logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
       <style>{`
         .wg-logo .wg-dot { fill: var(--text); }
-        .wg-logo .wg-path { stroke: var(--accent); stroke-dasharray: 46; stroke-dashoffset: 0; animation: wg-logo-draw 1.3s cubic-bezier(.3,.7,.2,1) .15s both; }
-        .wg-logo:hover .wg-path, a:hover > .wg-logo .wg-path { animation: wg-logo-redraw 1.1s cubic-bezier(.3,.7,.2,1) both; }
+        .wg-logo .wg-path { stroke: var(--accent); stroke-dasharray: 46; stroke-dashoffset: 0; animation: wg-logo-draw 2.4s cubic-bezier(.45,.05,.4,1) .3s both; }
+        .wg-logo:hover .wg-path, a:hover > .wg-logo .wg-path { animation: wg-logo-redraw 2s cubic-bezier(.45,.05,.4,1) both; }
         @keyframes wg-logo-draw { from { stroke-dashoffset: 46; } to { stroke-dashoffset: 0; } }
         @keyframes wg-logo-redraw { from { stroke-dashoffset: 46; } to { stroke-dashoffset: 0; } }
         @media (prefers-reduced-motion: reduce) { .wg-logo .wg-path, .wg-logo:hover .wg-path, a:hover > .wg-logo .wg-path { animation: none; } }
