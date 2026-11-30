@@ -185,7 +185,11 @@ async function main() {
     const [paid, settled, defaulted] = await Promise.all(["Preconfirmed", "Settled", "Defaulted"].map((n) => events(PRECONF.pool as Address, n, from, PRECONF_ABI)));
     const qor = paid.reduce((a: bigint, x: any) => a + BigInt(x.args.amountWei), 0n);
     const signers = new Set(paid.flatMap((x: any) => [x.args.signerA, x.args.signerB]));
-    return { ok: paid.length > 0 && defaulted.length === 0 && settled.length >= paid.length - 2, detail: `${paid.length} payouts (${Number(qor) / 1e18} QOR) signed by ${signers.size} bonded signers; ${settled.length} repaid by the chain when their batch finalised, ${paid.length - settled.length - defaulted.length} awaiting their batch, ${defaulted.length} defaults`, source: `${SITE}/preconf, PreconfPool ${PRECONF.pool}` };
+    // every payout past its deadline must have been repaid; younger ones may still wait for their batch
+    const repaid = new Set(settled.map((x: any) => String(x.args.id)));
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    const overdue = paid.filter((x: any) => BigInt(x.args.deadline) < now && !repaid.has(String(x.args.id))).length;
+    return { ok: paid.length > 0 && defaulted.length === 0 && overdue === 0, detail: `${paid.length} payouts (${Number(qor) / 1e18} QOR) signed by ${signers.size} bonded signers; ${settled.length} repaid by the chain when their batch finalised, ${paid.length - settled.length - defaulted.length} awaiting their batch (none past its deadline: ${overdue === 0 ? "yes" : `no, ${overdue}`}), ${defaulted.length} defaults`, source: `${SITE}/preconf, PreconfPool ${PRECONF.pool}` };
   });
 
   await check("more", "Cryptographic inventory (CBOM) from QoreChain's own QoreScan", async () => {
