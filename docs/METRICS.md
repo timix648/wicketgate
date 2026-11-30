@@ -1,6 +1,6 @@
 # Wicketgate in numbers
 
-Generated 2026-11-29T13:16:31.924Z from public chain data at EVM block 10,970,652 by `npx tsx packages/scripts/src/metrics.ts`. Nothing here is typed in by hand: the script reads the event logs of all three ExitPool deployments, the RDK batch records, block times and the published watcher feed. The raw numbers are in [metrics.json](metrics.json).
+Generated 2026-11-30T09:58:12.839Z from public chain data at EVM block 11,021,560 by `npx tsx packages/scripts/src/metrics.ts`. Nothing here is typed in by hand: the script reads the event logs of all three ExitPool deployments, the RDK batch records, block times and the published watcher feed. The raw numbers are in [metrics.json](metrics.json).
 
 ![Time until the money arrives, instant exit against the normal path](images/time-to-funds.svg)
 
@@ -32,10 +32,10 @@ Generated 2026-11-29T13:16:31.924Z from public chain data at EVM block 10,970,65
 
 | | |
 | --- | --- |
-| Watcher attestations whose ML-DSA-87 signature was verified on chain (`pqcVerify`) | **155**, from 4 watchers |
-| Batches confirmed by a quorum of PQ-signed attestations | 54 |
-| Average gas of one attestation, signature check included | 398,809 |
-| Batch submissions whose ML-DSA-87 layer the watchers checked (MCP `get_pq_status`) | 413 |
+| Watcher attestations whose ML-DSA-87 signature was verified on chain (`pqcVerify`) | **187**, from 4 watchers |
+| Batches confirmed by a quorum of PQ-signed attestations | 62 |
+| Average gas of one attestation, signature check included | 388,761 |
+| Batch submissions whose ML-DSA-87 layer the watchers checked (MCP `get_pq_status`) | 498 |
 | Classical signature checks (`ecrecover`) in our contracts | **0** ([CBOM](../cbom/wicketgate.cdx.json)) |
 
 ## Independent verification
@@ -43,8 +43,8 @@ Generated 2026-11-29T13:16:31.924Z from public chain data at EVM block 10,970,65
 | | |
 | --- | --- |
 | Rollups our watchers follow | **17**, of which 15 we do not run |
-| Batches re-executed from chain data | **2656** (2652 match) |
-| Wrong batches kept on record after the chain replaced them | 27 |
+| Batches re-executed from chain data | **3188** (3185 match) |
+| Wrong batches kept on record after the chain replaced them | 37 |
 
 ## Fraud
 
@@ -59,7 +59,7 @@ Generated 2026-11-29T13:16:31.924Z from public chain data at EVM block 10,970,65
 
 | | |
 | --- | --- |
-| Watched | 2026-11-16T20:15:27.435Z to 2026-11-29T13:15:35.777Z (305 h, 17,384 snapshots) |
+| Watched | 2026-11-16T20:15:27.435Z to 2026-11-30T09:58:07.967Z (325.71 h, 18,552 snapshots) |
 | Transactions from the drill account that were not ours | **0** |
 | Drill account's stake now | 50 QOR |
 

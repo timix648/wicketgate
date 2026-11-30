@@ -44,9 +44,11 @@ const txsBy = async (query: string, limit = 100) => (await rest(`/cosmos/tx/v1be
 const attrs = (e: any) => Object.fromEntries((e.attributes ?? []).map((x: any) => [x.key, x.value]));
 
 const POOL_ABI = JSON.parse(readFileSync(new URL("packages/core/abi/ExitPool.json", ROOT), "utf8")) as any[];
-async function events(address: Address, name: string, fromBlock: bigint) {
-  const event = POOL_ABI.find((x) => x.type === "event" && x.name === name);
-  if (!event) throw new Error(`no event ${name} in the ExitPool ABI`);
+const PRECONF = JSON.parse(readFileSync(file("deployments/preconf.json"), "utf8"));
+const PRECONF_ABI = JSON.parse(readFileSync(new URL("packages/core/abi/PreconfPool.json", ROOT), "utf8")) as any[];
+async function events(address: Address, name: string, fromBlock: bigint, abi: any[] = POOL_ABI) {
+  const event = abi.find((x) => x.type === "event" && x.name === name);
+  if (!event) throw new Error(`no event ${name} in the ABI`);
   const head = await publicClient.getBlockNumber();
   const out: any[] = [];
   for (let f = fromBlock; f <= head; f += 10_000n) {
@@ -164,7 +166,7 @@ async function main() {
   });
 
   await check("more", "Contracts: live, and their bytecode calls QoreChain's PQC precompiles (pqcVerify 0x…0a01, pqcKeyStatus 0x…0a02)", async () => {
-    const targets: [string, Address][] = [["ExitPool", D.pool], ["WatcherRegistry", D.registry], ["LaneHub", HUB.hub], ["AgentVault", "0x3d66b87ad3615121ceaa90db809d8c946236a8f1"]];
+    const targets: [string, Address][] = [["ExitPool", D.pool], ["WatcherRegistry", D.registry], ["LaneHub", HUB.hub], ["AgentVault", "0x3d66b87ad3615121ceaa90db809d8c946236a8f1"], ["PreconfPool", PRECONF.pool]];
     const out: string[] = [];
     let ok = true;
     for (const [n, a] of targets) {
@@ -176,6 +178,14 @@ async function main() {
       out.push(`${n} ${code.length > 2 ? `${(code.length - 2) / 2} bytes, calls ${uses || "NO PQC precompile"}` : "NO CODE"}`);
     }
     return { ok, detail: out.join("; "), source: "npx tsx packages/scripts/src/verify-bytecode.ts (exact match with this source, after forge build)" };
+  });
+
+  await check("more", "Pre-confirmations: withdrawals paid before their batch, against two bonded signers' ML-DSA-87 signatures, with no default", async () => {
+    const from = BigInt(PRECONF.block);
+    const [paid, settled, defaulted] = await Promise.all(["Preconfirmed", "Settled", "Defaulted"].map((n) => events(PRECONF.pool as Address, n, from, PRECONF_ABI)));
+    const qor = paid.reduce((a: bigint, x: any) => a + BigInt(x.args.amountWei), 0n);
+    const signers = new Set(paid.flatMap((x: any) => [x.args.signerA, x.args.signerB]));
+    return { ok: paid.length > 0 && defaulted.length === 0 && settled.length >= paid.length - 2, detail: `${paid.length} payouts (${Number(qor) / 1e18} QOR) signed by ${signers.size} bonded signers; ${settled.length} repaid by the chain when their batch finalised, ${paid.length - settled.length - defaulted.length} awaiting their batch, ${defaulted.length} defaults`, source: `${SITE}/preconf, PreconfPool ${PRECONF.pool}` };
   });
 
   await check("more", "Cryptographic inventory (CBOM) from QoreChain's own QoreScan", async () => {
