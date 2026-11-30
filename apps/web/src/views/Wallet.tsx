@@ -152,7 +152,8 @@ export function Wallet() {
         </More>
       </div>
 
-      <Section n={1} title="Connect QoreX">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <Section n={1} title={<>Connect <img src="/qorex.png" alt="" width={22} height={22} style={{ verticalAlign: "-4px", borderRadius: 6, margin: "0 2px" }} /> QoreX</>}>
         {hasQorex === false && !isConnected && (
           <div className="banner warn" style={{ marginBottom: 12 }}>
             <div>
@@ -249,7 +250,7 @@ export function Wallet() {
   );
 }
 
-function Section({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+function Section({ n, title, children }: { n: number; title: ReactNode; children: ReactNode }) {
   return (
     <section className="section">
       <div className="section-head">
