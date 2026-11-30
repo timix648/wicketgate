@@ -21,6 +21,9 @@ start() { # name, workdir, command, log
 # services below never call the app over the internet (its host challenges a server that polls it).
 # relay.env holds the Redis URL and token; WICKETGATE_RELAY_URL there points at http://127.0.0.1:8790/api/operator.
 start wicketgate-local-relay "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/local-relay.ts --port 8790" local-relay
+# Account state from the inbox: each wallet rollup's accounts replayed entry by entry and written to
+# the app's Redis, so a wallet sees a deposit or payment in seconds (served by /api/account).
+start wicketgate-account-state "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/account-state.ts" account-state
 
 start wicketgate-w1     "$ROOT/packages/watcher"  "WICKETGATE_MIN_GAP_MS=400 WICKETGATE_ALERTS=1 WICKETGATE_ALERT_ENV=/opt/opportunity-hunter/.env npx tsx src/cli.ts --mode challenge --as W1 --rollup $ROLLUPS --interval 30 --feed $HOME/.wicketgate/feed-w1" w1
 start wicketgate-w2     "$ROOT/packages/watcher"  "WICKETGATE_MIN_GAP_MS=400 npx tsx src/cli.ts --mode challenge --as W2 --rollup $ROLLUPS --interval 30 --feed $HOME/.wicketgate/feed-w2" w2

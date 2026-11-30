@@ -324,7 +324,14 @@ export class Operator {
         const w = (b.withdrawals ?? []).find((x: any) => String(x.recipientEvm ?? "").toLowerCase() === exitAddr && String(x.amountUqor) === String(it.amountUqor));
         if (w) { found = { b, w }; break; }
       }
-      if (!found) continue; // not batched (or not re-executed) yet: keep it queued
+      if (!found) {
+        // not batched (or not re-executed) yet: keep it queued until the exit's 4-hour deadline
+        if (Date.now() - this.firstSeen(it.id) > 4 * 3600_000) {
+          this.log(`exit relay: ${it.id} closed: no re-executed batch carried its withdrawal within 4 hours`);
+          await done(it.id, { status: "failed", error: "no batch carried this withdrawal within 4 hours: the rollup did not apply it, or its operator has stopped batching; if it is ever batched it can still be collected after finality" });
+        }
+        continue;
+      }
       const facts = { stateRoot: found.b.stateRoot as Hex, withdrawalsRoot: (found.b.withdrawalsRoot === "0x" ? ZERO : found.b.withdrawalsRoot) as Hex, exitRoot: found.b.exitRoot as Hex };
       if (!verifyExitProof(found.w.exitProof, facts.exitRoot, exitLeaf(BigInt(found.w.index), exitAddr as Address, BigInt(found.w.amountUqor)))) continue;
       const bk = (await publicClient.readContract({ address: it.pool, abi: POOL, functionName: "batchKey", args: [rollupKey, BigInt(found.b.index)] })) as Hex;
@@ -368,6 +375,13 @@ export class Operator {
    * item stays queued; a refusal for any other reason fails it, and the money still reaches the
    * beneficiary through claimUnconfirmed once its batch finalises.
    */
+  private seen = new Map<string, number>();
+  /** When this process first saw a queued exit (a restart starts the clock again, which only delays closing it). */
+  private firstSeen(id: string): number {
+    if (!this.seen.has(id)) this.seen.set(id, Date.now());
+    return this.seen.get(id)!;
+  }
+
   private async preconfExit(it: { id: string; beneficiary: string; salt: string; amountUqor: string }, done: (id: string, body: Record<string, unknown>) => Promise<unknown>) {
     const { rollupId, me } = this.cfg;
     const pool = this.preconf!;
@@ -378,7 +392,14 @@ export class Operator {
     const body = JSON.stringify({ rollupId, beneficiary: it.beneficiary, salt: it.salt, amountUqor: it.amountUqor, deadline });
     const { sigs, answers } = await collectSignatures(body);
     if (sigs.length < 2) {
-      if (answers.some((x) => x.code === 404 || x.code === 0)) return; // not in their replay yet, or a signer is restarting: keep it queued
+      // not in their replay yet, or a signer is restarting: keep it queued, but not for ever. The
+      // signers replay the inbox within seconds, so a withdrawal still missing after 15 minutes is
+      // one the rollup refused (more than the account held, or a wrong nonce): say so and stop.
+      if (answers.some((x) => x.code === 404 || x.code === 0)) {
+        if (Date.now() - this.firstSeen(it.id) < 15 * 60_000) return;
+        this.log(`exit relay: ${it.id} closed: no pre-confirmer found its withdrawal in the inbox after 15 minutes`);
+        return done(it.id, { status: "failed", error: "the rollup did not apply this withdrawal (it was more than the account held, or signed out of order), so nothing left your rollup account and nothing was paid" });
+      }
       const why = answers.map((x) => x.body?.error).filter(Boolean)[0] ?? "no two pre-confirmers vouched";
       return done(it.id, { status: "failed", error: `the pre-confirmers did not vouch (${why}); the withdrawal is collected for you with claimUnconfirmed once its batch finalises` });
     }

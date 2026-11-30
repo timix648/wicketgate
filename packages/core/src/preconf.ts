@@ -64,6 +64,8 @@ export class InboxFollower {
   private acc: Uint8Array | string = EMPTY_INBOX_ACC;
   /** Inbox entries replayed so far (entries are numbered from 1). */
   seq = 0;
+  /** The block height of the newest replayed entry (a deposit at or below it is in the state). */
+  lastHeight = 0;
   readonly withdrawals: InboxWithdrawal[] = [];
   /** The state root after each replayed entry, to compare with the batches when they come. */
   readonly rootAt = new Map<number, string>();
@@ -91,6 +93,7 @@ export class InboxFollower {
       entries.forEach((e: any, k: number) => {
         const r = executeQledger(env, this.ledger, [e]);
         this.rootAt.set(this.seq + k + 1, toHex(r.stateRoot));
+        if (Number(e.height) > this.lastHeight) this.lastHeight = Number(e.height);
         for (const w of r.withdrawals) {
           const evm = recipientAddress(w.recipient);
           if (evm) this.withdrawals.push({ inboxIndex: this.seq + k + 1, height: Number(e.height), recipientEvm: evm, amountUqor: w.amount, raw: w });
@@ -101,6 +104,16 @@ export class InboxFollower {
       this.seq = to;
     }
     return head;
+  }
+
+  /** The inbox head on the chain, without replaying. */
+  async head(): Promise<number> {
+    return Number((await this.rest.getInbox(this.rollupId)).headSequence);
+  }
+
+  /** Every account with a balance or a nonce, after the entries replayed so far. */
+  accounts(): { id: Uint8Array; balance: bigint; nonce: bigint }[] {
+    return this.ledger.accounts();
   }
 
   /** Every withdrawal a batch covering inbox (from, to] commits, in order, as its proof needs. */
