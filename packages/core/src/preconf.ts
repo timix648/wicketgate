@@ -97,7 +97,11 @@ export class InboxFollower {
       } as any);
       if (entries.length !== to - this.seq) throw new Error(`inbox ${this.seq + 1}..${to}: read ${entries.length} entries`);
       const env = { chainId: NET.chainId, rollupId: this.rollupId };
-      entries.forEach((e: any, k: number) => {
+      for (let k = 0; k < entries.length; k++) {
+        // replaying checks every entry's post-quantum signature: hand the event loop back every few
+        // entries, so a signer replaying a long inbox still answers requests meanwhile
+        if (k && k % 8 === 0) await new Promise((r) => setImmediate(r));
+        const e: any = entries[k];
         const r = executeQledger(env, this.ledger, [e]);
         this.rootAt.set(this.seq + k + 1, toHex(r.stateRoot));
         if (Number(e.height) > this.lastHeight) this.lastHeight = Number(e.height);
@@ -106,7 +110,7 @@ export class InboxFollower {
           if (evm) this.withdrawals.push({ inboxIndex: this.seq + k + 1, height: Number(e.height), recipientEvm: evm, amountUqor: w.amount, raw: w });
           else this.others.push({ inboxIndex: this.seq + k + 1, raw: w });
         }
-      });
+      }
       this.acc = qledgerAccumulate({ chainId: NET.chainId, rollupId: this.rollupId, from: this.seq, accFrom: this.acc, entries } as any);
       this.seq = to;
     }
