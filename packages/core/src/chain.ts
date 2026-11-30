@@ -173,7 +173,12 @@ async function sendOnce(acc: UnifiedAccount, messages: EncodeObject[], opts: { g
   const rdk = messages.some((m) => m.typeUrl.startsWith("/qorechain.rdk."));
   // the chain's sign-bytes form only changes with a chain upgrade: ask once per process instead of
   // once a minute (the SDK's default), so a rate limit on the public API cannot block a transaction
-  signBytes ??= resolveSignBytesVersion({ chainId: NET.chainId, rest: NET.rest, ttlMs: 6 * 3600_000 }).catch((e) => { signBytes = undefined; throw e; });
+  signBytes ??= (async () => {
+    for (let i = 0; ; i++) {
+      try { return await resolveSignBytesVersion({ chainId: NET.chainId, rest: NET.rest, ttlMs: 6 * 3600_000 }); }
+      catch (e) { if (i >= 5) throw e; await new Promise((r) => setTimeout(r, 2000 * (i + 1))); }
+    }
+  })().catch((e) => { signBytes = undefined; throw e; });
   const signBytesVersion = await signBytes;
   const signer = new EthNativeSigner(acc, {
     rest: NET.rest,
