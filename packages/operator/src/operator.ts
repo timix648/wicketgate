@@ -442,8 +442,11 @@ export class Operator {
       }
       if (answers.some((x) => x.code === 404 || x.code === 0 || x.code >= 500)) {
         if (Date.now() - this.firstSeen(it.id) < 15 * 60_000) return undefined;
-        this.log(`exit relay: ${it.id} closed: no pre-confirmer found its withdrawal in the inbox after 15 minutes`);
-        await done(it.id, { status: "failed", error: "the rollup did not apply this withdrawal (it was more than the account held, or signed out of order), so nothing left your rollup account and nothing was paid" });
+        // the operator cannot tell "the rollup refused it" from "the pre-confirmers are behind", so it
+        // never concludes the first: the collector replays the inbox itself and pays the owner if the
+        // withdrawal is there, or reports that there is nothing to collect
+        this.log(`exit relay: ${it.id} not pre-confirmed within 15 minutes; filed for collection`);
+        await failCollect({ status: "failed", error: "not pre-confirmed in time; if the rollup applied the withdrawal it is collected for you once its batch finalises" });
         return undefined;
       }
       const why = answers.map((x) => x.body?.error).filter(Boolean)[0] ?? "no two pre-confirmers vouched";
