@@ -25,6 +25,8 @@ interface Store {
   hit(key: string, windowSecs: number): Promise<number>;
   /** Maps a dedupe key to an item id once; returns the id already stored, if any. */
   claim(key: string, id: string, ttlSecs: number): Promise<string | null>;
+  /** Reads several JSON values written by the team's services (null where a key is missing). */
+  readMany<T>(keys: string[]): Promise<(T | null)[]>;
 }
 
 const itemKey = (kind: QueueKind, id: string) => `wg:${kind}:item:${id}`;
@@ -60,6 +62,9 @@ class RedisStore implements Store {
     const k = `wg:dedupe:${key}`;
     const ok = await this.redis.set(k, id, { nx: true, ex: ttlSecs });
     return ok ? null : ((await this.redis.get<string>(k)) ?? null);
+  }
+  async readMany<T>(keys: string[]) {
+    return keys.length ? ((await this.redis.mget<(T | null)[]>(...keys)) ?? []) : [];
   }
 }
 
@@ -105,6 +110,9 @@ class MemoryStore implements Store {
     if (existing) return existing;
     this.dedupe.set(key, id);
     return null;
+  }
+  async readMany<T>(keys: string[]) {
+    return keys.map(() => null as T | null);
   }
 }
 

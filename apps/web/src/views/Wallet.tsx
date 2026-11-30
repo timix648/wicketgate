@@ -407,13 +407,6 @@ function AccountCard({ record, keys, backedUp, onBackup, onLock }: { record: Vau
 
 // ------------------------------------------------------------- balance and nonce
 
-/** The nonce to sign with: the feed's, or one past this browser's last transaction, whichever is higher. */
-function nextNonce(record: VaultRecord, feed: RollupFeed | undefined, rollupId: string): bigint {
-  const fromFeed = feedAccount(feed, record.accountId)?.nonce ?? 0n;
-  const local = BigInt(record.nextNonce?.[rollupId] ?? "0");
-  return fromFeed > local ? fromFeed : local;
-}
-
 /** The block a transaction landed in, read through the site's chain relay (QoreChain's REST sends no CORS headers). */
 async function txHeight(hash: string): Promise<number | undefined> {
   try {
@@ -425,29 +418,80 @@ async function txHeight(hash: string): Promise<number | undefined> {
   }
 }
 
+/** The account after every inbox entry so far, from /api/account (null: this rollup is not followed that way). */
+interface InboxAccount { found: boolean; balance: string; nonce: string; seq: number; height: number; at: number }
+/** A payment the rollup has not applied after this long was refused by it (not enough balance, or a wrong nonce). */
+const REFUSED_AFTER_MS = 10 * 60_000;
+
 /**
- * What this browser sent that the watchers have not counted yet: deposits not in any batch the feed
- * has re-executed, and payments whose nonce the account has not reached.
+ * The account as it stands now, and what this browser sent that is not in it yet. On a rollup the
+ * team's account-state service follows, this is the state after every inbox entry so far, seconds
+ * old (a based rollup's inbox fixes each entry's effect once its block is final; the next batch must
+ * commit to it). Elsewhere it is the watchers' feed, as of the last batch they re-executed.
  */
-function onItsWay(record: VaultRecord, feed: RollupFeed | undefined, rollupId: string) {
-  const acct = feedAccount(feed, record.accountId);
-  const batches = feed?.batches ?? [];
-  const lastBatchMs = Math.max(0, ...batches.map((x) => x.submittedTime * 1000));
-  const lastHeight = Math.max(0, ...batches.map((x) => x.submission?.height ?? 0));
+function useAccountNow(record: VaultRecord, feed: RollupFeed | undefined, rollupId: string) {
   const mine = (record.activity ?? []).filter((a) => a.rollupId === rollupId);
-  const deposits = acct === undefined ? [] : mine.filter((a) => a.kind === "deposit" && (a.height ? a.height >= lastHeight : a.at > lastBatchMs));
-  const outgoing = acct === undefined ? [] : mine.filter((a) => a.kind !== "deposit" && a.nonce !== undefined && BigInt(a.nonce) >= (acct?.nonce ?? 0n));
-  return { acct, deposits, outgoing, any: deposits.length + outgoing.length > 0 };
+  const recent = mine.some((a) => Date.now() - a.at < 20 * 60_000);
+  const inboxQ = useQuery({
+    queryKey: ["inbox-account", rollupId, record.accountId],
+    queryFn: async (): Promise<InboxAccount | null> => {
+      const r = await fetch(`/api/account/${rollupId}/${record.accountId}`, { cache: "no-store" });
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error(`account state: HTTP ${r.status}`);
+      return r.json();
+    },
+    // every 3 s while something of this browser's may be on its way, otherwise every 30 s
+    refetchInterval: recent ? 3_000 : 30_000,
+    refetchIntervalInBackground: recent,
+    retry: 1,
+  });
+  const inbox = inboxQ.data;
+  const source: "inbox" | "feed" = inbox ? "inbox" : "feed";
+  const acct = inbox ? (inbox.found ? { balance: BigInt(inbox.balance), nonce: BigInt(inbox.nonce) } : null) : feedAccount(feed, record.accountId);
+  let deposits: Activity[] = [], outgoing: Activity[] = [], refused: Activity[] = [];
+  if (acct !== undefined) {
+    const nonce = acct?.nonce ?? 0n;
+    const later = mine.filter((a) => a.kind !== "deposit" && a.nonce !== undefined && BigInt(a.nonce) >= nonce);
+    if (inbox) {
+      deposits = mine.filter((a) => a.kind === "deposit" && (a.height ? a.height > inbox.height : a.at > inbox.at));
+      outgoing = later.filter((a) => Date.now() - a.at < REFUSED_AFTER_MS);
+      refused = later.filter((a) => Date.now() - a.at >= REFUSED_AFTER_MS);
+    } else {
+      const batches = feed?.batches ?? [];
+      const lastBatchMs = Math.max(0, ...batches.map((x) => x.submittedTime * 1000));
+      const lastHeight = Math.max(0, ...batches.map((x) => x.submission?.height ?? 0));
+      deposits = mine.filter((a) => a.kind === "deposit" && (a.height ? a.height >= lastHeight : a.at > lastBatchMs));
+      outgoing = later;
+    }
+  }
+  const counted = acct?.balance ?? 0n;
+  const out = outgoing.reduce((s, a) => s + BigInt(a.amountUqor), 0n);
+  const inn = deposits.reduce((s, a) => s + BigInt(a.amountUqor), 0n);
+  // the nonce to sign with: the account's, plus this browser's payments not applied yet. Refused ones
+  // are skipped, so one refused payment no longer puts every later one out of step.
+  const localNext = BigInt(record.nextNonce?.[rollupId] ?? "0");
+  const fromAcct = (acct?.nonce ?? 0n) + BigInt(outgoing.length);
+  const nextNonce = source === "inbox" ? fromAcct : fromAcct > localNext ? fromAcct : localNext;
+  return {
+    source, inbox, acct, deposits, outgoing, refused, counted, nextNonce,
+    /** What can be spent now: the account less this browser's payments on their way. */
+    spendable: acct === undefined ? undefined : counted - out,
+    /** The balance once everything on its way is applied. */
+    expected: counted + inn - out,
+    any: deposits.length + outgoing.length > 0,
+  };
 }
 
-/** While something is on its way, read the rollup's feed every 20 s instead of every 2 minutes. */
+/** While something is on its way and the rollup is not followed from its inbox, read the feed every 20 s. */
 function FastFeed({ record, feed, rollupId }: { record: VaultRecord; feed?: RollupFeed; rollupId: string }) {
-  useRollup(onItsWay(record, feed, rollupId).any ? rollupId : undefined, 20_000);
+  const now = useAccountNow(record, feed, rollupId);
+  useRollup(now.any && now.source === "feed" ? rollupId : undefined, 20_000);
   return null;
 }
 
 function BalanceView({ record, feed, rollupId }: { record: VaultRecord; feed?: RollupFeed; rollupId: string }) {
-  const { acct, deposits, outgoing } = onItsWay(record, feed, rollupId);
+  const now = useAccountNow(record, feed, rollupId);
+  const { acct, deposits, outgoing, refused, counted, source } = now;
   const all = record.activity ?? [];
   if (acct === undefined) {
     const inn = all.filter((a) => a.kind === "deposit" && a.rollupId === rollupId).reduce((s, a) => s + BigInt(a.amountUqor), 0n);
@@ -461,24 +505,24 @@ function BalanceView({ record, feed, rollupId }: { record: VaultRecord; feed?: R
       </div>
     );
   }
-  const counted = acct?.balance ?? 0n;
-  const inn = deposits.reduce((s, a) => s + BigInt(a.amountUqor), 0n);
-  const out = outgoing.reduce((s, a) => s + BigInt(a.amountUqor), 0n);
   const moving = deposits.length + outgoing.length > 0;
   return (
     <div className="grid" style={{ gap: 10 }}>
       <div className="stat">
-        <div className="value">{qorFromUqor((counted + inn - out).toString())}<small>QOR{moving ? ", once what is on its way is counted" : ""}</small></div>
+        <div className="value">{qorFromUqor(now.expected.toString())}<small>QOR{moving ? ", once what is on its way is counted" : ""}</small></div>
       </div>
       <p className="small muted" style={{ margin: 0 }}>
-        {moving ? <>{qorFromUqor(counted.toString())} QOR counted so far, after</> : "After"} the last batch the watchers re-executed
-        {feed?.updatedAt ? ` (checked ${ago(feed.updatedAt)})` : ""}.
-        {acct === null && !moving && " This account has no balance on this rollup yet; a deposit shows up once it is batched."}
+        {moving ? <>{qorFromUqor(counted.toString())} QOR counted so far, </> : null}
+        {source === "inbox"
+          ? <>after every entry in {rollupId}&apos;s inbox on QoreChain{now.inbox ? ` (read ${ago(now.inbox.at)})` : ""}. The next batch commits to exactly this, or is challenged.</>
+          : <>after the last batch the watchers re-executed{feed?.updatedAt ? ` (checked ${ago(feed.updatedAt)})` : ""}.</>}
+        {acct === null && !moving && " This account has no balance on this rollup yet."}
       </p>
-      {moving && (
+      {(moving || refused.length > 0) && (
         <ul className="arriving" aria-live="polite">
-          {deposits.map((a) => <Arriving key={`d${a.at}`} a={a} rollupId={rollupId} />)}
-          {outgoing.map((a) => <Arriving key={`o${a.nonce}`} a={a} rollupId={rollupId} />)}
+          {deposits.map((a) => <Arriving key={`d${a.at}`} a={a} rollupId={rollupId} source={source} />)}
+          {outgoing.map((a) => <Arriving key={`o${a.nonce}`} a={a} rollupId={rollupId} source={source} />)}
+          {refused.map((a) => <Arriving key={`r${a.nonce}${a.at}`} a={a} rollupId={rollupId} source={source} refused />)}
         </ul>
       )}
     </div>
@@ -486,7 +530,7 @@ function BalanceView({ record, feed, rollupId }: { record: VaultRecord; feed?: R
 }
 
 /** One deposit or payment the watchers have not counted yet, with a moving bar and what it waits for. */
-function Arriving({ a, rollupId }: { a: Activity; rollupId: string }) {
+function Arriving({ a, rollupId, source, refused }: { a: Activity; rollupId: string; source: "inbox" | "feed"; refused?: boolean }) {
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 15_000);
@@ -496,23 +540,27 @@ function Arriving({ a, rollupId }: { a: Activity; rollupId: string }) {
   const slow = mins > 20;
   const amount = qorFromUqor(a.amountUqor);
   const title =
-    a.kind === "deposit" ? <>+{amount} QOR deposit on its way</>
+    refused ? <>&minus;{amount} QOR {a.kind === "withdraw" ? "withdrawal" : "payment"} not applied</>
+    : a.kind === "deposit" ? <>+{amount} QOR deposit on its way</>
     : a.kind === "withdraw" ? <>&minus;{amount} QOR withdrawal</>
     : <>&minus;{amount} QOR sent</>;
-  const why =
-    a.kind === "deposit"
+  const why = refused
+    ? <>{rollupId} did not apply this {a.kind === "withdraw" ? "withdrawal" : "payment"}: it was more than the account held, or signed out of order. Nothing left your account, and your next payment is signed in order again.</>
+    : a.kind === "deposit"
       ? slow
-        ? <>Taking longer than usual. The deposit is safe on chain{a.txHash ? <> (<Hash value={a.txHash} tx />)</> : null}; it counts once {rollupId}&apos;s operator batches it.</>
-        : <>Waiting for {rollupId}&apos;s next batch and the watchers&apos; check, usually 2 to 10 minutes. This updates by itself; no need to refresh.</>
-      : <>{a.kind === "withdraw" ? "Its instant payout is followed under Instant exits below. " : ""}Your rollup balance drops once {rollupId} batches it. This updates by itself.</>;
+        ? <>Taking longer than usual. The deposit is safe on chain{a.txHash ? <> (<Hash value={a.txHash} tx />)</> : null}; it counts once it reaches {rollupId}&apos;s inbox.</>
+        : source === "inbox"
+          ? <>Waiting for its block to reach {rollupId}&apos;s inbox, usually a few seconds. This updates by itself; no need to refresh.</>
+          : <>Waiting for {rollupId}&apos;s next batch and the watchers&apos; check, usually 2 to 10 minutes. This updates by itself; no need to refresh.</>
+      : <>{a.kind === "withdraw" ? "Its instant payout is followed under Instant exits below. " : ""}Your balance drops once it reaches {rollupId}&apos;s inbox{source === "inbox" ? ", usually within a minute" : " and the next batch"}. This updates by itself.</>;
   return (
-    <li className={slow ? "slow" : undefined}>
+    <li className={slow || refused ? "slow" : undefined}>
       <div className="row" style={{ gap: 8 }}>
         <strong>{title}</strong>
         <span className="spacer" />
         <span className="small muted">{mins < 1 ? "just now" : ago(a.at)}</span>
       </div>
-      <div className="progress" aria-hidden="true"><span /></div>
+      {!refused && <div className="progress" aria-hidden="true"><span /></div>}
       <div className="small muted">{why}</div>
     </li>
   );
@@ -532,6 +580,13 @@ function Actions(props: {
   update: (fn: (r: VaultRecord) => VaultRecord) => Promise<VaultRecord | undefined>;
 }) {
   const { record, keys, rollupId, feed, evm, native, update } = props;
+  const now = useAccountNow(record, feed, rollupId);
+  /** Refuse a payment the rollup would refuse: more than the account can spend now. */
+  const checkFunds = (amt: bigint) => {
+    if (now.spendable === undefined || amt <= now.spendable) return;
+    const have = now.spendable > 0n ? now.spendable : 0n;
+    throw new Error(`You can spend ${qorFromUqor(have.toString())} QOR on ${rollupId} right now${now.deposits.length ? "; a deposit still on its way counts once it reaches the rollup's inbox, usually in seconds" : ""}.`);
+  };
   const [tab, setTab] = useState<Tab>("deposit");
   const [amount, setAmount] = useState("");
   const [to, setTo] = useState("");
@@ -597,7 +652,8 @@ function Actions(props: {
     if (!/^[0-9a-f]{64}$/.test(dest)) throw new Error("Send to a rollup account id: 64 hex characters");
     if (dest === keys.accountId) throw new Error("That is your own account");
     if (!uqor || uqor <= 0n) throw new Error("Enter an amount");
-    const nonce = nextNonce(record, feed, rollupId);
+    checkFunds(uqor);
+    const nonce = now.nextNonce;
     const tx = signTransfer(keys, rollupId, nonce, uqor, dest);
     const { id } = await relay(rollupId, tx);
     await log({ kind: "send", rollupId, amountUqor: uqor.toString(), at: Date.now(), relayId: id, to: dest, nonce: nonce.toString() }, (r) => {
@@ -609,6 +665,7 @@ function Actions(props: {
   const doWithdraw = async () => {
     if (!evm) throw new Error("Connect QoreX first: the instant exit pays your QoreX account");
     if (!uqor || uqor <= 0n) throw new Error("Enter an amount");
+    checkFunds(uqor);
     setLastSealed(undefined);
     const st = newStages();
     const mark = (key: WithdrawStage["key"], state: StepState, detail?: ReactNode) => {
@@ -630,7 +687,7 @@ function Actions(props: {
       current = "sign";
       mark("sign", "now");
       const { salt, exitAddr } = await newExitAddress(evm, pool);
-      const nonce = nextNonce(record, feed, rollupId);
+      const nonce = now.nextNonce;
       const tx = signWithdrawal(keys, rollupId, nonce, uqor, exitAddr);
       const exit: ExitRecord = { rollupId, salt, exitAddr, beneficiary: evm, amountUqor: uqor.toString(), nonce: nonce.toString(), createdAt: Date.now(), pool, poolLabel: best.label };
       // Save the salt before anything leaves the browser.
@@ -903,7 +960,7 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
       <div className="live-head">
         <div>
           <div className="live-amount">{qorFromUqor(exit.amountUqor)} QOR <span>from <span className="mono">{exit.rollupId}</span></span></div>
-          <div className="small muted">{paid ? "Paid. The money is in your wallet." : failed ? "Not paid instantly; it still reaches you the normal way." : "On its way. Each step lights up as it happens."}</div>
+          <div className="small muted">{paid ? "Paid. The money is in your wallet." : failed ? (/did not apply/.test(String(exitQ.data?.error ?? "")) ? "Not paid: the rollup did not apply this withdrawal, so nothing left your account." : "Not paid instantly; it still reaches you the normal way.") : "On its way. Each step lights up as it happens."}</div>
         </div>
         <LiveClock from={exit.createdAt} stopped={paid || failed} />
       </div>
