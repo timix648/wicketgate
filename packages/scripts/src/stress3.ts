@@ -57,6 +57,11 @@ async function wave(n: number, funder: any) {
     const kp = qledgerKeypairFromSeed(randomBytes(32));
     return { i, kp, idHex: Buffer.from(kp.accountId).toString("hex"), beneficiary: privateKeyToAccount(generatePrivateKey()).address, salt: `0x${randomBytes(32).toString("hex")}` as Hex, relayId: randomUUID(), exitId: randomUUID() };
   });
+  // 0. keep every user's rollup key (in the private state directory) before any money moves, so an
+  // interrupted run's balances can still be withdrawn
+  const keyDir = join(STATE_DIR, "stress3", "keys");
+  mkdirSync(keyDir, { recursive: true, mode: 0o700 });
+  writeFileSync(join(keyDir, `wave-${Date.now()}.json`), JSON.stringify(users.map((u) => ({ accountId: u.idHex, secretKey: Buffer.from(u.kp.secretKey).toString("hex"), publicKey: Buffer.from(u.kp.publicKey).toString("hex") }))), { mode: 0o600 });
   // 1. fund every user's rollup account in one transaction
   const t0 = Date.now();
   const dep = await sendNative(funder, users.map((u) => depositToRollupMsg({ depositor: funder.cosmos, rollupId: ROLLUP, account: u.kp.accountId, amount: DEPOSIT.toString() })), { gas: 250_000 * n + 200_000 });
