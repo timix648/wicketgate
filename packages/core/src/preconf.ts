@@ -11,6 +11,7 @@ import {
   executeQledger,
   qledgerAccumulate,
   type QledgerWithdrawal,
+  QLEDGER_DEPOSIT_POSTER_PREFIX,
 } from "@qorechain/rdk";
 import { encodeAbiParameters, getAddress, keccak256, toHex, type Address, type Hex } from "viem";
 import { NET } from "./env.js";
@@ -116,7 +117,7 @@ export class InboxFollower {
    * own inbox accumulator (carried by the last entry's event); returns false when there is a gap or a
    * mismatch, so the caller reads the chain instead (catchUp). Never throws.
    */
-  ingest(items: { rollupId: string; seq: number; entry: any; inboxAcc?: string }[]): boolean {
+  ingest(items: { rollupId: string; seq: number; entry: any; inboxAcc?: string }[], opts: { depositsWithoutAcc?: boolean } = {}): boolean {
     try {
       for (const it of items) if (it.rollupId === this.rollupId && it.seq > this.seq) this.pendingWs.set(it.seq, { entry: it.entry, inboxAcc: it.inboxAcc });
       if (this.catching) return false; // a chain read is replaying right now: keep these for after it
@@ -126,11 +127,21 @@ export class InboxFollower {
       // the accumulator must match at the end of the run (find the last entry that carries one)
       let upto = run.length;
       while (upto > 0 && !run[upto - 1].inboxAcc) upto--;
-      if (!upto) return false;
+      // deposits carry no accumulator in their event. With depositsWithoutAcc (display only, never for
+      // vouching) a run that ends in deposits is applied as the chain announced it; the next post's
+      // accumulator then checks the whole chain of entries, and a mismatch makes the caller replay.
+      const isDeposit = (r: { entry: any }) => typeof r.entry?.poster === "string" && r.entry.poster.startsWith(QLEDGER_DEPOSIT_POSTER_PREFIX);
+      const trusted = opts.depositsWithoutAcc && run.slice(upto).every(isDeposit) ? run.length : upto;
+      if (!trusted) return false;
+      if (upto) {
+        const checked = qledgerAccumulate({ chainId: NET.chainId, rollupId: this.rollupId, from: this.seq, accFrom: this.acc, entries: run.slice(0, upto).map((r) => r.entry) } as any);
+        const want = String(run[upto - 1].inboxAcc).replace(/^0x/, "").toLowerCase();
+        const got = (typeof checked === "string" ? checked : Buffer.from(checked as Uint8Array).toString("hex")).replace(/^0x/, "").toLowerCase();
+        if (got !== want) return false;
+      }
+      upto = trusted;
       const entries = run.slice(0, upto).map((r) => r.entry);
       const acc = qledgerAccumulate({ chainId: NET.chainId, rollupId: this.rollupId, from: this.seq, accFrom: this.acc, entries } as any);
-      const want = String(run[upto - 1].inboxAcc).replace(/^0x/, "").toLowerCase();
-      if (toHex(acc as any).replace(/^0x/, "").toLowerCase() !== want && Buffer.from(acc as any).toString("base64") !== run[upto - 1].inboxAcc) return false;
       const env = { chainId: NET.chainId, rollupId: this.rollupId };
       entries.forEach((e: any, k: number) => {
         const r = executeQledger(env, this.ledger, [e]);

@@ -41,7 +41,19 @@ async function refresh(rollupId: string, fromWs = false) {
       s.again = false;
       const before = s.f.seq;
       // entries already applied from the websocket need no chain read
-      const head = fromWs ? s.f.seq : await s.f.catchUp();
+      let head: number;
+      if (fromWs) head = s.f.seq;
+      else {
+        try { head = await s.f.catchUp(); }
+        catch (e: any) {
+          // the chain's entries do not follow on from ours (a deposit applied from the websocket was
+          // wrong): replay this rollup from its first entry
+          if (!/accumulator|does not match|read \d+ entries/.test(String(e?.message ?? e))) throw e;
+          log(`${rollupId}: replaying from the start (${String(e?.message ?? e).slice(0, 80)})`);
+          s.f = new InboxFollower(rollupId); s.last.clear();
+          head = await s.f.catchUp();
+        }
+      }
       fromWs = false;
       // the height of the newest replayed entry: a deposit at or below it is counted
       if (s.f.lastHeight) s.height = s.f.lastHeight;
@@ -87,7 +99,7 @@ onInboxActivity((ids, entries) => {
     const s = followed.get(id);
     if (!s) continue;
     // apply the websocket's entries if they check out against the chain's accumulator; else read the chain
-    const ok = !s.busy && s.f.ingest(entries);
+    const ok = !s.busy && s.f.ingest(entries, { depositsWithoutAcc: true });
     refresh(id, ok).catch((e) => log(`${id}: ${e?.message ?? e}`));
   }
 }, log);

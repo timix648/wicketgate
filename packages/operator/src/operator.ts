@@ -257,7 +257,14 @@ export class Operator {
             this.log(`relayed ${g.id}: ${explorerTx(r.transactionHash)}`);
             await report({ id: g.id, txHash: r.transactionHash });
           } catch (e2: any) {
-            await report({ id: g.id, error: String(e2?.message ?? e2) });
+            const msg = String(e2?.message ?? e2);
+            // a rate limit, a timeout or a network error is the chain's API, not the transaction:
+            // leave it queued for the next round (for up to 15 minutes) instead of failing it
+            if (/429|rate.?limit|timed? ?out|timeout|network|fetch failed|ECONN|applied_plan|503|502/i.test(msg) && Date.now() - this.firstSeen(g.id) < 15 * 60_000) {
+              this.log(`relay: ${g.id} not posted yet (${msg.slice(0, 80)}); trying again next round`);
+              continue;
+            }
+            await report({ id: g.id, error: msg });
           }
         }
       }

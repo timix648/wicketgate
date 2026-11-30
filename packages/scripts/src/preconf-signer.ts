@@ -95,6 +95,8 @@ async function main() {
   /** Signed but possibly not yet settled, per rollup: inbox index -> amount and deadline. */
   const outstanding = new Map<string, Map<number, { uqor: bigint; deadline: bigint }>>();
   const exitCache = new Map<string, Address>();
+  /** Vouches given recently (beneficiary:salt -> half the payout), until the pool's own lock shows them. */
+  const recentVouches = new Map<string, { half: bigint; at: number }>();
 
   async function sign(body: any) {
     const { rollupId, beneficiary, salt } = body ?? {};
@@ -130,6 +132,15 @@ async function main() {
       if (open + amountUqor > PER_ROLLUP_CAP_UQOR) return { code: 409, out: { error: `${rollupId} already has ${Number(open) / 1e6} QOR vouched for and not yet settled; the cap for a rollup we do not batch is ${Number(PER_ROLLUP_CAP_UQOR) / 1e6} QOR` } };
       book.set(w!.inboxIndex, { uqor: amountUqor, deadline });
     }
+    // Only vouch with bond to back it: each payout locks half its amount from each of its two signers.
+    // Count what this signer vouched for in the last 5 minutes that the pool may not have locked yet,
+    // so a burst of exits cannot be signed beyond the bond (the pool would refuse those payouts).
+    const half = (amountUqor * 10n ** 12n) / 2n;
+    const free = (await publicClient.readContract({ address: POOL, abi: PP, functionName: "freeBond", args: [me.evm] })) as bigint;
+    for (const [key, r] of recentVouches) if (r.at < Date.now() - 5 * 60_000) recentVouches.delete(key);
+    const pending = [...recentVouches.entries()].filter(([key]) => key !== k).reduce((a, [, r]) => a + r.half, 0n);
+    if (free < pending + half) return { code: 409, out: { error: "this pre-confirmer's free bond is used up until earlier exits settle; ask the others" } };
+    recentVouches.set(k, { half, at: Date.now() });
     const terms = { rollupKey: rollupKeyOf(rollupId), inboxIndex: BigInt(w.inboxIndex), beneficiary: getAddress(beneficiary), amountUqor, salt: salt as Hex, deadline };
     const signature = pqSign(me, preconfMessage(POOL, terms));
     log(`${rollupId}: vouched for inbox ${w.inboxIndex} (${Number(amountUqor) / 1e6} QOR to ${exitAddr}, posted at height ${w.height})`);

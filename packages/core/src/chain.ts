@@ -7,6 +7,8 @@ import {
   buildRegisterPqcKeyMsg,
   signProofOfPossession,
   type UnifiedAccount,
+  resolveSignBytesVersion,
+  type SignBytesVersion,
 } from "@qorechain/sdk";
 type EncodeObject = { typeUrl: string; value: unknown };
 import { NET } from "./env.js";
@@ -127,6 +129,8 @@ export async function sendWithGasRetry(acc: UnifiedAccount, messages: EncodeObje
 const nextSeq = new Map<string, number>();
 const accountNumbers = new Map<string, number>();
 
+let signBytes: Promise<SignBytesVersion> | undefined;
+
 export async function sendNative(
   acc: UnifiedAccount,
   messages: EncodeObject[],
@@ -167,8 +171,13 @@ async function sendOnce(acc: UnifiedAccount, messages: EncodeObject[], opts: { g
   const gas = opts.gas ?? 600_000;
   // The SDK registry predates the v3.2.8 rollup messages; the RDK's registry knows all of them.
   const rdk = messages.some((m) => m.typeUrl.startsWith("/qorechain.rdk."));
+  // the chain's sign-bytes form only changes with a chain upgrade: ask once per process instead of
+  // once a minute (the SDK's default), so a rate limit on the public API cannot block a transaction
+  signBytes ??= resolveSignBytesVersion({ chainId: NET.chainId, rest: NET.rest, ttlMs: 6 * 3600_000 }).catch((e) => { signBytes = undefined; throw e; });
+  const signBytesVersion = await signBytes;
   const signer = new EthNativeSigner(acc, {
     rest: NET.rest,
+    signBytesVersion,
     signMode: opts.classical ? "classical" : "hybrid",
     ...(rdk ? { registry: createRdkRegistry() as any } : {}),
   });
