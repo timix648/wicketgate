@@ -9,8 +9,8 @@
 // REST API only when something happened, plus one safety read a minute per rollup.
 //
 // Usage: npx tsx src/account-state.ts [rollup,rollup,...]   (needs UPSTASH_REDIS_REST_URL / _TOKEN)
-import { NET } from "@wicketgate/core/env";
 import { InboxFollower } from "@wicketgate/core/preconf";
+import { onInboxActivity } from "@wicketgate/core/inbox-ws";
 
 const ROLLUPS = (process.argv[2] ?? process.env.WICKETGATE_ACCOUNT_ROLLUPS ?? "wicketgate-pay,vigil-pay-1,vigil-1,rdk-v328-e2e-mwd5v89d,skyproof-1,ledgerpump,sdiqt-1").split(",").filter(Boolean);
 const MAX_INBOX = 5_000; // bigger inboxes cost too much memory to replay here; the wallet falls back to the feed
@@ -80,40 +80,7 @@ async function start1(id: string) {
   catch (e: any) { followed.delete(id); log(`${id}: could not start (${e?.message ?? e})`); }
 }
 
-function subscribe() {
-  const url = process.env.QORE_RPC_WS ?? `${NET.rpc.replace(/^http/, "ws")}/websocket`;
-  let backoff = 2000;
-  const connect = () => {
-    const ws = new WebSocket(url);
-    ws.onopen = () => {
-      backoff = 2000;
-      ws.send(JSON.stringify({ jsonrpc: "2.0", method: "subscribe", id: 2, params: { query: "tm.event='Tx' AND rdk_data_posted.rollup_id EXISTS" } }));
-      ws.send(JSON.stringify({ jsonrpc: "2.0", method: "subscribe", id: 3, params: { query: "tm.event='Tx' AND rdk_rollup_deposit.rollup_id EXISTS" } }));
-      log(`subscribed to inbox posts and deposits on ${url}`);
-    };
-    ws.onmessage = (m) => {
-      try {
-        const ev = JSON.parse(String(m.data)).result?.events ?? {};
-        const ids = new Set<string>([...(ev["rdk_data_posted.rollup_id"] ?? []), ...(ev["rdk_rollup_deposit.rollup_id"] ?? [])]);
-        for (const id of ids) if (followed.has(id)) refresh(id).catch((e) => log(`${id}: ${e?.message ?? e}`));
-      } catch {}
-    };
-    let done = false;
-    const retry = () => {
-      if (done) return;
-      done = true;
-      ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
-      try { ws.close(); } catch {}
-      setTimeout(connect, backoff);
-      backoff = Math.min(backoff * 2, 60_000);
-    };
-    ws.onclose = retry;
-    ws.onerror = retry;
-  };
-  connect();
-}
-
-subscribe();
+onInboxActivity((ids) => { for (const id of ids) if (followed.has(id)) refresh(id).catch((e) => log(`${id}: ${e?.message ?? e}`)); }, log);
 await start();
 // a safety read in case the websocket missed something
 setInterval(() => { for (const id of followed.keys()) refresh(id).catch((e) => log(`${id}: ${e?.message ?? e}`)); }, 60_000);

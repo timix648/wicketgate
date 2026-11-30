@@ -16,6 +16,7 @@ import { account, NET } from "@wicketgate/core/env";
 import { artifact, pqSign, publicClient } from "@wicketgate/core/evm";
 import { InboxFollower, preconfMessage, rollupKeyOf } from "@wicketgate/core/preconf";
 import { discoverRollups, ourSubmitterRollups, readiness, type Readiness } from "@wicketgate/core/preconf-policy";
+import { onInboxActivity } from "@wicketgate/core/inbox-ws";
 import { writeFileSync, renameSync } from "node:fs";
 
 const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -68,7 +69,9 @@ async function main() {
     }
   };
   await refresh();
-  setInterval(() => refresh().catch((e) => log(`refresh: ${e?.message ?? e}`)), 120_000);
+  // every 5 min: the readiness checks read several REST endpoints per rollup, and the public endpoint
+  // limits each server's requests (every 2 min made the signers this server's busiest REST clients)
+  setInterval(() => refresh().catch((e) => log(`refresh: ${e?.message ?? e}`)), 300_000);
   // replay the rollups we vouch for in the background, ours first (small and most used), while the
   // server already answers: a rollup still replaying answers 404 ("not in the inbox yet") meanwhile
   void (async () => {
@@ -78,7 +81,11 @@ async function main() {
       await follower(r.rollupId).catchUp().then((h) => log(`${r.rollupId}: replayed inbox to ${h} in ${Math.round((Date.now() - t0) / 1000)} s (${r.reason})`), (e) => log(`${r.rollupId}: replay failed: ${e?.message ?? e}`));
     }
   })();
-  setInterval(() => { for (const f of followers.values()) f.catchUp().catch((e) => log(`${f.rollupId}: ${e?.message ?? e}`)); }, 15_000);
+  // replay new entries when the chain's websocket says something was posted or deposited, instead of
+  // asking every rollup's inbox head every 15 s; a vouch request catches up on its own anyway, and a
+  // safety pass every 5 min covers anything the websocket missed
+  onInboxActivity((ids) => { for (const id of ids) followers.get(id)?.catchUp().catch((e) => log(`${id}: ${e?.message ?? e}`)); }, log);
+  setInterval(() => { for (const f of followers.values()) f.catchUp().catch((e) => log(`${f.rollupId}: ${e?.message ?? e}`)); }, 300_000);
   /** Signed but possibly not yet settled, per rollup: inbox index -> amount and deadline. */
   const outstanding = new Map<string, Map<number, { uqor: bigint; deadline: bigint }>>();
   const exitCache = new Map<string, Address>();
