@@ -78,9 +78,15 @@ export class InboxFollower {
 
   /** Replay up to the inbox head; returns the head. Concurrent callers share one read. */
   catchUp(): Promise<number> {
-    this.catching ??= this.doCatchUp().finally(() => (this.catching = undefined));
+    if (!this.catching) {
+      this.catchingSince = Date.now();
+      this.catching = this.doCatchUp().finally(() => { this.catching = undefined; this.catchingSince = undefined; });
+    }
     return this.catching;
   }
+
+  /** When the chain read now in progress started (undefined when none is): a stuck read shows here. */
+  catchingSince?: number;
 
   private async doCatchUp(): Promise<number> {
     const head = Number((await this.rest.getInbox(this.rollupId)).headSequence);

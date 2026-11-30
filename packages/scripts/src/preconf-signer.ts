@@ -88,7 +88,9 @@ async function main() {
     for (const id of ids) {
       const f = followers.get(id);
       // apply the websocket's entries if they check out against the chain's accumulator; else read the chain
-      if (!f || f.ingest(entries)) continue;
+      if (!f) continue;
+      const mine = entries.some((x) => x.rollupId === id);
+      if (mine && f.ingest(entries)) continue;
       // not applied yet: most often a run of deposits, which carry no accumulator and are checked by
       // the next post's. Wait for that; read the chain only if nothing has filled the gap in 15 s.
       const target = Math.max(0, ...entries.filter((x) => x.rollupId === id).map((x) => x.seq));
@@ -157,7 +159,7 @@ async function main() {
   createServer(async (req, res) => {
     const send = (code: number, out: unknown) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(out)); };
     try {
-      if (req.method === "GET" && req.url === "/health") return send(200, { signer: me.evm, pool: POOL, rollups: Object.fromEntries([...followers].map(([r, f]) => [r, f.seq])), vouchesFor: [...ready.values()].filter((r) => r.ready).map((r) => r.rollupId) });
+      if (req.method === "GET" && req.url === "/health") return send(200, { signer: me.evm, pool: POOL, rollups: Object.fromEntries([...followers].map(([r, f]) => [r, f.seq])), vouchesFor: [...ready.values()].filter((r) => r.ready).map((r) => r.rollupId), catchingUpForS: Object.fromEntries([...followers].filter(([, f]) => f.catchingSince).map(([r, f]) => [r, Math.round((Date.now() - f.catchingSince!) / 1000)])) });
       if (req.method === "POST" && req.url === "/sign") {
         let raw = "";
         for await (const c of req) { raw += c; if (raw.length > 4096) return send(413, { error: "too large" }); }
