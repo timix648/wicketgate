@@ -635,16 +635,18 @@ export class Watcher {
    * Every batch's submission transaction(s), by batch index. The chain's tx search returns at most 100
    * per page, so each round reads the newest page (newest first) and, until the whole history is in,
    * one older page; what was found is kept, so a rollup with thousands of batches costs two requests a
-   * round. Post-quantum status lookups are capped per round and retried later when they fail.
+   * round, at most one older page every 3 minutes. Post-quantum status lookups are capped per round and retried
+   * later when they fail.
    */
-  private subCache = new Map<string, { byIdx: Map<number, Provenance[]>; nextPage: number; done: boolean; unverified: Map<string, number> }>();
+  private subCache = new Map<string, { byIdx: Map<number, Provenance[]>; nextPage: number; done: boolean; unverified: Map<string, number>; lastBackfill: number }>();
   private async submissions(rollupId: string): Promise<Map<number, Provenance[]>> {
     let c = this.subCache.get(rollupId);
-    if (!c) this.subCache.set(rollupId, (c = { byIdx: new Map(), nextPage: 2, done: false, unverified: new Map() }));
+    if (!c) this.subCache.set(rollupId, (c = { byIdx: new Map(), nextPage: 2, done: false, unverified: new Map(), lastBackfill: 0 }));
     const q = encodeURIComponent(`rdk_inbox_consumed.rollup_id='${rollupId}'`);
     const page = async (n: number) =>
       (await restGet<any>(`/cosmos/tx/v1beta1/txs?query=${q}&limit=100&page=${n}&order_by=ORDER_BY_DESC`)).body;
-    let budget = 20;
+    // the team's services share one IP and one API limit: fill in history slowly
+    let budget = 3;
     const provOf = async (hash: string, height: number): Promise<Provenance> => {
       const known = this.provenance.get(hash);
       if (known) return known;
@@ -677,7 +679,8 @@ export class Watcher {
     const first = await page(1);
     await add(first?.tx_responses);
     const total = Number(first?.total ?? first?.pagination?.total ?? 0);
-    if (!c.done) {
+    if (!c.done && Date.now() - c.lastBackfill > 180_000) {
+      c.lastBackfill = Date.now();
       if (c.nextPage > Math.ceil(total / 100)) c.done = true;
       else {
         const older = await page(c.nextPage).catch(() => undefined);
