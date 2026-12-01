@@ -33,8 +33,9 @@ while true; do
     # every 30 minutes: a verified settlement receipt for every batch of our rollup
     n=$(( ${n:-0} + 1 ))
     if [ $(( n % 6 )) -eq 1 ]; then
-      ( cd "$SCRIPTS" && WICKETGATE_RECEIPTS_DIR="$DIR/receipts" timeout 900 npx tsx src/receipts-all.ts wicketgate-pay >/dev/null 2>&1 ) \
-        && echo "$(date -u +%FT%TZ) receipts refreshed" || echo "$(date -u +%FT%TZ) receipts refresh failed"
+      # in the background, one at a time, so a slow refresh never delays the feed itself
+      ( cd "$SCRIPTS" && flock -n /tmp/wicketgate-receipts.lock env WICKETGATE_RECEIPTS_DIR="$DIR/receipts" timeout 900 npx tsx src/receipts-all.ts wicketgate-pay >/dev/null 2>&1 \
+        && echo "$(date -u +%FT%TZ) receipts refreshed" || echo "$(date -u +%FT%TZ) receipts refresh failed or still running" ) &
     fi
     [ -f "$DIR/README.md" ] || printf '# Wicketgate watcher feed\n\nVerdicts and exit proofs published by a Wicketgate watcher every 5 minutes. See https://github.com/timix648/wicketgate.\n' > "$DIR/README.md"
     cd "$DIR"
