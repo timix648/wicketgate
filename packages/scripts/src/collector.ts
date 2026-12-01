@@ -8,7 +8,7 @@
 //      sweepToBeneficiary. Both can be called by anyone and pay only the beneficiary.
 // It reports each step back, so the visitor's exit card shows "collected" with the transaction.
 // Usage: npx tsx src/collector.ts   (needs WICKETGATE_RELAY_URL / WICKETGATE_RELAY_TOKEN)
-import { getAddress, type Address, type Hex } from "viem";
+import { getAddress, keccak256, toHex, type Address, type Hex } from "viem";
 import { RestClient, executeWithdrawalMsg, isRestNotFound, qledgerWithdrawalProof, qledgerWithdrawalsRoot, bytesToHex } from "@qorechain/rdk";
 import { account, NET } from "@wicketgate/core/env";
 import { explorerTx, sendNative } from "@wicketgate/core/chain";
@@ -57,6 +57,16 @@ async function waiting(j: Job, note: string) {
 async function handle(me: any, j: Job) {
   const abi = j.kind === "preconf" ? PP : POOL;
   const exitAddr = getAddress((await publicClient.readContract({ address: j.pool, abi, functionName: "exitAddressFor", args: [j.beneficiary, j.salt] })) as string);
+  // already handled by the pool: claimed to its owner, or pre-confirmed (paid early, the pool settles it)
+  if (j.kind === "preconf") {
+    const mark = (await publicClient.readContract({ address: j.pool, abi: PP, functionName: "preconfOfExit", args: [exitAddr] })) as string;
+    if (!/^0x0*$/.test(mark)) {
+      const claimed = mark.toLowerCase() === keccak256(toHex("wicketgate.preconf.claimed")).toLowerCase();
+      log(`${j.id}: the pool already ${claimed ? "paid this exit to its owner" : "pre-confirmed and paid this exit"}; nothing to collect`);
+      await report(j.id, { status: "collected", note: claimed ? "paid to your address by the pool" : "paid early by the pre-confirmation pool" });
+      return;
+    }
+  }
   const want = BigInt(j.amountUqor) * 10n ** 12n;
   const bal = await publicClient.getBalance({ address: exitAddr });
   if (bal >= want) {
