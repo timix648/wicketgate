@@ -152,7 +152,7 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   relayStatus = { status: "posted", txHash: "A".repeat(64) };
   exitStatus = { status: "paid", txHash: `0x${"b".repeat(64)}` };
   await expect(page.getByText("Posted to the rollup")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/^(Paid to your EVM address|Paid, and no batch exists yet)$/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/^(Paid to your QoreX wallet|Paid, before the rollup even batched it)$/)).toBeVisible({ timeout: 30_000 });
 
   // ---- 6. send the paid exit on to Osmosis in one QoreX signature (rejected in the mock: nothing is broadcast)
   await page.evaluate(() => {
