@@ -124,10 +124,38 @@ export function robustRest<T extends RestClient>(rest: T): T {
  * on to the inbox head and check against the head's accumulator, which (being a hash chain)
  * authenticates every entry before it, then return only the range asked for.
  */
+/** Make every cached search re-read from its last height on its next use. */
+export function refreshSearches() {
+  for (const cache of sharedCaches.values()) for (const c of cache.values()) c.at = 0;
+}
+
+const NOT_INDEXED = /inbox entry \d+ of (rollup )?\S+ was not found in the node's transaction index/;
+
 export async function fetchQledgerEntriesPruneSafe(rest: RestClient, input: Parameters<typeof fetchQledgerEntries>[1]) {
   try {
     return await fetchQledgerEntries(rest, input);
   } catch (err) {
+    // The newest entries of a busy rollup can be in a batch before the node's search index has them
+    // (sealed-scouts-1 batches every few seconds). Give the index a moment and read again once.
+    if (NOT_INDEXED.test(String((err as any)?.message ?? err))) {
+      await new Promise((r) => setTimeout(r, 6_000));
+      refreshSearches();
+      return fetchQledgerEntriesPruneSafe2(rest, input);
+    }
+    return pruneFallback(rest, input, err);
+  }
+}
+
+async function fetchQledgerEntriesPruneSafe2(rest: RestClient, input: Parameters<typeof fetchQledgerEntries>[1]) {
+  try {
+    return await fetchQledgerEntries(rest, input);
+  } catch (err) {
+    return pruneFallback(rest, input, err);
+  }
+}
+
+async function pruneFallback(rest: RestClient, input: Parameters<typeof fetchQledgerEntries>[1], err: unknown) {
+  {
     if (!/no longer holds the accumulator|posted_data\/[^ ]+ failed: 404/.test(String((err as any)?.message ?? err))) throw err;
     const head = BigInt((await rest.getInbox(input.rollupId)).headSequence);
     const to = BigInt(input.to as any);
