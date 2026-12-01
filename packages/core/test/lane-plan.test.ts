@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { keccak256, toHex, type Address, type Hex } from "viem";
-import { callsFromSignedPlan, checkSignedPlan, planLane, qorexDomain, toSignedPlan } from "../src/lane-plan";
+import { callsFromSignedPlan, checkSignedPlan, planLane, qorexDomain, toSignedPlan } from "../src/lane-plan.ts";
 
 const HUB = "0xc207aa4164db02eba86267acb519f979c0d1afee" as Address;
 const OPENER = "0x5697D0d3612000a7937Aa7e51826A3a33cEE38CD" as Address;
@@ -26,7 +26,7 @@ describe("lane plan", () => {
   it("refuses another rollup", () => expect(checkSignedPlan(signed, { ...want, rollupId: "sdiqt-1" })).toMatch(/different rollup/));
   it("refuses another hub", () => expect(checkSignedPlan(signed, { ...want, hub: CO })).toMatch(/different LaneHub/));
   it("refuses a message that does not match the terms", () => {
-    const bad = { ...signed, actions: signed.actions.map((x, k) => (k === 1 ? { ...x, message: (x.message.slice(0, 100) + (x.message[100] === "f" ? "0" : "f") + x.message.slice(101)) as Hex } : x)) };
+    const bad = { ...signed, actions: signed.actions.map((x: (typeof signed.actions)[number], k: number) => (k === 1 ? { ...x, message: (x.message.slice(0, 100) + (x.message[100] === "f" ? "0" : "f") + x.message.slice(101)) as Hex } : x)) };
     expect(checkSignedPlan(bad, want)).toMatch(/setLane message/);
   });
   it("refuses an openLane call that makes someone else admin A", () => {
