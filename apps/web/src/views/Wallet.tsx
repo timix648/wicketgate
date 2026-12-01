@@ -470,8 +470,11 @@ function useAccountNow(record: VaultRecord, feed: RollupFeed | undefined, rollup
     } else {
       const batches = feed?.batches ?? [];
       const lastBatchMs = Math.max(0, ...batches.map((x) => x.submittedTime * 1000));
-      const lastHeight = Math.max(0, ...batches.map((x) => x.submission?.height ?? 0));
-      deposits = mine.filter((a) => a.kind === "deposit" && (a.height ? a.height >= lastHeight : a.at > lastBatchMs));
+      // Compare blocks only when the newest batch has its block in the feed; the feed leaves
+      // `submission` empty on some batches, and an older batch's block would keep a counted deposit "on its way".
+      const newest = batches.reduce<(typeof batches)[number] | undefined>((m, x) => (!m || x.index > m.index ? x : m), undefined);
+      const lastHeight = newest?.submission?.height;
+      deposits = mine.filter((a) => a.kind === "deposit" && (a.height && lastHeight ? a.height >= lastHeight : a.at > lastBatchMs));
       outgoing = later;
     }
   }
