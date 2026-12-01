@@ -53,6 +53,8 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   });
   let relayStatus = { status: "queued" } as Record<string, string>;
   let exitStatus = { status: "queued" } as Record<string, string>;
+  // the account-state service: this fresh account holds 5 QOR on the rollup, so a 2 QOR withdrawal is allowed
+  await page.route("**/api/account/**", (route) => route.fulfill({ json: { found: true, balance: "5000000", nonce: "0", seq: 1, height: 1, at: Date.now() } }));
   await page.route("**/api/relay/relay-1", (route) => route.fulfill({ json: relayStatus }));
   await page.route("**/api/exit/exit-1", (route) => route.fulfill({ json: exitStatus }));
 
@@ -112,10 +114,10 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   await expect(page.locator("dt", { hasText: "You receive" })).toBeVisible({ timeout: 60_000 }); // fee and payout read from the pool
   await expect(page.getByText(/^Paid by the /)).toBeVisible(); // the routed choice is shown before signing
   await page.getByRole("button", { name: "Withdraw instantly" }).click();
-  await expect(page.getByText(/Queued for an instant exit to/)).toBeVisible();
+  await expect(page.getByText("Queued for payout")).toBeVisible();
   // every step is shown, including the sealing to the operator's ML-KEM-1024 key
-  await expect(page.getByText("Sealed ✓ (the relay only sees ciphertext)")).toBeVisible();
-  await expect(page.getByText("Sealed ✓ ML-KEM-1024 + X25519").first()).toBeVisible();
+  await expect(page.getByText("Encrypted ✓", { exact: true })).toBeVisible();
+  await expect(page.getByText("Encrypted ✓ post-quantum").first()).toBeVisible();
 
   // the withdrawal posted to the relay: one valid qledger-v1 transaction for this rollup,
   // signed by this account, paying the exit address the pool computed for (EVM address, salt)
