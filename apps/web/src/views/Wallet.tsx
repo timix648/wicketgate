@@ -230,7 +230,7 @@ export function Wallet() {
             />
           </Section>
 
-          <Section n={5} title="Earn fees: provide liquidity">
+          <Section n={5} id="earn" title="Earn fees: provide liquidity">
             <ProvideLiquidity keys={keys} native={native} />
           </Section>
 
@@ -259,9 +259,9 @@ export function Wallet() {
   );
 }
 
-function Section({ n, title, children }: { n: number; title: ReactNode; children: ReactNode }) {
+function Section({ n, title, children, id }: { n: number; title: ReactNode; children: ReactNode; id?: string }) {
   return (
-    <section className="section">
+    <section className="section" id={id}>
       <div className="section-head">
         <h2 className="step-head"><span className="step-n">0{n}</span> {title}</h2>
       </div>

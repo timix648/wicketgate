@@ -16,6 +16,7 @@ import { callsFromSignedPlan, checkSignedPlan, type SignedPlan } from "@wicketga
 import { NET } from "../lib/config";
 import { LANE_HUB_V2 } from "../lib/lanes";
 import { useAllRollups } from "../lib/queries";
+import { Hash } from "./ui";
 
 type Step = "idle" | "preparing" | "signing" | "sending" | "confirming" | "done" | "failed";
 // opening a lane used 10.75M gas on chain; QoreChain charges for the limit, so keep it near that
@@ -175,10 +176,22 @@ export function RequestLane({ served }: { served: Set<string> }) {
       )}
       {own.step === "failed" && <p className="small" style={{ marginBottom: 0, color: "var(--bad)" }}>{own.error}</p>}
       {own.step === "done" && (
-        <p className="small" style={{ marginBottom: 0 }}>
-          <strong>Your lane is open</strong>{own.pool ? <> at <span className="mono">{own.pool.slice(0, 10)}…</span></> : null}.{" "}
-          <Link className="text-link" href={`/wallet?pool=${own.pool ?? ""}#earn`}>Add liquidity to start earning its fees →</Link>
-        </p>
+        <div role="status" aria-live="polite" style={{ marginTop: 14 }}>
+          <p style={{ margin: "0 0 10px" }}><strong>Your lane is open.</strong> It is yours: you set its fee and earn what it pays out.</p>
+          <dl className="kv small">
+            <dt>Rollup</dt><dd className="mono">{pick}</dd>
+            <dt>Your lane</dt><dd>{own.pool ? <Hash value={own.pool} /> : "…"}</dd>
+            <dt>Your fee</dt><dd>{(fee / 100).toFixed(1)}% of each exit it pays</dd>
+            <dt>Opened in</dt><dd>{own.tx ? <Hash value={own.tx} tx /> : "…"}</dd>
+            <dt>Owner</dt><dd>You (<span className="mono">{who.current ? `${who.current.evm.slice(0, 8)}…${who.current.evm.slice(-4)}` : ""}</span>), from QoreX</dd>
+            <dt>Changing its terms</dt><dd>Needs your ML-DSA-87 signature and Wicketgate&apos;s, so no single key can do it</dd>
+            <dt>Watchers</dt><dd>Two Wicketgate watchers are joining it now (a few minutes); its exits are confirmed once they have</dd>
+          </dl>
+          <div className="row" style={{ marginTop: 12 }}>
+            <Link className="btn" href={`/wallet?pool=${own.pool ?? ""}#earn`}>Add liquidity to your lane</Link>
+            <span className="small muted">A lane pays exits from the liquidity in it: the more it holds, the more it can pay and earn.</span>
+          </div>
+        </div>
       )}
       {ask.status && ask.status !== "asking" && (
         <p className="small" style={{ marginBottom: 0, color: ask.status === "failed" ? "var(--bad)" : undefined }}>
