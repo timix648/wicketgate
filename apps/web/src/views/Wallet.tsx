@@ -772,7 +772,7 @@ function Actions(props: {
       <p className="small muted" style={{ margin: 0 }}>
         {tab === "deposit" && <>Move QOR from your QoreX wallet into your account on <span className="mono">{rollupId}</span>. QoreX asks you to approve one transfer. Minimum 1 QOR.</>}
         {tab === "send" && <>Send QOR to someone else&apos;s account on <span className="mono">{rollupId}</span>. Signed here in your browser; nothing to approve in QoreX.</>}
-        {tab === "withdraw" && <>Take QOR out of <span className="mono">{rollupId}</span> into your QoreX wallet, usually within a minute, instead of waiting out the rollup&apos;s safety period (an hour here, often a week elsewhere). A small fee goes to the people who put up the money that pays you early.</>}
+        {tab === "withdraw" && <>Get your QOR out of <span className="mono">{rollupId}</span> and into your QoreX wallet in about half a minute. Without Wicketgate you would wait out the rollup&apos;s safety period first: an hour on this testnet, often a week on other rollups. A small fee goes to the people whose money pays you early.</>}
       </p>
       {tab === "send" && <input className="input" placeholder="Their account ID (they can copy it from their wallet)" value={to} onChange={(e) => setTo(e.target.value)} spellCheck={false} />}
       <div className="row">
