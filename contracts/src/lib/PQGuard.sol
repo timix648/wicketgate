@@ -36,4 +36,24 @@ library PQGuard {
             revert BadSignature(account);
         }
     }
+
+    /// @notice QoreX signs an arbitrary message under its own domain: "qorechain-msg-v1|<chain id>|"
+    /// followed by the message (seen on QoreX 0.4.6). Empty on chains whose QoreX domain is unknown,
+    /// where only bare signatures are accepted.
+    function qorexPrefix() internal view returns (bytes memory) {
+        if (block.chainid == 9800) return bytes("qorechain-msg-v1|qorechain-diana|");
+        return "";
+    }
+
+    /// @notice Like requireSigned, but also accepts the account's signature made through QoreX over
+    /// the same message under QoreX's domain, so an admin can act from the wallet. The message and
+    /// the key are the same either way; only the wrapping QoreX adds differs.
+    function requireSignedAdmin(address account, bytes memory message, bytes calldata signature) internal view {
+        if (signature.length != SIG_LEN) revert BadSignature(account);
+        bytes memory pk = keyOf(account);
+        if (VERIFY.pqcVerify(pk, signature, message)) return;
+        bytes memory prefix = qorexPrefix();
+        if (prefix.length != 0 && VERIFY.pqcVerify(pk, signature, bytes.concat(prefix, message))) return;
+        revert BadSignature(account);
+    }
 }

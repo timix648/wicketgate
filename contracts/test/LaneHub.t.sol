@@ -121,4 +121,77 @@ contract LaneHubTest is Base {
         assertLt(address(p).balance, 20 ether);
         assertEq(address(pool).balance, mainBefore, "Wicketgate's own pool is untouched");
     }
+
+    // ---- admins signing through QoreX (0.4.6 signs "qorechain-msg-v1|<chain id>|" + message)
+
+    function qorexWrap(bytes memory m) internal pure returns (bytes memory) {
+        return bytes.concat(bytes("qorechain-msg-v1|qorechain-diana|"), m);
+    }
+
+    function test_adminCanSignThroughQorexOnDiana() public {
+        vm.chainId(9800);
+        (ExitPool p, WatcherRegistry r) = open(carol, carol, dave);
+        uint256 d = block.timestamp + 1 hours;
+        bytes memory m = r.adminMessage("setPool", abi.encode(address(p)), r.adminNonce(), d);
+        // carol signs from QoreX, dave (the co-admin service) signs the bare message
+        r.setPool(address(p), d, sign(carol, qorexWrap(m)), sign(dave, m));
+        assertEq(address(r.pool()), address(p));
+    }
+
+    function test_bothAdminsThroughQorex() public {
+        vm.chainId(9800);
+        (ExitPool p, WatcherRegistry r) = open(carol, carol, dave);
+        uint256 d = block.timestamp + 1 hours;
+        bytes memory m = r.adminMessage("setPool", abi.encode(address(p)), r.adminNonce(), d);
+        r.setPool(address(p), d, sign(carol, qorexWrap(m)), sign(dave, qorexWrap(m)));
+        assertEq(address(r.pool()), address(p));
+    }
+
+    function test_qorexWrapRefusedOnOtherChains() public {
+        vm.chainId(1);
+        (ExitPool p, WatcherRegistry r) = open(carol, carol, dave);
+        uint256 d = block.timestamp + 1 hours;
+        bytes memory m = r.adminMessage("setPool", abi.encode(address(p)), r.adminNonce(), d);
+        bytes memory sa = sign(carol, qorexWrap(m));
+        bytes memory sb = sign(dave, m);
+        vm.expectRevert(abi.encodeWithSelector(PQGuard.BadSignature.selector, carol));
+        r.setPool(address(p), d, sa, sb);
+    }
+
+    function test_qorexSignatureOverAnotherMessageRefused() public {
+        vm.chainId(9800);
+        (ExitPool p, WatcherRegistry r) = open(carol, carol, dave);
+        uint256 d = block.timestamp + 1 hours;
+        bytes memory m = r.adminMessage("setPool", abi.encode(address(p)), r.adminNonce(), d);
+        bytes memory other = r.adminMessage("setPool", abi.encode(address(0xBEEF)), r.adminNonce(), d);
+        bytes memory sa = sign(carol, qorexWrap(other));
+        bytes memory sb = sign(dave, m);
+        vm.expectRevert(abi.encodeWithSelector(PQGuard.BadSignature.selector, carol));
+        r.setPool(address(p), d, sa, sb);
+    }
+
+    function test_oneAdminsQorexSignatureCannotStandForTheOther() public {
+        vm.chainId(9800);
+        (ExitPool p, WatcherRegistry r) = open(carol, carol, dave);
+        uint256 d = block.timestamp + 1 hours;
+        bytes memory m = r.adminMessage("setPool", abi.encode(address(p)), r.adminNonce(), d);
+        bytes memory sa = sign(carol, qorexWrap(m));
+        vm.expectRevert(abi.encodeWithSelector(PQGuard.BadSignature.selector, dave));
+        r.setPool(address(p), d, sa, sa);
+    }
+
+    function test_qorexSignatureCannotBeReplayedAfterUse() public {
+        vm.chainId(9800);
+        (ExitPool p, WatcherRegistry r) = open(carol, carol, dave);
+        uint256 d = block.timestamp + 1 hours;
+        bytes32 rk = keccak256("rollup-x");
+        ExitPool.Lane memory lane = ExitPool.Lane({windowSecs: 3600, graceSecs: 1800, feeBps: 30, quorum: 2, lockPerWatcher: 4 ether, enabled: true});
+        bytes memory m = p.adminMessage("setLane", abi.encode(rk, lane), p.adminNonce(), d);
+        bytes memory sa = sign(carol, qorexWrap(m));
+        bytes memory sb = sign(dave, qorexWrap(m));
+        p.setLane(rk, lane, d, sa, sb);
+        // the nonce moved on: the same two signatures cannot be used again
+        vm.expectRevert(abi.encodeWithSelector(PQGuard.BadSignature.selector, carol));
+        p.setLane(rk, lane, d, sa, sb);
+    }
 }

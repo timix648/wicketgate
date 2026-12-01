@@ -40,7 +40,7 @@ abstract contract DualAdmin {
     {
         if (block.timestamp > deadline) revert Expired();
         bytes memory m = adminMessage(action, payload, adminNonce, deadline);
-        PQGuard.requireSigned(byA ? adminA : adminB, m, sig);
+        PQGuard.requireSignedAdmin(byA ? adminA : adminB, m, sig);
         emit AdminAction(action, adminNonce);
         unchecked {
             adminNonce++;
@@ -56,8 +56,8 @@ abstract contract DualAdmin {
     ) internal {
         if (block.timestamp > deadline) revert Expired();
         bytes memory m = adminMessage(action, payload, adminNonce, deadline);
-        PQGuard.requireSigned(adminA, m, sigA);
-        PQGuard.requireSigned(adminB, m, sigB);
+        PQGuard.requireSignedAdmin(adminA, m, sigA);
+        PQGuard.requireSignedAdmin(adminB, m, sigB);
         emit AdminAction(action, adminNonce);
         unchecked {
             adminNonce++;
