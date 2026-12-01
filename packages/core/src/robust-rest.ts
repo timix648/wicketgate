@@ -44,7 +44,7 @@ export function hoistWrappedPosts(tx: any): void {
   for (const p of found) if (!top.has(p)) messages.push(p);
 }
 
-interface QueryCache { txs: any[]; seen: Set<string>; next: number; at: number }
+interface QueryCache { txs: any[]; seen: Set<string>; next: number; at: number; filling?: Promise<any[]> }
 const sharedCaches = new Map<string, Map<string, QueryCache>>();
 const FRESH_MS = 2_000;
 
@@ -59,7 +59,30 @@ const FRESH_MS = 2_000;
 async function incrementalSearch(cache: Map<string, QueryCache>, search: (q: string, o?: any) => Promise<any[]>, query: string, opts?: any): Promise<any[]> {
   let c = cache.get(query);
   if (!c) { c = { txs: [], seen: new Set(), next: 0, at: 0 }; cache.set(query, c); }
+  // One fill at a time per query. A second caller (a watcher's hot path during its round's long cold
+  // read) used to start its own fill from the height reached so far, move `next` to the chain head,
+  // and make the first fill skip everything between: a hole no later read could fill (1 Dec 2026).
+  // Now a second caller reads past the fill's progress on its own and leaves the cache alone.
+  if (c.filling) {
+    // don't wait out a long fill: read from where it has got to, without touching the cache
+    const extra = await search(c.next > 0 ? `${query} AND tx.height>=${c.next}` : query, opts);
+    const seen = new Set(c.seen), out = c.txs.slice();
+    for (const tx of Array.isArray(extra) ? extra : []) {
+      const k = String(tx?.txhash ?? "");
+      if (!k || seen.has(k)) continue;
+      hoistWrappedPosts(tx);
+      seen.add(k);
+      out.push(tx);
+    }
+    return out;
+  }
   if (Date.now() - c.at < FRESH_MS) return c.txs.slice();
+  const run = fill(c, search, query, opts);
+  c.filling = run;
+  try { return await run; } finally { if (c.filling === run) c.filling = undefined; }
+}
+
+async function fill(c: QueryCache, search: (q: string, o?: any) => Promise<any[]>, query: string, opts?: any): Promise<any[]> {
   const cap = (opts?.pageLimit ?? 100) * (opts?.maxPages ?? 50);
   for (;;) {
     const fresh = await search(c.next > 0 ? `${query} AND tx.height>=${c.next}` : query, opts);

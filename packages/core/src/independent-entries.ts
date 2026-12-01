@@ -110,7 +110,7 @@ export function payloadCandidates(node: unknown, out = new Map<string, Uint8Arra
  */
 // keyed by node URL as well as query, so a watcher's queue-jumping client (its hot path) shares what
 // the ordinary client already read instead of searching the whole history again
-type SearchCache = Map<string, { txs: any[]; seen: Set<string>; next: number; at: number }>;
+type SearchCache = Map<string, { txs: any[]; seen: Set<string>; next: number; at: number; filling?: Promise<any[]> }>;
 const searches = new Map<string, SearchCache>();
 const searchesByClient = new WeakMap<object, SearchCache>(); // clients with no URL (test fakes)
 async function search(rest: RestClient, query: string): Promise<any[]> {
@@ -119,7 +119,18 @@ async function search(rest: RestClient, query: string): Promise<any[]> {
   if (!m) { m = new Map(); if (node) searches.set(node, m); else searchesByClient.set(rest, m); }
   let c = m.get(query);
   if (!c) { c = { txs: [], seen: new Set(), next: 0, at: 0 }; m.set(query, c); }
+  // one fill at a time: a second caller (the hot path during a long cold read) reads past the fill's
+  // progress on its own and leaves the cache alone, so the fill cannot skip a range (1 Dec 2026)
+  if (c.filling) {
+    const extra = (await rest.searchTxs(c.next > 0 ? `${query} AND tx.height>=${c.next}` : query)) as any[];
+    const seen = new Set(c.seen), out = c.txs.slice();
+    for (const tx of extra ?? []) { const k = String(tx?.txhash ?? ""); if (k && !seen.has(k)) { seen.add(k); out.push(tx); } }
+    return out;
+  }
   if (Date.now() - c.at < 2_000) return c.txs;
+  const cc = c;
+  const run = (async () => {
+    const c = cc;
   for (;;) {
     const fresh = (await rest.searchTxs(c.next > 0 ? `${query} AND tx.height>=${c.next}` : query)) as any[];
     let added = 0;
@@ -135,6 +146,9 @@ async function search(rest: RestClient, query: string): Promise<any[]> {
   }
   c.at = Date.now();
   return c.txs;
+  })();
+  c.filling = run;
+  try { return await run; } finally { if (c.filling === run) c.filling = undefined; }
 }
 
 export interface EntriesInput {
