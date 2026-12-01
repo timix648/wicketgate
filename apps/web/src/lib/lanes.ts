@@ -4,12 +4,16 @@ import { formatEther, keccak256, toHex, type Abi, type Address, type Hex } from 
 import hubAbiJson from "@wicketgate/core/abi/LaneHub.json";
 import poolAbiJson from "@wicketgate/core/abi/ExitPool.json";
 import hub from "../../../../deployments/lanehub.json";
+import hub2 from "../../../../deployments/lanehub-v2.json";
 import { client } from "./chain";
 import { CONTRACTS, LOG_RANGE } from "./config";
 
 const hubAbi = hubAbiJson as Abi;
 const poolAbi = poolAbiJson as Abi;
 export const LANE_HUB = { address: hub.hub as Address, deployTx: hub.deployTx as Hex, deployBlock: BigInt(hub.deployBlock), poolCodeHash: hub.poolCodeHash, registryCodeHash: hub.registryCodeHash };
+/** LaneHub v2: the same hub, pinning lane contracts whose admins may also sign through QoreX, so anyone opens a lane from the wallet. */
+export const LANE_HUB_V2 = { address: hub2.hub as Address, deployTx: hub2.deployTx as Hex, deployBlock: BigInt(hub2.deployBlock), poolCodeHash: hub2.poolCodeHash, registryCodeHash: hub2.registryCodeHash };
+export const LANE_HUBS = [LANE_HUB, LANE_HUB_V2];
 
 export interface LaneRow {
   rollupId: string;
@@ -26,6 +30,8 @@ export interface LaneRow {
   lockPerWatcherWei: bigint;
   windowSecs: number;
   enabled: boolean;
+  /** Opened through LaneHub v2, the hub a QoreX user opens lanes from in their own name. */
+  fromQorexHub: boolean;
   confirmations: number;
   exits: number;
   /** Exit fees charged by the lane, and the 60% that stays with its liquidity providers. */
@@ -56,7 +62,7 @@ const SCAN_PARALLEL = 10;
  * Events of `eventNames` emitted by any of `addresses` since `fromBlock`, in one getLogs call per
  * 10,000-block window for all of them together (the public RPC refuses wider ranges).
  */
-async function eventsOf(addresses: Address[], abi: Abi, eventNames: string[], fromBlock: bigint): Promise<any[]> {
+export async function eventsOf(addresses: Address[], abi: Abi, eventNames: string[], fromBlock: bigint): Promise<any[]> {
   const key = `${addresses.map((a) => a.toLowerCase()).sort().join(",")}|${eventNames.join(",")}`;
   const head = await client.getBlockNumber();
   const prev = scanned.get(key);
@@ -78,19 +84,19 @@ async function eventsOf(addresses: Address[], abi: Abi, eventNames: string[], fr
   return logs;
 }
 
-export async function fetchLanes(): Promise<LaneRow[]> {
-  const read = <T>(functionName: string, args: unknown[] = [], address: Address = LANE_HUB.address, abi: Abi = hubAbi) =>
+async function fetchLanesOf(H: typeof LANE_HUB): Promise<LaneRow[]> {
+  const read = <T>(functionName: string, args: unknown[] = [], address: Address = H.address, abi: Abi = hubAbi) =>
     client.readContract({ address, abi, functionName, args }) as Promise<T>;
   // rollup ids are only in the LaneOpened events (the hub stores keys); that scan runs while the lanes
   // themselves are read, and the pools' own scan starts as soon as the pools are known
-  const openedP = eventsOf([LANE_HUB.address], hubAbi, ["LaneOpened"], LANE_HUB.deployBlock);
+  const openedP = eventsOf([H.address], hubAbi, ["LaneOpened"], H.deployBlock);
   const lanesP = (async () => {
     const n = Number(await read<bigint>("rollupCount"));
     const keys = await Promise.all(Array.from({ length: n }, (_, i) => read<Hex>("rollups", [BigInt(i)])));
     return (await Promise.all(keys.map(async (key) => (await read<any[]>("lanesOf", [key])).map((l) => ({ key, l }))))).flat();
   })();
   const poolEventsP = lanesP.then((all) =>
-    all.length ? eventsOf(all.map(({ l }) => l.pool as Address), poolAbi, ["BatchConfirmed", "InstantExit"], LANE_HUB.deployBlock) : [],
+    all.length ? eventsOf(all.map(({ l }) => l.pool as Address), poolAbi, ["BatchConfirmed", "InstantExit"], H.deployBlock) : [],
   );
   const [opened, all, poolEvents] = await Promise.all([openedP, lanesP, poolEventsP]);
   const idOf = new Map<string, string>(), txOf = new Map<string, Hex>();
@@ -121,12 +127,18 @@ export async function fetchLanes(): Promise<LaneRow[]> {
         rollupId, pool: l.pool, registry: l.registry, adminA: l.adminA, adminB: l.adminB, opener: l.opener, openedAt: Number(l.openedAt),
         openTx: txOf.get(String(l.pool).toLowerCase()), liquidityWei,
         windowSecs: Number(lane[0]), feeBps: Number(lane[2]), quorum: Number(lane[3]), lockPerWatcherWei: BigInt(lane[4]), enabled: Boolean(lane[5]),
-        confirmations: confirmed.length, exits: exits.length, ...y, outstandingWei,
+        fromQorexHub: H.address === LANE_HUB_V2.address, confirmations: confirmed.length, exits: exits.length, ...y, outstandingWei,
         isWicketgateAdmin: ours.includes(String(l.adminA).toLowerCase()) || ours.includes(String(l.adminB).toLowerCase()),
       });
     }
   }));
   return rows.sort((a, b) => a.openedAt - b.openedAt);
+}
+
+/** Every lane on every LaneHub, oldest first. */
+export async function fetchLanes(): Promise<LaneRow[]> {
+  const all = await Promise.all(LANE_HUBS.map((h) => fetchLanesOf(h)));
+  return all.flat().sort((a, b) => a.openedAt - b.openedAt);
 }
 
 const BIG = ["liquidityWei", "lockPerWatcherWei", "feesWei", "lpFeesWei", "outstandingWei"] as const;
@@ -157,4 +169,11 @@ export function yieldOf(feesWei: bigint, liquidityWei: bigint, totalAssets: bigi
   const principal = liquidityWei > lpFeesWei ? liquidityWei - lpFeesWei : liquidityWei;
   const aprPct = principal > 0n ? (Number(lpFeesWei) / Number(principal)) * (365 * 86400 / age) * 100 : 0;
   return { feesWei, lpFeesWei, sharePrice, aprPct, ageDays };
+}
+
+
+/** Lanes opened through LaneHub v2 (from QoreX): just their pools and rollups, from the hub's own events. */
+export async function fetchQorexLanePools(): Promise<{ rollupId: string; pool: Address; opener: Address }[]> {
+  const opened = await eventsOf([LANE_HUB_V2.address], hubAbi, ["LaneOpened"], LANE_HUB_V2.deployBlock);
+  return (opened as any[]).map((e) => ({ rollupId: String(e.args.rollupId), pool: e.args.pool as Address, opener: e.args.opener as Address }));
 }

@@ -1,5 +1,5 @@
 // POST /api/lane-request { rollupId } -> { id }: ask for an instant-exit lane on a rollup that has
-// none. The team's lane desk checks the rollup qualifies (live qledger-v1, every batch matching
+// none, or (with `own`) open one in your own name from QoreX. The team's lane desk checks the rollup qualifies (live qledger-v1, every batch matching
 // re-execution, no fraud upheld in 24 h, no lane yet), opens the lane through the LaneHub with
 // starting liquidity, and stakes two watchers in it. Anyone can then add liquidity from the wallet.
 import { randomUUID } from "node:crypto";
@@ -14,14 +14,22 @@ export async function POST(req: Request) {
     if ("error" in parsed) return parsed.error;
     const rollupId = String((parsed.body as any)?.rollupId ?? "");
     if (!ROLLUP_ID.test(rollupId)) return fail(400, "rollupId is required");
+    // { own: { opener, openerQor, feeBps } }: open the lane in the visitor's own name from QoreX
+    const o = (parsed.body as any)?.own;
+    const own = o === undefined ? undefined : {
+      opener: String(o?.opener ?? ""), openerQor: String(o?.openerQor ?? ""), feeBps: Number(o?.feeBps ?? 30),
+    };
+    if (own && (!/^0x[0-9a-fA-F]{40}$/.test(own.opener) || !/^qor1[02-9ac-hj-np-z]{38,58}$/.test(own.openerQor) || !Number.isInteger(own.feeBps) || own.feeBps < 5 || own.feeBps > 300)) {
+      return fail(400, "own needs your EVM address, your qor1 address and a fee between 5 and 300 basis points");
+    }
     const store = getStore();
     const ip = (req.headers.get("x-forwarded-for") ?? "local").split(",")[0].trim();
     if ((await store.hit(`lanereq-ip:${ip}`, 3600)) > 3) return fail(429, "Three lane requests an hour per visitor");
     if ((await store.hit("lanereq-all", 3600)) > 10) return fail(429, "The lane desk has had ten requests this hour; try again later");
     const id = randomUUID(), now = Date.now();
-    const earlier = await store.claim(`lanereq:${rollupId}`, id, 3600);
+    const earlier = await store.claim(own ? `lanereq:${rollupId}:${own.opener.toLowerCase()}` : `lanereq:${rollupId}`, id, own ? 600 : 3600);
     if (earlier) return json({ id: earlier, duplicate: true }, 200);
-    const item: QueueItem = { id, rollupId: "lane", status: "queued", createdAt: now, updatedAt: now, target: rollupId };
+    const item: QueueItem = { id, rollupId: "lane", status: "queued", createdAt: now, updatedAt: now, target: rollupId, ...(own ? { own, phase: "plan" } : {}) };
     await store.put(item, "lane");
     return json({ id }, 202);
   });

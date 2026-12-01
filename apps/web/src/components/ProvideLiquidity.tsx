@@ -13,6 +13,8 @@ import { qorechainRegistry } from "@qorechain/sdk";
 import boxAbiJson from "@wicketgate/core/abi/LiquidityBox.json";
 import poolAbiJson from "@wicketgate/core/abi/ExitPool.json";
 import boxDep from "../../../../deployments/liquiditybox.json";
+import boxV2Dep from "../../../../deployments/liquiditybox-v2.json";
+import { fetchQorexLanePools } from "../lib/lanes";
 import laneIndex from "../../../../deployments/lanes/index.json";
 import { client } from "../lib/chain";
 import { CONTRACTS, NET } from "../lib/config";
@@ -21,6 +23,8 @@ import type { Unlocked } from "../lib/wallet/vault";
 import { Hash } from "./ui";
 
 const BOX = boxDep.box as Address;
+// lanes opened from QoreX (LaneHub v2) are served by the v2 box; the main pool and v1 lanes stay with the v1 box
+const BOX_V2 = boxV2Dep.box as Address;
 const boxAbi = boxAbiJson as Abi, poolAbi = poolAbiJson as Abi;
 const POOLS: { pool: Address; label: string }[] = [
   { pool: CONTRACTS.pool, label: "Wicketgate main pool" },
@@ -49,7 +53,15 @@ async function qorexSend(from: string, to: Address, uqor: bigint, memo: string) 
 }
 
 export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: string }) {
-  const [pool, setPool] = useState<Address>(POOLS[0].pool);
+  const qorexLanes = useQuery({ queryKey: ["qorex-lanes"], queryFn: fetchQorexLanePools, staleTime: 60_000 });
+  const v2 = new Set((qorexLanes.data ?? []).map((l) => l.pool.toLowerCase()));
+  const pools = [...POOLS, ...(qorexLanes.data ?? []).filter((l) => !POOLS.some((p) => p.pool.toLowerCase() === l.pool.toLowerCase()))
+    .map((l) => ({ pool: l.pool, label: `Lane for ${l.rollupId} (${l.opener.slice(0, 6)}…${l.opener.slice(-4)}'s, opened from QoreX)` }))];
+  const [pool, setPool] = useState<Address>(() => {
+    const want = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("pool") : null;
+    return (want && /^0x[0-9a-fA-F]{40}$/.test(want) ? want : POOLS[0].pool) as Address;
+  });
+  const BOX_OF = v2.has(pool.toLowerCase()) ? BOX_V2 : BOX;
   const [amount, setAmount] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: React.ReactNode }>();
   const [busy, setBusy] = useState(false);
@@ -63,8 +75,8 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
     refetchInterval: 20_000,
     queryFn: async () => {
       const [shares, round, assets, total] = await Promise.all([
-        read<bigint>(BOX, boxAbi, "sharesOf", [user, pool]),
-        read<bigint>(BOX, boxAbi, "roundOf", [user, pool]),
+        read<bigint>(BOX_OF, boxAbi, "sharesOf", [user, pool]),
+        read<bigint>(BOX_OF, boxAbi, "roundOf", [user, pool]),
         read<bigint>(pool, poolAbi, "totalAssets"),
         read<bigint>(pool, poolAbi, "totalShares"),
       ]);
@@ -89,19 +101,19 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
     setMsg(undefined);
     try {
       if (!native || !user) throw new Error("Connect QoreX first");
-      const round = pos.data?.round ?? (await read<bigint>(BOX, boxAbi, "roundOf", [user, pool]));
+      const round = pos.data?.round ?? (await read<bigint>(BOX_OF, boxAbi, "roundOf", [user, pool]));
       const { h, C } = await keysFor(keys.depositSeed, pool, round);
       let uqor: bigint, slot: Address, tag: Hex;
       if (action === "fund") {
         const q = Number(amount);
         if (!(q >= 1)) throw new Error("Add at least 1 QOR");
         uqor = BigInt(Math.round(q * 1e6));
-        slot = await read<Address>(BOX, boxAbi, "depositSlot", [user, pool, C]);
+        slot = await read<Address>(BOX_OF, boxAbi, "depositSlot", [user, pool, C]);
         tag = C;
       } else {
         if (!pos.data?.shares) throw new Error("You have nothing in this pool");
         uqor = WITHDRAW_ASK_UQOR;
-        slot = await read<Address>(BOX, boxAbi, "withdrawSlot", [user, pool, h]);
+        slot = await read<Address>(BOX_OF, boxAbi, "withdrawSlot", [user, pool, h]);
         tag = h;
       }
       setMsg({ ok: true, text: action === "fund" ? "QoreX will ask you to approve the transfer into the pool…" : "QoreX will ask you to approve a 0.01 QOR request (it comes back to you with everything else)…" });
@@ -127,7 +139,7 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
       <div className="row">
         <label className="small muted" htmlFor="lp-pool">Pool</label>
         <select id="lp-pool" className="input" style={{ flex: "1 1 260px" }} value={pool} onChange={(e) => setPool(e.target.value as Address)}>
-          {POOLS.map((p) => <option key={p.pool} value={p.pool}>{p.label}</option>)}
+          {pools.map((p) => <option key={p.pool} value={p.pool}>{p.label}</option>)}
         </select>
       </div>
       <div className="small">

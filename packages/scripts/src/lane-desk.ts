@@ -6,12 +6,13 @@
 // The lane watchers pick the new lane up from deployments/lanes within five minutes.
 // Usage: npx tsx src/lane-desk.ts   (needs WICKETGATE_RELAY_URL / WICKETGATE_RELAY_TOKEN)
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { keccak256, toHex, type Address } from "viem";
-import { NET, STATE_DIR } from "@wicketgate/core/env";
-import { artifact, publicClient } from "@wicketgate/core/evm";
+import { keccak256, toHex, type Address, type Hex } from "viem";
+import { account, NET, STATE_DIR } from "@wicketgate/core/env";
+import { artifact, pqSign, publicClient } from "@wicketgate/core/evm";
+import { planLane, toSignedPlan, type SignedPlan } from "@wicketgate/core/lane-plan";
 import { politeFetch } from "@wicketgate/core/polite";
 import { discoverRollups } from "@wicketgate/core/preconf-policy";
 
@@ -19,6 +20,12 @@ const run = promisify(execFile);
 const ROOT = new URL("../../../", import.meta.url).pathname;
 const MIN_BATCHES = 3, LIQUIDITY_QOR = "5";
 const HUB = JSON.parse(readFileSync(join(ROOT, "deployments/lanehub.json"), "utf8")).hub as Address;
+// LaneHub v2: lanes a visitor opens in their own name from QoreX (the team's lane service co-admins them)
+const HUB2_FILE = join(ROOT, "deployments/lanehub-v2.json");
+const HUB2 = existsSync(HUB2_FILE) ? (JSON.parse(readFileSync(HUB2_FILE, "utf8")).hub as Address) : undefined;
+const LANES_DIR = process.env.WICKETGATE_LANES_DIR ?? join(ROOT, "deployments/lanes");
+const CO_ADMIN = "LANE_B";
+const rawCode = (name: string) => JSON.parse(readFileSync(join(ROOT, `contracts/out/${name}.sol/${name}.json`), "utf8")).bytecode.object as Hex;
 const RELAY = process.env.WICKETGATE_RELAY_URL!, TOKEN = process.env.WICKETGATE_RELAY_TOKEN!;
 const H = { "content-type": "application/json", authorization: `Bearer ${TOKEN}` };
 const log = (m: string) => console.log(`${new Date().toISOString()} [lane-desk] ${m}`);
@@ -30,9 +37,11 @@ async function recentFraud(rollupId: string): Promise<boolean> {
 }
 
 /** Why `rollupId` cannot have a lane now, or undefined when it qualifies. */
-async function whyNot(rollupId: string): Promise<string | undefined> {
+async function whyNot(rollupId: string, own = false): Promise<string | undefined> {
   if (!(await discoverRollups()).some((r) => r.rollupId === rollupId)) return "it is not an active qledger-v1 rollup";
   const lanes = (await publicClient.readContract({ address: HUB, abi: artifact("LaneHub").abi, functionName: "lanesOf", args: [keccak256(toHex(rollupId))] })) as any[];
+  // the lane watchers attest one lane per rollup today, so a rollup with a lane on either hub gets no second one
+  if (own && HUB2) lanes.push(...((await publicClient.readContract({ address: HUB2, abi: artifact("LaneHub").abi, functionName: "lanesOf", args: [keccak256(toHex(rollupId))] })) as any[]));
   if (lanes.length) return `it already has ${lanes.length} lane${lanes.length === 1 ? "" : "s"}: add liquidity to it from the wallet`;
   const f = join(STATE_DIR, "feed-w1", `${rollupId}.json`);
   const batches: any[] = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).batches ?? [] : [];
@@ -59,12 +68,80 @@ async function handle(id: string, rollupId: string) {
   log(`${rollupId}: lane ${pool} open`);
 }
 
+interface OwnJob { id: string; rollupId: string; own: { opener: Address; openerQor: string; feeBps: number }; phase: "plan" | "opened"; openTx?: string; plan?: SignedPlan }
+
+/**
+ * A visitor opening a lane in their own name from QoreX. Phase "plan": check the rollup qualifies,
+ * plan the lane on LaneHub v2 with the visitor as admin A and our lane service as admin B, sign our
+ * half of the three setup actions, and hand the plan back; the visitor's wallet signs its half and
+ * sends one transaction. Phase "opened": confirm on chain that exactly the planned lane exists with
+ * the visitor as its opener, then write its lane file (the lane watchers pick it up) and stake two watchers.
+ */
+async function handleOwn(j: OwnJob) {
+  if (!HUB2) throw new Error("LaneHub v2 is not deployed here");
+  const rollupKey = keccak256(toHex(j.rollupId));
+  if (j.phase === "plan") {
+    log(`request ${j.id}: ${j.own.opener} opens their own lane for ${j.rollupId}`);
+    const no = await whyNot(j.rollupId, true);
+    if (no) { await report(j.id, { status: "failed", error: `no lane for ${j.rollupId}: ${no}` }); log(`${j.rollupId}: refused (${no})`); return; }
+    const co: any = await account(CO_ADMIN);
+    const existing = ((await publicClient.readContract({ address: HUB2, abi: artifact("LaneHub").abi, functionName: "lanesOf", args: [rollupKey] })) as any[]).length;
+    const input = { evmChainId: NET.evmChainId, hub: HUB2, rollupId: j.rollupId, opener: j.own.opener, coAdmin: co.evm as Address, existingLanes: existing,
+      registryCode: rawCode("WatcherRegistry"), poolCode: rawCode("ExitPool"), feeBps: j.own.feeBps, deadline: BigInt(Math.floor(Date.now() / 1000) + 1800) };
+    const p = planLane(input);
+    const plan = toSignedPlan(p, input, p.actions.map((a) => pqSign(co, a.message)));
+    await report(j.id, { status: "sign", plan, step: "ready: approve three signatures and one transaction in QoreX" });
+    log(`${j.rollupId}: planned lane ${existing + 1} (pool ${p.pool}) for ${j.own.opener}; co-signed`);
+    return;
+  }
+  // phase "opened": the visitor's transaction should have opened exactly the planned lane
+  const plan = j.plan!;
+  const deadline = Date.now() + 5 * 60_000;
+  let lane: any;
+  while (!lane && Date.now() < deadline) {
+    const lanes = (await publicClient.readContract({ address: HUB2, abi: artifact("LaneHub").abi, functionName: "lanesOf", args: [rollupKey] })) as any[];
+    lane = lanes.find((l) => String(l.pool).toLowerCase() === plan.pool.toLowerCase());
+    if (!lane) await new Promise((r) => setTimeout(r, 10_000));
+  }
+  if (!lane) { await report(j.id, { status: "failed", error: "the planned lane did not appear on chain within five minutes; nothing was opened" }); return; }
+  if (String(lane.opener).toLowerCase() !== j.own.opener.toLowerCase() || String(lane.adminA).toLowerCase() !== j.own.opener.toLowerCase()) {
+    await report(j.id, { status: "failed", error: "the lane on chain was not opened by this wallet" }); return;
+  }
+  const boundPool = (await publicClient.readContract({ address: plan.registry, abi: artifact("WatcherRegistry").abi, functionName: "pool", args: [] })) as Address;
+  if (boundPool.toLowerCase() !== plan.pool.toLowerCase()) { await report(j.id, { status: "failed", error: "the lane was opened but not set up; open it again" }); return; }
+  const block = Number((await publicClient.getBlockNumber()));
+  const name = `${j.rollupId}--${plan.pool.slice(2, 10).toLowerCase()}`;
+  const dep = join(LANES_DIR, `${name}.json`);
+  mkdirSync(LANES_DIR, { recursive: true });
+  const t = planLane({ ...{ evmChainId: NET.evmChainId, hub: HUB2, rollupId: j.rollupId, opener: plan.opener, coAdmin: plan.coAdmin, existingLanes: plan.existingLanes, registryCode: "0x", poolCode: "0x", feeBps: plan.feeBps, deadline: BigInt(plan.deadline) } }).terms;
+  writeFileSync(dep, JSON.stringify({
+    network: NET.chainId, evmChainId: NET.evmChainId, version: "3.1-lane-qorex", openedAt: new Date().toISOString(), deployBlock: block - 50,
+    hub: HUB2, openTx: j.openTx, provider: { adminA: plan.opener, adminB: plan.coAdmin, openedFromQorex: true }, registry: plan.registry, pool: plan.pool,
+    lanes: { [j.rollupId]: { windowSecs: Number(t.lane.windowSecs), graceSecs: Number(t.lane.graceSecs), feeBps: t.lane.feeBps, quorum: t.lane.quorum, lockPerWatcher: t.lane.lockPerWatcher.toString(), enabled: true,
+      risk: { ...t.risk, maxExitWei: t.risk.maxExitWei.toString(), maxOutstandingWei: t.risk.maxOutstandingWei.toString(), keeperTipWei: t.risk.keeperTipWei.toString() } } },
+  }, null, 2) + "\n");
+  const idxFile = join(LANES_DIR, "index.json");
+  const idx = existsSync(idxFile) ? JSON.parse(readFileSync(idxFile, "utf8")) : { lanes: [] };
+  if (!idx.lanes.some((l: any) => String(l.pool).toLowerCase() === plan.pool.toLowerCase())) idx.lanes.push({ rollupId: j.rollupId, pool: plan.pool, registry: plan.registry, deployBlock: block - 50, hub: HUB2, opener: plan.opener });
+  writeFileSync(idxFile, JSON.stringify(idx, null, 2) + "\n");
+  const cwd = join(ROOT, "packages/scripts");
+  for (const w of ["W1", "W2"]) {
+    await report(j.id, { status: "working", pool: plan.pool, step: `staking Wicketgate ${w.slice(1)} in your lane's watcher registry` });
+    await run("npx", ["tsx", "src/onboard-watcher.ts", w, "5"], { cwd, timeout: 10 * 60_000, env: { ...process.env, WICKETGATE_DEPLOYMENTS: dep } });
+  }
+  await report(j.id, { status: "done", pool: plan.pool, step: "your lane is open, with two staked watchers; add liquidity to it to start earning its fees" });
+  log(`${j.rollupId}: own lane ${plan.pool} open for ${j.own.opener}`);
+}
+
 for (;;) {
   try {
-    const jobs = (await (await fetch(`${RELAY}/lane-request/pending`, { headers: H })).json()) as { id: string; rollupId: string }[];
+    const all = (await (await fetch(`${RELAY}/lane-request/pending`, { headers: H })).json()) as any[];
+    for (const j of all.filter((x) => x.own)) await handleOwn(j as OwnJob).catch(async (e) => { log(`${j.rollupId}: own lane failed: ${e?.message ?? e}`); await report(j.id, { status: "failed", error: String(e?.shortMessage ?? e?.message ?? e).slice(0, 250) }); });
+    const jobs = all.filter((x) => !x.own) as { id: string; rollupId: string }[];
     for (const j of jobs) await handle(j.id, j.rollupId).catch(async (e) => { log(`${j.rollupId}: failed: ${e?.message ?? e}`); await report(j.id, { status: "failed", error: String(e?.shortMessage ?? e?.message ?? e).slice(0, 250) }); });
   } catch (e: any) {
     log(`poll failed: ${e?.message ?? e}`);
   }
-  await new Promise((r) => setTimeout(r, 60_000));
+  // a visitor opening their own lane waits on each step: answer within seconds
+  await new Promise((r) => setTimeout(r, 10_000));
 }

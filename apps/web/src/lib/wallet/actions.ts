@@ -9,7 +9,7 @@ import { hexToBytes, keccak256, ripemd160, sha256, toHex, type Abi, type Address
 import poolAbiJson from "@wicketgate/core/abi/ExitPool.json";
 import hubAbiJson from "@wicketgate/core/abi/LaneHub.json";
 import preconfAbiJson from "@wicketgate/core/abi/PreconfPool.json";
-import { LANE_HUB } from "../lanes";
+import { LANE_HUBS } from "../lanes";
 import { client } from "../chain";
 import { CONTRACTS, FEED_BASE, NET, PRECONF } from "../config";
 import { toHexStr, type Unlocked } from "./vault";
@@ -288,8 +288,9 @@ export async function routeExit(rollupId: string, amountUqor: bigint): Promise<{
   const mainLane = await readPool<readonly unknown[]>("lanes", [rollupKey]);
   if (mainLane[5]) candidates.push({ pool: CONTRACTS.pool, label: "Wicketgate main pool" });
   try {
-    const lanes = (await client.readContract({ address: LANE_HUB.address, abi: hubAbi, functionName: "lanesOf", args: [rollupKey] })) as any[];
-    lanes.forEach((l, i) => candidates.push({ pool: l.pool as Address, label: `LaneHub lane ${i + 1} (${String(l.pool).slice(0, 8)}…)` }));
+    // every lane on every hub competes for the exit; the cheapest that can pay wins
+    const perHub = await Promise.all(LANE_HUBS.map((h) => client.readContract({ address: h.address, abi: hubAbi, functionName: "lanesOf", args: [rollupKey] }).then((x) => x as any[], () => [] as any[])));
+    perHub.flat().forEach((l, i) => candidates.push({ pool: l.pool as Address, label: `LaneHub lane ${i + 1} (${String(l.pool).slice(0, 8)}…)` }));
   } catch {
     // no hub reachable: the main pool alone
   }
