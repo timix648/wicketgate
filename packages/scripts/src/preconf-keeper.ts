@@ -80,25 +80,31 @@ async function round(me: any) {
     const [, , , , amountWei, , , deadline, status] = rec;
     const bal = await publicClient.getBalance({ address: p.exitAddr });
     if (Number(status) === 2) { known.delete(id); continue; } // settled
-    if (Number(status) === 3) { // defaulted: sweep a late payment in, if one came
-      if (bal > 0n) await evmCall(me, "sweepLate", [id]);
-      else if (now > BigInt(deadline) + 86_400n) known.delete(id);
-      continue;
-    }
-    if (bal >= BigInt(amountWei)) { await evmCall(me, "settle", [id]); continue; }
-    if (now > BigInt(deadline)) { await evmCall(me, "markDefault", [id]); continue; }
+    const defaulted = Number(status) === 3;
+    if (defaulted && bal > 0n) { await evmCall(me, "sweepLate", [id]); continue; } // a late payment: back into the pool
+    if (!defaulted && bal >= BigInt(amountWei)) { await evmCall(me, "settle", [id]); continue; }
+    // Not paid yet. Fetch the payment if a valid final batch carries it, even past the deadline: a
+    // default is only for a withdrawal no batch will pay (on 1 Dec a keeper without fee money let
+    // deadlines pass on payments that were waiting to be executed, and defaults followed).
     const f = await followerFor(p.rollupKey);
-    if (!f || executed.has(id)) continue;
+    if (!f) continue;
+    const giveUp = async (why: string) => {
+      if (!defaulted && now > BigInt(deadline)) { log(`${id.slice(0, 10)}: ${why}; marking the default`); await evmCall(me, "markDefault", [id]); }
+      else if (defaulted && now > BigInt(deadline) + 86_400n) known.delete(id);
+    };
+    if (executed.has(id)) continue;
     await f.catchUp();
     const b = await batchFor(f.rollupId, p.inboxIndex);
-    if (!b || b.status !== "finalized") continue; // not batched or not final yet
+    if (!b) { if (now > BigInt(deadline) + 6n * 3600n) await giveUp("still not batched 6 hours past the deadline"); continue; }
+    if (b.status === "rejected") { await giveUp(`batch ${b.batchIndex} was rejected`); continue; }
+    if (b.status !== "finalized") continue; // its batch is still in its challenge window
     const ws = f.batchWithdrawals(Number(b.inboxStart), Number(b.inboxEnd));
     if (hx(qledgerWithdrawalsRoot(NET.chainId, f.rollupId, ws)) !== hx(b.withdrawalsRoot)) {
       log(`${f.rollupId} batch ${b.batchIndex}: its withdrawals root differs from our replay; not executing from it`);
       continue;
     }
     const k = ws.findIndex((w) => recipientAddress(w.recipient) === p.exitAddr);
-    if (k < 0) continue;
+    if (k < 0) { await giveUp(`final batch ${b.batchIndex} does not carry this withdrawal`); continue; }
     const w = ws[k];
     try {
       const r = await sendNative(me, [executeWithdrawalMsg({
