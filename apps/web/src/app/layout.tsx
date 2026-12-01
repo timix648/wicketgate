@@ -14,9 +14,7 @@ export const metadata: Metadata = {
   title: { default: "Wicketgate Board", template: "%s · Wicketgate" },
   description:
     "Every QoreChain rollup batch re-executed by independent post-quantum watchers, and the instant-exit pool behind them.",
-  icons: {
-    icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='3' fill='none' stroke='%232f6f5e' stroke-width='3'/%3E%3Crect x='12' y='13' width='8' height='16' fill='%232f6f5e'/%3E%3C/svg%3E",
-  },
+  // The tab icon is app/icon.svg (the lattice mark); naming one here would override it.
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
