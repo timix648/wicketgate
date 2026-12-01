@@ -12,13 +12,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { hexToBytes, type Address, type Hex } from "viem";
 import { getQorexNative } from "@qorechain/qorex-types";
-import { qorechainRegistry } from "@qorechain/sdk";
 import { callsFromSignedPlan, checkSignedPlan, type SignedPlan } from "@wicketgate/core/lane-plan";
 import { NET } from "../lib/config";
 import { LANE_HUB_V2 } from "../lib/lanes";
 import { useAllRollups } from "../lib/queries";
 
 type Step = "idle" | "preparing" | "signing" | "sending" | "confirming" | "done" | "failed";
+// opening a lane used 10.75M gas on chain; QoreChain charges for the limit, so keep it near that
+const LANE_GAS = 13_000_000;
 const FEES = [{ bps: 10, label: "0.1%" }, { bps: 30, label: "0.3%" }, { bps: 50, label: "0.5%" }];
 const toHex = (b64: string) => `0x${Array.from(atob(b64), (c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("")}` as Hex;
 const bytesHex = (a: unknown) => (typeof a === "string" ? a.replace(/^0x/, "") : Array.from(a instanceof Uint8Array ? a : Object.values(a as object) as number[]).map((b) => Number(b).toString(16).padStart(2, "0")).join(""));
@@ -85,6 +86,8 @@ export function RequestLane({ served }: { served: Set<string> }) {
     setOwn((s) => ({ ...s, error: undefined }));
     try {
       const n = getQorexNative()!;
+      // loaded only when someone opens a lane, so /lanes stays light for everyone else
+      const { qorechainRegistry } = await import("@qorechain/sdk");
       const reg = qorechainRegistry();
       const messages = callsFromSignedPlan(plan, plan.sigsA).map((c) => {
         const any = reg.encodeAsAny({ typeUrl: "/qorechain.crossvm.v1.MsgCrossVMCall", value: {
@@ -93,7 +96,7 @@ export function RequestLane({ served }: { served: Set<string> }) {
         } });
         return { typeUrl: any.typeUrl, value: any.value };
       });
-      const r = await n.signAndBroadcast({ chainId: NET.chainId, messages, gasLimit: 19_000_000, memo: `Wicketgate: open my lane for ${pick}` });
+      const r = await n.signAndBroadcast({ chainId: NET.chainId, messages, gasLimit: LANE_GAS, memo: `Wicketgate: open my lane for ${pick}` });
       if (r.code !== 0) throw new Error(`The chain refused the transaction (code ${r.code})`);
       await fetch(`/api/lane-request/${own.id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ txHash: r.txHash }) });
       setOwn((s) => ({ ...s, step: "confirming", tx: r.txHash, note: "your transaction is in: confirming the lane on chain" }));
@@ -152,7 +155,7 @@ export function RequestLane({ served }: { served: Set<string> }) {
       </div>
       {own.step === "idle" && pick && (
         <p className="small muted" style={{ marginBottom: 0 }}>
-          QoreX will ask for 3 quick signatures (the lane's settings) and then 1 transaction (which opens it).{" "}
+          QoreX will ask for 3 quick signatures (the lane's settings) and then 1 transaction (which opens it; network fee about 2 QOR).{" "}
           No QoreX? <button className="text-link" style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }} onClick={askDesk} disabled={!pick || ask.status === "queued" || ask.status === "working"}>Ask Wicketgate to open it instead</button>.
         </p>
       )}

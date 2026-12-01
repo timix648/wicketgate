@@ -111,7 +111,7 @@ async function route(method: string, path: string, q: URLSearchParams, body: any
       }
       case "/demo/pending": return ok((await pending("demo", "wicketgate-pay", 10)).map((x) => ({ id: x.id, createdAt: x.createdAt })));
       case "/drip/pending": return ok((await pending("drip", "wicketgate-pay", 10)).map((x) => ({ id: x.id, accountId: x.accountId })));
-      case "/lane-request/pending": return ok((await pending("lane", "lane", 10)).map((x) => ({ id: x.id, rollupId: x.target, ...(x.own ? { own: x.own, phase: x.phase ?? "plan", openTx: x.openTx } : {}) })));
+      case "/lane-request/pending": return ok((await pending("lane", "lane", 10)).map((x) => ({ id: x.id, rollupId: x.target, ...(x.own ? { own: x.own, phase: x.phase ?? "plan", openTx: x.openTx, ...(x.phase === "opened" ? { plan: x.plan } : {}) } : {}) })));
       case "/collect/pending": return ok(await pending("collect", "collect", 100));
       case "/alerts": {
         const rollupId = q.get("rollupId") ?? "";
@@ -202,10 +202,10 @@ function send(res: ServerResponse, r: Res) {
   res.end(JSON.stringify(r.body));
 }
 
-async function readBody(req: IncomingMessage): Promise<any> {
+async function readBody(req: IncomingMessage, limit = 16_384): Promise<any> {
   let size = 0;
   const chunks: Buffer[] = [];
-  for await (const c of req) { size += c.length; if (size > 16_384) throw new Error("too large"); chunks.push(c); }
+  for await (const c of req) { size += c.length; if (size > limit) throw new Error("too large"); chunks.push(c); }
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : undefined;
 }
 
@@ -214,7 +214,9 @@ createServer(async (req, res) => {
     if (req.headers.authorization !== `Bearer ${BEARER}`) return send(res, no(401, "Operator token required"));
     const u = new URL(req.url ?? "/", "http://local");
     const path = u.pathname.replace(/^\/api\/operator/, "").replace(/\/$/, "") || "/";
-    const body = req.method === "POST" ? await readBody(req).catch(() => null) : undefined;
+    // a signed lane plan carries the lane contracts' code (about 100 kB): only that route takes more
+    const big = (req.url ?? "").includes("/lane-request/done");
+    const body = req.method === "POST" ? await readBody(req, big ? 512_000 : 16_384).catch(() => null) : undefined;
     send(res, await route(req.method ?? "GET", path, u.searchParams, body));
   } catch (e: any) {
     log(`error: ${e?.message ?? e}`);

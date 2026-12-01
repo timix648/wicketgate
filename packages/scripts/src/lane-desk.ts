@@ -29,7 +29,10 @@ const rawCode = (name: string) => JSON.parse(readFileSync(join(ROOT, `contracts/
 const RELAY = process.env.WICKETGATE_RELAY_URL!, TOKEN = process.env.WICKETGATE_RELAY_TOKEN!;
 const H = { "content-type": "application/json", authorization: `Bearer ${TOKEN}` };
 const log = (m: string) => console.log(`${new Date().toISOString()} [lane-desk] ${m}`);
-const report = (id: string, body: Record<string, unknown>) => fetch(`${RELAY}/lane-request/done`, { method: "POST", headers: H, body: JSON.stringify({ id, ...body }) }).catch(() => undefined);
+const report = (id: string, body: Record<string, unknown>) => fetch(`${RELAY}/lane-request/done`, { method: "POST", headers: H, body: JSON.stringify({ id, ...body }) })
+  .then((r) => { if (!r.ok) log(`report for ${id} refused: HTTP ${r.status}`); return r.ok; }, (e) => { log(`report for ${id} failed: ${e?.message ?? e}`); return false; });
+// an own-lane plan that could not be handed back is not re-made every round
+const planned = new Map<string, number>();
 
 async function recentFraud(rollupId: string): Promise<boolean> {
   const r: any = await (await politeFetch(`${NET.rest}/cosmos/tx/v1beta1/txs?query=${encodeURIComponent(`rdk_fraud_upheld.rollup_id='${rollupId}'`)}&limit=20`)).json();
@@ -81,6 +84,7 @@ async function handleOwn(j: OwnJob) {
   if (!HUB2) throw new Error("LaneHub v2 is not deployed here");
   const rollupKey = keccak256(toHex(j.rollupId));
   if (j.phase === "plan") {
+    if ((planned.get(j.id) ?? 0) > Date.now()) return;
     log(`request ${j.id}: ${j.own.opener} opens their own lane for ${j.rollupId}`);
     const no = await whyNot(j.rollupId, true);
     if (no) { await report(j.id, { status: "failed", error: `no lane for ${j.rollupId}: ${no}` }); log(`${j.rollupId}: refused (${no})`); return; }
@@ -90,7 +94,11 @@ async function handleOwn(j: OwnJob) {
       registryCode: rawCode("WatcherRegistry"), poolCode: rawCode("ExitPool"), feeBps: j.own.feeBps, deadline: BigInt(Math.floor(Date.now() / 1000) + 1800) };
     const p = planLane(input);
     const plan = toSignedPlan(p, input, p.actions.map((a) => pqSign(co, a.message)));
-    await report(j.id, { status: "sign", plan, step: "ready: approve three signatures and one transaction in QoreX" });
+    if (!(await report(j.id, { status: "sign", plan, step: "ready: approve three signatures and one transaction in QoreX" }))) {
+      planned.set(j.id, Date.now() + 5 * 60_000);
+      log(`${j.rollupId}: the signed plan could not be handed back; trying again in five minutes`);
+      return;
+    }
     log(`${j.rollupId}: planned lane ${existing + 1} (pool ${p.pool}) for ${j.own.opener}; co-signed`);
     return;
   }
