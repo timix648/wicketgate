@@ -39,6 +39,8 @@ async function followerFor(rollupKey: Hex): Promise<InboxFollower | undefined> {
 }
 const batches = new Map<string, any[]>(); // rollupId -> batches read so far (finalised ones never change)
 const executed = new Set<string>();
+const failures = new Map<string, number>();
+const backoffUntil = new Map<string, number>();
 let fromBlock = BigInt(DEP.block);
 const known = new Map<Hex, { rollupKey: Hex; inboxIndex: number; exitAddr: Address }>();
 
@@ -92,7 +94,7 @@ async function round(me: any) {
       if (!defaulted && now > BigInt(deadline)) { log(`${id.slice(0, 10)}: ${why}; marking the default`); await evmCall(me, "markDefault", [id]); }
       else if (defaulted && now > BigInt(deadline) + 86_400n) known.delete(id);
     };
-    if (executed.has(id)) continue;
+    if (executed.has(id) || (backoffUntil.get(id) ?? 0) > Date.now()) continue;
     await f.catchUp();
     const b = await batchFor(f.rollupId, p.inboxIndex);
     if (!b) { if (now > BigInt(deadline) + 6n * 3600n) await giveUp("still not batched 6 hours past the deadline"); continue; }
@@ -114,8 +116,20 @@ async function round(me: any) {
       executed.add(id);
       log(`executed withdrawal ${w.index} of ${f.rollupId} batch ${b.batchIndex} to ${p.exitAddr}: ${explorerTx(r.transactionHash)}`);
     } catch (e: any) {
-      // already executed by someone else is fine: the balance check settles it next round
-      log(`execute withdrawal for ${id.slice(0, 10)}: ${String(e?.message ?? e).slice(0, 160)}`);
+      const msg = String(e?.message ?? e);
+      if (/withdrawal already executed/.test(msg)) {
+        // done already (by us earlier, or by anyone): never pay for this transaction again. The balance
+        // check settles an open one next round; a defaulted one with nothing left to sweep is finished.
+        executed.add(id);
+        if (defaulted && bal === 0n) known.delete(id);
+        continue;
+      }
+      // any other failure: back off this one for an hour after three tries, so a stuck exit cannot
+      // drain the keeper's fee money (1 Dec: 542 failed retries cost about 50 QOR)
+      const n = (failures.get(id) ?? 0) + 1;
+      failures.set(id, n);
+      if (n >= 3) { backoffUntil.set(id, Date.now() + 3_600_000); failures.delete(id); }
+      log(`execute withdrawal for ${id.slice(0, 10)}: ${msg.slice(0, 160)}`);
     }
   }
 }
