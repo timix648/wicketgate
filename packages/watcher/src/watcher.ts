@@ -631,26 +631,66 @@ export class Watcher {
   }
 
   /** Every batch-submitting transaction of a rollup, by batch index, oldest first, with its post-quantum provenance. */
+  /**
+   * Every batch's submission transaction(s), by batch index. The chain's tx search returns at most 100
+   * per page, so each round reads the newest page (newest first) and, until the whole history is in,
+   * one older page; what was found is kept, so a rollup with thousands of batches costs two requests a
+   * round. Post-quantum status lookups are capped per round and retried later when they fail.
+   */
+  private subCache = new Map<string, { byIdx: Map<number, Provenance[]>; nextPage: number; done: boolean; unverified: Map<string, number> }>();
   private async submissions(rollupId: string): Promise<Map<number, Provenance[]>> {
+    let c = this.subCache.get(rollupId);
+    if (!c) this.subCache.set(rollupId, (c = { byIdx: new Map(), nextPage: 2, done: false, unverified: new Map() }));
     const q = encodeURIComponent(`rdk_inbox_consumed.rollup_id='${rollupId}'`);
-    const { body } = await restGet<any>(`/cosmos/tx/v1beta1/txs?query=${q}&pagination.limit=100&order_by=ORDER_BY_ASC`);
-    const out = new Map<number, Provenance[]>();
-    for (const t of body?.tx_responses ?? []) {
-      if (t.code !== 0) continue;
-      const idx = t.events.filter((e: any) => e.type === "rdk_inbox_consumed").flatMap((e: any) => e.attributes).find((a: any) => a.key === "batch_index")?.value;
-      if (idx === undefined) continue;
-      let prov = this.provenance.get(t.txhash);
-      if (!prov) {
-        const r: any = await PQ_STATUS.handler({ network: "testnet", target: t.txhash }, MCP_CTX).catch(() => null);
-        const ts = r?.transaction_status;
-        prov = { tx: t.txhash, height: Number(t.height), signer: ts?.signer ?? null, pqVerified: ts?.verification?.verified ?? null, tier: ts?.tier ?? null };
-        if (prov.pqVerified !== null) this.provenance.set(t.txhash, prov);
+    const page = async (n: number) =>
+      (await restGet<any>(`/cosmos/tx/v1beta1/txs?query=${q}&limit=100&page=${n}&order_by=ORDER_BY_DESC`)).body;
+    let budget = 20;
+    const provOf = async (hash: string, height: number): Promise<Provenance> => {
+      const known = this.provenance.get(hash);
+      if (known) return known;
+      let ts: any;
+      if (budget > 0) {
+        budget--;
+        const r: any = await PQ_STATUS.handler({ network: "testnet", target: hash }, MCP_CTX).catch(() => null);
+        ts = r?.transaction_status;
       }
-      const list = out.get(Number(idx)) ?? [];
+      const prov = { tx: hash, height, signer: ts?.signer ?? null, pqVerified: ts?.verification?.verified ?? null, tier: ts?.tier ?? null };
+      if (prov.pqVerified !== null) this.provenance.set(hash, prov);
+      return prov;
+    };
+    const put = (idx: number, prov: Provenance) => {
+      const list = (c!.byIdx.get(idx) ?? []).filter((x) => x.tx !== prov.tx);
       list.push(prov);
-      out.set(Number(idx), list);
+      list.sort((x, y) => x.height - y.height); // the latest submission at an index is the current batch
+      c!.byIdx.set(idx, list);
+      if (prov.pqVerified === null) c!.unverified.set(prov.tx, idx);
+      else c!.unverified.delete(prov.tx);
+    };
+    const add = async (txs: any[]) => {
+      for (const t of txs ?? []) {
+        if (t.code !== 0) continue;
+        const idx = t.events.filter((e: any) => e.type === "rdk_inbox_consumed").flatMap((e: any) => e.attributes).find((a: any) => a.key === "batch_index")?.value;
+        if (idx === undefined) continue;
+        put(Number(idx), await provOf(t.txhash, Number(t.height)));
+      }
+    };
+    const first = await page(1);
+    await add(first?.tx_responses);
+    const total = Number(first?.total ?? first?.pagination?.total ?? 0);
+    if (!c.done) {
+      if (c.nextPage > Math.ceil(total / 100)) c.done = true;
+      else {
+        const older = await page(c.nextPage).catch(() => undefined);
+        if (older) { await add(older.tx_responses); c.nextPage++; }
+      }
     }
-    return out;
+    // retry post-quantum lookups that failed or were over the cap
+    for (const [hash, idx] of [...c.unverified]) {
+      if (budget <= 0) break;
+      const prev = c.byIdx.get(idx)?.find((x) => x.tx === hash);
+      if (prev) put(idx, await provOf(hash, prev.height));
+    }
+    return c.byIdx;
   }
 
   /** The pool's view of each batch, so readers of the feed need no contract calls. */
