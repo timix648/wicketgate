@@ -501,6 +501,29 @@ export class Watcher {
     let acc: Uint8Array | string = cp ? cp.acc : EMPTY_INBOX_ACC;
     const verdicts: BatchVerdict[] = cp ? cp.verdicts.map((v) => ({ ...v })) : [];
     const toAttest: { index: number; facts: { stateRoot: Hex; withdrawalsRoot: Hex; exitRoot: Hex } }[] = [];
+    // Cold start on a long rollup: read the batch list in pages of 100 and every entry up to the newest
+    // batch in ONE read (one search, one accumulator check against the chain), then check batch by batch
+    // from memory. Batch by batch over the API cost about three calls per batch: over an hour for
+    // sealed-scouts-1's 3,500 batches, on a rollup that adds one a minute (1 Dec 2026).
+    const startAt = cp ? cp.upto : 0;
+    const listed = new Map<number, any>();
+    let bulk: { from: number; to: number; entries: QledgerEntry[] } | undefined;
+    if (!cp || Number((inbox as any).consumedSequence) - cp.end > 400) {
+      try {
+        for (const b of await (this.rest as any).listBatches(rollupId, { startIndex: startAt })) listed.set(Number(b.batchIndex), b);
+        const live = [...listed.values()].filter((b) => b.status !== "rejected");
+        const to = live.length ? Math.max(...live.map((b) => Number(b.inboxEnd))) : 0;
+        const from = cp ? cp.end : 0;
+        if (to - from > 400) {
+          bulk = { from, to, entries: await this.entries(rollupId, from, to, acc) };
+          this.log(`[${rollupId}] loaded ${listed.size} batches and ${bulk.entries.length} inbox entries in bulk`);
+        }
+      } catch (e: any) {
+        this.log(`[${rollupId}] bulk load failed, checking batch by batch: ${String(e?.message ?? e).slice(0, 160)}`);
+        listed.clear();
+        bulk = undefined;
+      }
+    }
     // extend the checkpoint while batches are final and match; anything after is re-checked every round
     let prefixFinal = true;
     let lastEnd = cp ? cp.end : 0; // the inbox sequence our ledger has consumed up to
@@ -518,7 +541,7 @@ export class Watcher {
     for (let i = cp ? cp.upto : 0; ; i++) {
       let b;
       try {
-        b = await this.rest.getBatch(rollupId, i);
+        b = listed.get(i) ?? (await this.rest.getBatch(rollupId, i));
       } catch (e) {
         if (isRestNotFound(e)) {
           // the end of the batch list: remember the tip so the hot path can check the next batch alone
@@ -542,7 +565,9 @@ export class Watcher {
       }
       let entries: QledgerEntry[];
       try {
-        entries = await this.entries(rollupId, b.inboxStart, b.inboxEnd, acc);
+        entries = bulk && Number(b.inboxStart) >= bulk.from && Number(b.inboxEnd) <= bulk.to
+          ? bulk.entries.slice(Number(b.inboxStart) - bulk.from, Number(b.inboxEnd) - bulk.from)
+          : await this.entries(rollupId, b.inboxStart, b.inboxEnd, acc);
       } catch (e) {
         // A batch seconds old on a busy rollup can carry entries the node's search index has not caught
         // up with (sealed-scouts-1 batches every few seconds). Stop the round at the previous batch, as
