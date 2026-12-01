@@ -8,7 +8,10 @@ import { Hash, Pill } from "./ui";
 
 export function PreconfPill({ x }: { x: PreconfExit }) {
   if (x.status === "settled") return <Pill tone="ok">repaid</Pill>;
-  if (x.status === "defaulted") return <Pill tone="bad">defaulted, signers slashed</Pill>;
+  if (x.status === "defaulted")
+    return <Pill tone="warn" title="The chain did not repay the pool before the deadline, so the two signers' bonds did. The user had already been paid; the pool lost nothing.">repaid from the signers&apos; bonds</Pill>;
+  if (x.deadline * 1000 < Date.now())
+    return <Pill tone="warn" title={`The deadline passed at ${dateTime(x.deadline * 1000)}; the pool can now take this exit from the signers' bonds. The user was paid either way.`}>past deadline, owed by the bonds</Pill>;
   return <Pill tone="warn" title={`The chain has until ${dateTime(x.deadline * 1000)}; after that the signers' bonds repay the pool`}>awaiting repayment</Pill>;
 }
 

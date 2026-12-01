@@ -350,8 +350,8 @@ export function Fraud() {
     <>
       <Crumb>Fraud caught</Crumb>
       <div className="page-head under-crumbs">
-        <h1>Who catches fraud on QoreChain</h1>
-        <p>Every fraud proof the chain has upheld, who sent it and how fast.</p>
+        <h1>Fraud caught</h1>
+        <p>Every fraud proof the chain has upheld, who sent it and how fast. The story of the race is on <Link href="/races">Who catches fraud</Link>.</p>
         <More>
           <p>An optimistic rollup is only safe if someone re-executes every batch and challenges a wrong one inside the window. Here is every fraud proof
           the chain has upheld, on every rollup, whose watcher sent it, and how fast; then our first two demos.</p>

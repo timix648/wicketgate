@@ -940,6 +940,9 @@ main:focus-visible { outline: none; }
 @media (max-width: 720px) { .on-duty { margin-top: -24px; } .duty-more { margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { .duty.live i::after { animation: none; } }
 
+/* a sentence inside a table cell wraps instead of widening its column past the screen */
+@media (min-width: 641px) { td .cell-note { white-space: normal; max-width: 30ch; } }
+
 /* ---- phone tables: each row becomes a card of "label: value" lines (labels set by PhoneTables) ---- */
 @media (max-width: 640px) {
   .table-wrap { background: none; border: 0; overflow: visible; }

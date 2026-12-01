@@ -16,9 +16,12 @@ import { ExitTimeline } from "../components/ExitTimeline";
 export function useTraces() {
   const events = useEvents();
   const lanes = useLaneEvents();
-  const { rollups, error } = useAllRollups();
+  const { rollups, isLoading, error } = useAllRollups();
   const traces = events.data && rollups.length ? buildTraces([events.data, lanes.data], rollups) : [];
-  return { traces, loading: !events.data || !rollups.length, error: events.error ?? error };
+  // An exit is only traced once its rollup's feed and its pool's events are in: until every feed and
+  // both event sets have arrived, an empty list means "still loading", not "no exits".
+  const settling = !events.data || isLoading || (!lanes.data && !lanes.error);
+  return { traces, loading: settling && !traces.length, error: traces.length ? null : (events.error ?? error) };
 }
 
 /** "59 seconds", "3 minutes": how long from the batch landing to the money. */

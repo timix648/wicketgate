@@ -90,18 +90,19 @@ export function Lanes() {
             <table>
               <thead>
                 <tr>
+                  {/* what a visitor compares lanes by comes first; the addresses and keys sit at the scrolling end */}
                   <th>Rollup</th>
-                  <th>Lane pool</th>
-                  <th>Run by (two ML-DSA-87 keys)</th>
                   <th className="num">Liquidity</th>
                   <th className="num">Fee</th>
-                  <th>Quorum</th>
-                  <th className="num">Batches confirmed</th>
                   <th className="num">Exits paid</th>
                   <th className="num">LP earnings</th>
-                  <th className="num">Share value</th>
                   <th className="num">Yield, annualised</th>
                   <th className="num" title="Backed 1:1 by locked watcher stake">Advanced, not yet repaid</th>
+                  <th className="num">Batches confirmed</th>
+                  <th>Quorum</th>
+                  <th className="num">Share value</th>
+                  <th>Lane pool</th>
+                  <th>Run by (two ML-DSA-87 keys)</th>
                   <th>Opened</th>
                 </tr>
               </thead>
@@ -109,37 +110,37 @@ export function Lanes() {
                 {main && (
                   <tr>
                     <td><span className="mono">all lanes of the main pool</span> <Pill tone="muted">Wicketgate pool v3.1</Pill></td>
-                    <td><Hash value={CONTRACTS.pool} /></td>
-                    <td><Pill tone="muted">Wicketgate admins</Pill></td>
                     <td className="num">{qor(main.liquidity)} QOR</td>
                     <td className="num">0.30%+</td>
-                    <td>2 of 3</td>
-                    <td className="num">-</td>
                     <td className="num">{main.exits}</td>
                     <td className="num">{qor(main.lpFeesWei)} QOR</td>
-                    <td className="num">{main.sharePrice.toFixed(6)}</td>
                     <td>{!main.exits ? "no exits yet" : main.ageDays < 3 ? `too early (${main.ageDays.toFixed(1)} days)` : `${main.aprPct.toFixed(1)}%`}</td>
                     <td className="num">{pool.data ? `${qor(pool.data.outstanding)} QOR` : "-"}</td>
+                    <td className="num">-</td>
+                    <td>2 of 3</td>
+                    <td className="num">{main.sharePrice.toFixed(6)}</td>
+                    <td><Hash value={CONTRACTS.pool} /></td>
+                    <td><Pill tone="muted">Wicketgate admins</Pill></td>
                     <td>-</td>
                   </tr>
                 )}
                 {rows.map((r) => (
                   <tr key={r.pool}>
                     <td><span className="mono">{r.rollupId}</span> {!r.enabled && <Pill tone="muted">disabled</Pill>}</td>
+                    <td className="num">{qor(r.liquidityWei)} QOR</td>
+                    <td className="num">{(r.feeBps / 100).toFixed(2)}%</td>
+                    <td className="num">{r.exits}</td>
+                    <td className="num">{qor(r.lpFeesWei)} QOR</td>
+                    <td>{!r.exits ? "no exits yet" : r.ageDays < 3 ? `too early (${r.ageDays.toFixed(1)} days)` : `${r.aprPct.toFixed(1)}%`}</td>
+                    <td className="num">{qor(r.outstandingWei)} QOR</td>
+                    <td className="num">{r.confirmations}</td>
+                    <td>{r.quorum} of the lane&apos;s watchers</td>
+                    <td className="num">{r.sharePrice.toFixed(6)}</td>
                     <td><Hash value={r.pool} /></td>
                     <td>
                       <Hash value={r.adminA} /> + <Hash value={r.adminB} />{" "}
                       {r.isWicketgateAdmin ? <Pill tone="muted">Wicketgate admins</Pill> : <Pill tone="info" title="Separate ML-DSA-87 keys, not the Wicketgate admin keys. The lanes opened so far are a team-run test provider.">separate provider keys</Pill>}
                     </td>
-                    <td className="num">{qor(r.liquidityWei)} QOR</td>
-                    <td className="num">{(r.feeBps / 100).toFixed(2)}%</td>
-                    <td>{r.quorum} of the lane&apos;s watchers</td>
-                    <td className="num">{r.confirmations}</td>
-                    <td className="num">{r.exits}</td>
-                    <td className="num">{qor(r.lpFeesWei)} QOR</td>
-                    <td className="num">{r.sharePrice.toFixed(6)}</td>
-                    <td>{!r.exits ? "no exits yet" : r.ageDays < 3 ? `too early (${r.ageDays.toFixed(1)} days)` : `${r.aprPct.toFixed(1)}%`}</td>
-                    <td className="num">{qor(r.outstandingWei)} QOR</td>
                     <td>{r.openTx ? <Hash value={r.openTx} tx /> : new Date(r.openedAt * 1000).toISOString().slice(0, 10)}</td>
                   </tr>
                 ))}
