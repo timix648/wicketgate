@@ -18,7 +18,8 @@ while true; do
   if [ -d "$SRC" ] && ls "$SRC"/*.json >/dev/null 2>&1; then
     cp "$SRC"/*.json "$DIR"/
     # which rollups the pre-confirmers vouch for now (written by preconf-signer --status-file; read by the wallet and /preconf)
-    [ -f "$HOME/.wicketgate/preconf-status.json" ] && cp "$HOME/.wicketgate/preconf-status.json" "$DIR"/
+    # published only once ~/.wicketgate/publish-preconf exists (switched on at launch)
+    [ -f "$HOME/.wicketgate/publish-preconf" ] && [ -f "$HOME/.wicketgate/preconf-status.json" ] && cp "$HOME/.wicketgate/preconf-status.json" "$DIR"/
     # heartbeat: when each watcher on this server last finished a full round, and whether it is running
     {
       printf '{"generatedAt":"%s","watchers":[' "$(date -u +%FT%TZ)"
