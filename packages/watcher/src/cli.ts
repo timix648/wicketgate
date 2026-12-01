@@ -70,10 +70,17 @@ async function main() {
   const mode = (arg("mode", "observe") as Mode);
   // --lanes <dir>: attest each rollup to its own LaneHub lane (deployments/lanes/<rollup>.json)
   const lanesDir = arg("lanes");
-  const pools: Record<string, Address> = {};
-  if (lanesDir) for (const f of readdirSync(lanesDir).filter((x) => x.endsWith(".json") && x !== "index.json")) {
+  // every lane for a rollup (several may compete: v1 hub lanes, lanes opened from QoreX on the v2 hub)
+  const pools: Record<string, Address[]> = {};
+  const addLane = (id: string, pool: Address) => {
+    const list = (pools[id] ??= []);
+    if (list.some((p) => p.toLowerCase() === pool.toLowerCase())) return false;
+    list.push(pool);
+    return true;
+  };
+  if (lanesDir) for (const f of readdirSync(lanesDir).filter((x) => x.endsWith(".json") && x !== "index.json").sort()) {
     const d = JSON.parse(readFileSync(resolve(lanesDir, f), "utf8"));
-    for (const id of Object.keys(d.lanes ?? {})) pools[id] = d.pool;
+    for (const id of Object.keys(d.lanes ?? {})) addLane(id, d.pool);
   }
   const rollups = (arg("rollup", lanesDir ? Object.keys(pools).join(",") : "rdk-v328-e2e-mwd5v89d") as string).split(",").map((s) => s.trim()).filter(Boolean);
   const feedDir = resolve(arg("feed", "./feed") as string);
@@ -101,10 +108,10 @@ async function main() {
       for (const f of readdirSync(lanesDir).filter((x) => x.endsWith(".json") && x !== "index.json")) {
         const d = JSON.parse(readFileSync(resolve(lanesDir, f), "utf8"));
         for (const id of Object.keys(d.lanes ?? {})) {
-          if (pools[id]) continue;
-          pools[id] = d.pool;
-          rollups.push(id);
-          console.log(`${new Date().toISOString()} new lane for ${id} (${d.pool}): attesting to it from now on`);
+          const known = !!pools[id];
+          if (!addLane(id, d.pool)) continue;
+          if (!known) rollups.push(id);
+          console.log(`${new Date().toISOString()} new lane for ${id} (${d.pool}${pools[id].length > 1 ? `, lane ${pools[id].length} for this rollup` : ""}): attesting to it from now on`);
         }
       }
     } catch (e: any) {

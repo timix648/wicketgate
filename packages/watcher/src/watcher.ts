@@ -33,7 +33,7 @@ import { encodeAbiParameters, keccak256, toHex, type Address, type Hex } from "v
 import type { UnifiedAccount } from "@qorechain/sdk";
 import { NET, account } from "@wicketgate/core/env";
 import { sendNative, challengeGas, explorerTx } from "@wicketgate/core/chain";
-import { artifact, closeWindow, openWindow, pqSign, publicClient, walletFor, windowBudget, withAccountLock } from "@wicketgate/core/evm";
+import { artifact, batchReadClient, closeWindow, openWindow, pqSign, publicClient, walletFor, windowBudget, withAccountLock } from "@wicketgate/core/evm";
 import { buildExitTree, ZERO_ROOT } from "@wicketgate/core/exit-tree";
 import { TOOLS as MCP_TOOLS, toolContext } from "@qorechain/mcp";
 import { restGet } from "@wicketgate/core/chain";
@@ -89,8 +89,8 @@ export interface WatcherConfig {
   mode: Mode;
   me?: UnifiedAccount; // required for attest and challenge
   pool?: Address;
-  /** Per-rollup pools (LaneHub lanes): rollupId -> pool. Overrides `pool` for those rollups. */
-  pools?: Record<string, Address>;
+  /** Per-rollup pools (LaneHub lanes): rollupId -> pool, or every lane competing for that rollup. Overrides `pool` for those rollups. */
+  pools?: Record<string, Address | Address[]>;
   feedDir: string;
   log?: (msg: string) => void;
   /**
@@ -739,8 +739,13 @@ export class Watcher {
 
   /** The pool's view of each batch, so readers of the feed need no contract calls. */
   /** The pool this watcher attests to for a rollup: its LaneHub lane if configured, else the main pool. */
+  /** Every pool this watcher attests to for a rollup: its LaneHub lanes if configured, else the main pool. */
+  private poolsOf(rollupKey: Hex): Address[] {
+    for (const [id, p] of Object.entries(this.cfg.pools ?? {})) if (keccak256(toHex(id)) === rollupKey) return Array.isArray(p) ? p : [p];
+    return this.cfg.pool ? [this.cfg.pool] : [];
+  }
   private poolOf(rollupKey: Hex): Address | undefined {
-    for (const [id, p] of Object.entries(this.cfg.pools ?? {})) if (keccak256(toHex(id)) === rollupKey) return p;
+    for (const [id, p] of Object.entries(this.cfg.pools ?? {})) if (keccak256(toHex(id)) === rollupKey) return Array.isArray(p) ? p[0] : p;
     return this.cfg.pool;
   }
 
@@ -750,11 +755,20 @@ export class Watcher {
     const lane = { windowSecs: Number(l[0]), graceSecs: Number(l[1]), feeBps: Number(l[2]), quorum: Number(l[3]), lockPerWatcherQor: Number(l[4]) / 1e18, enabled: Boolean(l[5]) };
     const batches: Record<number, unknown> = {};
     if (!lane.enabled) return { lane, batches };
+    // reads for batches not cached yet go out together, about 100 per HTTP request (a cold start
+    // on sealed-scouts-1 was 3,500 one-by-one reads), then are handled in order as before
+    const need: number[] = [];
     for (let i = 0; i < n; i++) {
+      const hit = this.poolCache.get(`${pool}:${batchKeyOf(rollupKey, i)}`);
+      if (hit) batches[i] = hit; else need.push(i);
+    }
+    const got = new Map<number, any[]>();
+    await inChunks(need, 400, async (i) => {
+      got.set(i, (await batchReadClient.readContract({ address: pool, abi: POOL, functionName: "getBatch", args: [batchKeyOf(rollupKey, i)] })) as any[]);
+    });
+    for (const i of need) {
       const bk = batchKeyOf(rollupKey, i);
-      const hit = this.poolCache.get(bk);
-      if (hit) { batches[i] = hit; continue; }
-      const b = (await publicClient.readContract({ address: pool, abi: POOL, functionName: "getBatch", args: [bk] })) as any[];
+      const b = got.get(i)!;
       batches[i] = {
         batchKey: bk,
         confirmed: b[1] > 0n,
@@ -767,7 +781,7 @@ export class Watcher {
         watchers: b[7],
       };
       const final = (verdictsStatus.get(i) ?? "") === "finalized";
-      if (b[3] || (final && b[1] === 0n)) this.poolCache.set(bk, batches[i]);
+      if (b[3] || (final && b[1] === 0n)) this.poolCache.set(`${pool}:${bk}`, batches[i]);
     }
     return { lane, batches };
   }
@@ -779,27 +793,47 @@ export class Watcher {
     verdicts: BatchVerdict[],
     batchCount: number,
   ) {
-    const me = this.cfg.me!, pool = this.poolOf(rollupKey);
-    if (!pool) return;
+    // every lane competing for this rollup gets the same verdicts; one lane failing never stops the others
+    for (const pool of this.poolsOf(rollupKey)) {
+      await this.attestPool(rollupId, rollupKey, pool, todo, verdicts, batchCount)
+        .catch((e) => this.log(`[${rollupId}] attesting to ${pool.slice(0, 10)}: ${e?.shortMessage ?? e?.message ?? e}`));
+    }
+  }
+
+  private async attestPool(
+    rollupId: string,
+    rollupKey: Hex,
+    pool: Address,
+    todo: { index: number; facts: { stateRoot: Hex; withdrawalsRoot: Hex; exitRoot: Hex } }[],
+    verdicts: BatchVerdict[],
+    batchCount: number,
+  ) {
+    const me = this.cfg.me!;
     const lane = (await publicClient.readContract({ address: pool, abi: POOL, functionName: "lanes", args: [rollupKey] })) as any[];
     if (!lane[5]) return; // no lane for this rollup
     // batches confirmed with my stake that can take no more advances: release the stake
     const now = BigInt(Math.floor(Date.now() / 1000));
     const toRelease: Hex[] = [];
+    const scan: number[] = [];
     for (let i = 0; i < batchCount; i++) {
       const bk = batchKeyOf(rollupKey, i);
-      if (this.poolCache.has(bk) || this.sent.has(`r:${bk}`)) continue; // released, or nothing to release
-      const b = (await publicClient.readContract({ address: pool, abi: POOL, functionName: "getBatch", args: [bk] })) as any[];
+      if (!this.poolCache.has(`${pool}:${bk}`) && !this.sent.has(`r:${pool}:${bk}`)) scan.push(i); // else released, or nothing to release
+    }
+    await inChunks(scan, 400, async (i) => {
+      const bk = batchKeyOf(rollupKey, i);
+      const b = (await batchReadClient.readContract({ address: pool, abi: POOL, functionName: "getBatch", args: [bk] })) as any[];
       const confirmedAt = b[1] as bigint, released = b[3] as boolean, open = Number(b[4]);
       const mine = (b[7] as string[]).some((w) => w.toLowerCase() === me.evm.toLowerCase());
-      if (mine && confirmedAt > 0n && !released && open === 0 && now > confirmedAt + BigInt(lane[0]) + BigInt(lane[1]) && !this.sent.has(`r:${bk}`)) {
-        toRelease.push(bk);
-      }
-    }
+      if (mine && confirmedAt > 0n && !released && open === 0 && now > confirmedAt + BigInt(lane[0]) + BigInt(lane[1])) toRelease.push(bk);
+    });
     const pending: typeof todo = [];
+    const votes = new Map<number, Hex>();
+    await inChunks(todo.map((t) => t.index), 400, async (i) => {
+      votes.set(i, (await batchReadClient.readContract({ address: pool, abi: POOL, functionName: "voteOf", args: [batchKeyOf(rollupKey, i), me.evm] })) as Hex);
+    });
     for (const t of todo) {
       const bk = batchKeyOf(rollupKey, t.index);
-      const voted = (await publicClient.readContract({ address: pool, abi: POOL, functionName: "voteOf", args: [bk, me.evm] })) as Hex;
+      const voted = votes.get(t.index)!;
       const v = verdicts.find((x) => x.index === t.index)!;
       if (t.facts.exitRoot === ZERO_ROOT && voted === ZERO_ROOT) {
         // nothing in this batch can be exited instantly, so no stake needs to stand behind it;
@@ -811,7 +845,7 @@ export class Watcher {
         v.attestationTx = voted === factsHash(t.facts) ? "already-attested" : "attested-different-facts";
         continue;
       }
-      if (!this.sent.has(`a:${bk}`)) pending.push(t);
+      if (!this.sent.has(`a:${pool}:${bk}`)) pending.push(t);
     }
     const txs = pending.length + toRelease.length;
     if (txs === 0) return;
@@ -822,7 +856,7 @@ export class Watcher {
       try {
         const wallet = walletFor(me);
         for (const bk of toRelease) {
-          this.sent.add(`r:${bk}`);
+          this.sent.add(`r:${pool}:${bk}`);
           // another watcher of the same batch may release it first; that is fine
           const again = (await publicClient.readContract({ address: pool, abi: POOL, functionName: "getBatch", args: [bk] })) as any[];
           if (again[3]) continue;
@@ -848,9 +882,9 @@ export class Watcher {
           const v = verdicts.find((x) => x.index === t.index)!;
           v.attestationTx = rc.status === "success" ? hash : `reverted:${hash}`;
           if (rc.status === "success") {
-            this.sent.add(`a:${keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint64" }], [rollupKey, BigInt(t.index)]))}`);
+            this.sent.add(`a:${pool}:${batchKeyOf(rollupKey, t.index)}`);
           }
-          this.log(`[${rollupId}] attested batch ${t.index}: ${rc.status} ${hash} (gas ${rc.gasUsed})`);
+          this.log(`[${rollupId}] attested batch ${t.index}${this.poolsOf(rollupKey).length > 1 ? ` to ${pool.slice(0, 10)}` : ""}: ${rc.status} ${hash} (gas ${rc.gasUsed})`);
         }
       } finally {
         await closeWindow(me);
@@ -945,4 +979,9 @@ async function teamWatcherName(address: string): Promise<string | undefined> {
     }
   }
   return teamNames.get(address);
+}
+
+/** Run `fn` over `items`, `size` at a time (reads made together share batched HTTP requests). */
+async function inChunks<T>(items: T[], size: number, fn: (x: T) => Promise<void>) {
+  for (let k = 0; k < items.length; k += size) await Promise.all(items.slice(k, k + size).map(fn));
 }

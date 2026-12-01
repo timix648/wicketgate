@@ -18,6 +18,12 @@ export const diana = defineChain({
 /** The public EVM node slows down under load (and rate-limits): wait longer and retry before failing a call. */
 const evmTransport = () => http(NET.evm, { timeout: 30_000, retryCount: 3, retryDelay: 1_500 });
 export const publicClient = createPublicClient({ chain: diana, transport: evmTransport() });
+/**
+ * For many independent reads at once (a lane watcher's first look at thousands of batches): calls
+ * made together go out as JSON-RPC batches of up to 100 per HTTP request. Same calls, same answers;
+ * reads only, never for sending.
+ */
+export const batchReadClient = createPublicClient({ chain: diana, transport: http(NET.evm, { timeout: 60_000, retryCount: 3, retryDelay: 1_500, batch: { batchSize: 100, wait: 20 } }) });
 
 export function walletFor(acc: UnifiedAccount) {
   return createWalletClient({ chain: diana, transport: evmTransport(), account: privateKeyToAccount(acc.privateKey as Hex) });
