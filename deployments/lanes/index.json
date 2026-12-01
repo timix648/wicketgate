@@ -53,6 +53,14 @@
       "pool": "0x89b5D67748E69639a03D32b71C523dF2bC418f7C",
       "registry": "0xC541025C7FD9409C03F8302b8a323d66b3Fa911a",
       "deployBlock": 11045857
+    },
+    {
+      "rollupId": "lazarus-1",
+      "pool": "0x6c41A7b0A5270f420516D799D4902AFC69991Ae1",
+      "registry": "0xC4E33487f5D2C1deD5C608cc39DCf8842dDdF9cb",
+      "deployBlock": 11108623,
+      "hub": "0xc207aa4164db02eba86267acb519f979c0d1afee",
+      "opener": "0x5697d0d3612000a7937aa7e51826a3a33cee38cd"
     }
   ]
 }
