@@ -694,7 +694,12 @@ export class Watcher {
       let ts: any;
       if (budget > 0) {
         budget--;
-        const r: any = await PQ_STATUS.handler({ network: "testnet", target: hash }, MCP_CTX).catch(() => null);
+        // QoreChain's MCP tool has no timeout: a stalled lookup hung W5's whole wicketgate-pay check for
+        // 25 minutes (1 Dec). Give it 15 s; an unanswered lookup is retried on a later round
+        const r: any = await Promise.race([
+          PQ_STATUS.handler({ network: "testnet", target: hash }, MCP_CTX).catch(() => null),
+          new Promise((res) => setTimeout(() => res(null), 15_000)),
+        ]);
         ts = r?.transaction_status;
       }
       const prov = { tx: hash, height, signer: ts?.signer ?? null, pqVerified: ts?.verification?.verified ?? null, tier: ts?.tier ?? null };
