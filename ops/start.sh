@@ -27,6 +27,7 @@ start wicketgate-account-state "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wic
 # Collector: pays exits that were not paid instantly to their owners once their batch is final
 # (executes the withdrawal, then claimUnconfirmed or sweepToBeneficiary). Sends as PRECONF_3.
 start wicketgate-collector "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/collector.ts --as PRECONF_3" collector
+start wicketgate-gas-watch "$ROOT/packages/scripts" "WICKETGATE_ALERTS=1 WICKETGATE_ALERT_ENV=/opt/opportunity-hunter/.env npx tsx src/gas-watch.ts --min 3 --interval 600" gas-watch
 
 start wicketgate-w1     "$ROOT/packages/watcher"  "WICKETGATE_MIN_GAP_MS=400 WICKETGATE_ALERTS=1 WICKETGATE_ALERT_ENV=/opt/opportunity-hunter/.env npx tsx src/cli.ts --mode challenge --as W1 --rollup $ROLLUPS --interval 30 --feed $HOME/.wicketgate/feed-w1" w1
 start wicketgate-w2     "$ROOT/packages/watcher"  "WICKETGATE_MIN_GAP_MS=400 npx tsx src/cli.ts --mode challenge --as W2 --rollup $ROLLUPS --interval 30 --feed $HOME/.wicketgate/feed-w2" w2
