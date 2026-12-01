@@ -9,7 +9,7 @@
 //
 // The plan is pure data (no keys, no network beyond what the caller passes in), so the lane service,
 // the website and the tests compute exactly the same bytes.
-import { concat, encodeAbiParameters, encodeFunctionData, getContractAddress, keccak256, toHex, type Address, type Hex } from "viem";
+import { concat, decodeFunctionData, encodeAbiParameters, encodeFunctionData, getContractAddress, keccak256, toHex, type Address, type Hex } from "viem";
 
 export const QOR = 10n ** 18n;
 export const ADMIN_TYPEHASH = keccak256(toHex("Wicketgate.Admin.v1"));
@@ -112,4 +112,67 @@ export function planLane(i: LanePlanInput): LanePlan {
     ];
   };
   return { rollupId: i.rollupId, rollupKey, registry, pool, deadline: i.deadline, terms, actions, calls };
+}
+
+/**
+ * What the lane service hands the opener's browser: everything but the opener's own three
+ * signatures. JSON-safe (bigints as strings), and it carries the openLane call ready-made, so the
+ * browser never needs the contracts' bytecode.
+ */
+export interface SignedPlan {
+  hub: Address; rollupId: string; rollupKey: Hex; registry: Address; pool: Address; deadline: string;
+  opener: Address; coAdmin: Address; existingLanes: number; feeBps: number;
+  actions: SetupAction[]; sigsB: Hex[]; openLaneData: Hex;
+}
+
+export function toSignedPlan(p: LanePlan, i: LanePlanInput, sigsB: Hex[]): SignedPlan {
+  if (sigsB.length !== 3) throw new Error("three co-admin signatures are needed");
+  const openLaneData = p.calls(["0x", "0x", "0x"], ["0x", "0x", "0x"])[0].data; // openLane takes no signatures
+  return {
+    hub: i.hub, rollupId: p.rollupId, rollupKey: p.rollupKey, registry: p.registry, pool: p.pool, deadline: p.deadline.toString(),
+    opener: i.opener, coAdmin: i.coAdmin, existingLanes: i.existingLanes, feeBps: p.terms.lane.feeBps,
+    actions: p.actions, sigsB, openLaneData,
+  };
+}
+
+/** The opener's side: the one transaction's four calls, from the signed plan and their three signatures. */
+export function callsFromSignedPlan(s: SignedPlan, sigsA: Hex[]): { to: Address; data: Hex }[] {
+  if (sigsA.length !== 3) throw new Error("three signatures from the opener are needed");
+  const terms = defaultTerms(s.feeBps);
+  const deadline = BigInt(s.deadline);
+  return [
+    { to: s.hub, data: s.openLaneData },
+    { to: s.registry, data: encodeFunctionData({ abi: REG_ABI, functionName: "setPool", args: [s.pool, deadline, sigsA[0], s.sigsB[0]] }) },
+    { to: s.pool, data: encodeFunctionData({ abi: POOL_ABI, functionName: "setLane", args: [s.rollupKey, terms.lane, deadline, sigsA[1], s.sigsB[1]] }) },
+    { to: s.pool, data: encodeFunctionData({ abi: POOL_ABI, functionName: "setRisk", args: [s.rollupKey, terms.risk, deadline, sigsA[2], s.sigsB[2]] }) },
+  ];
+}
+
+/** Check a signed plan the browser received matches what it asked for, before showing anything to sign. */
+export function checkSignedPlan(s: SignedPlan, want: { evmChainId: number; hub: Address; rollupId: string; opener: Address }): string | undefined {
+  const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  if (!eq(s.hub, want.hub)) return "the plan names a different LaneHub";
+  if (s.rollupId !== want.rollupId || s.rollupKey !== keccak256(toHex(want.rollupId))) return "the plan is for a different rollup";
+  if (!eq(s.opener, want.opener)) return "the plan is for a different opener";
+  if (s.actions.length !== 3) return "the plan does not have the three setup actions";
+  const terms = defaultTerms(s.feeBps);
+  const deadline = BigInt(s.deadline);
+  // recompute each message from the plan's own addresses and terms: the browser signs only bytes it derived itself
+  const expected = [
+    adminMessage(want.evmChainId, s.registry, "setPool", encodeAbiParameters([{ type: "address" }], [s.pool]), 0n, deadline),
+    adminMessage(want.evmChainId, s.pool, "setLane", encodeAbiParameters(LANE_T, [s.rollupKey, terms.lane]), 0n, deadline),
+    adminMessage(want.evmChainId, s.pool, "setRisk", encodeAbiParameters(RISK_T, [s.rollupKey, terms.risk]), 1n, deadline),
+  ];
+  for (let k = 0; k < 3; k++) if (s.actions[k].message !== expected[k]) return `the ${s.actions[k].name} message does not match its terms`;
+  try {
+    const d = decodeFunctionData({ abi: HUB_ABI, data: s.openLaneData });
+    const [rid, params] = d.args as unknown as [string, { adminA: Address; adminB: Address; minStake: bigint; leaveDelay: bigint }];
+    if (rid !== want.rollupId) return "the openLane call is for a different rollup";
+    if (!eq(params.adminA, want.opener)) return "the openLane call does not make you an admin";
+    if (!eq(params.adminB, s.coAdmin) || eq(params.adminB, want.opener)) return "the openLane call names an unexpected co-admin";
+    if (params.minStake !== terms.minStake || params.leaveDelay !== terms.leaveDelay) return "the openLane call has unexpected watcher terms";
+  } catch {
+    return "the plan's openLane call cannot be read";
+  }
+  return undefined;
 }

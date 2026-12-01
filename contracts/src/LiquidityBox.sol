@@ -40,6 +40,8 @@ contract Slot {
 contract LiquidityBox {
     ILanePool public immutable mainPool;
     ILaneHub public immutable hub;
+    /// @notice A second LaneHub whose lanes the box also serves (LaneHub v2: lanes opened from QoreX); zero for none.
+    ILaneHub public immutable hub2;
 
     mapping(address => mapping(address => uint256)) public sharesOf; // user => pool => shares
     mapping(address => mapping(address => bytes32)) public commitOf; // user => pool => keccak(keccak(s))
@@ -63,14 +65,16 @@ contract LiquidityBox {
         _entered = false;
     }
 
-    constructor(ILanePool mainPool_, ILaneHub hub_) {
+    constructor(ILanePool mainPool_, ILaneHub hub_, ILaneHub hub2_) {
         mainPool = mainPool_;
         hub = hub_;
+        hub2 = hub2_;
     }
 
-    /// @notice Pools the box serves: Wicketgate's main pool and every lane opened through the LaneHub.
+    /// @notice Pools the box serves: Wicketgate's main pool and every lane opened through either LaneHub.
     function isPool(address pool) public view returns (bool) {
-        return pool == address(mainPool) || hub.rollupOfPool(pool) != bytes32(0);
+        return pool == address(mainPool) || hub.rollupOfPool(pool) != bytes32(0)
+            || (address(hub2) != address(0) && hub2.rollupOfPool(pool) != bytes32(0));
     }
 
     function _salt(uint8 kind, address user, address pool, bytes32 tag) private pure returns (bytes32) {

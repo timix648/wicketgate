@@ -11,7 +11,7 @@
 import { account, type Role } from "@wicketgate/core/env";
 import { Operator } from "./operator.js";
 import { discoverRollups } from "@wicketgate/core/preconf-policy";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { Address } from "viem";
 import { DEPLOYMENTS_FILE } from "@wicketgate/core/env";
 import { artifact, closeWindow, openWindow, publicClient, walletFor, windowBudget, withAccountLock } from "@wicketgate/core/evm";
@@ -51,9 +51,15 @@ async function main() {
  */
 async function liquidity(items: any[], me: any, url: string, token?: string) {
   const dep = JSON.parse(readFileSync(new URL("liquiditybox.json", DEPLOYMENTS_FILE), "utf8"));
-  const box = dep.box as Address, abi = artifact("LiquidityBox").abi;
+  const v2File = new URL("liquiditybox-v2.json", DEPLOYMENTS_FILE);
+  const boxV2 = existsSync(v2File) ? (JSON.parse(readFileSync(v2File, "utf8")).box as Address) : undefined;
+  const abi = artifact("LiquidityBox").abi;
+  // the v1 box serves the main pool and LaneHub v1 lanes; lanes opened from QoreX (LaneHub v2) go through the v2 box
+  const boxFor = async (pool: Address): Promise<Address> =>
+    boxV2 && !((await publicClient.readContract({ address: dep.box as Address, abi, functionName: "isPool", args: [pool] })) as boolean) ? boxV2 : (dep.box as Address);
   const done = (id: string, body: Record<string, unknown>) => fetch(`${url}/lp/done`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ id, ...body }) }).catch(() => undefined);
   for (const it of items) {
+    const box = await boxFor(it.pool as Address);
     const fn = it.action === "fund" ? "fundFor" : "withdrawFor";
     const slot = (await publicClient.readContract({ address: box, abi, functionName: it.action === "fund" ? "depositSlot" : "withdrawSlot", args: [it.user, it.pool, it.tag] })) as Address;
     if ((await publicClient.getBalance({ address: slot })) === 0n) {

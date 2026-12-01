@@ -1,0 +1,11 @@
+{
+  "network": "qorechain-diana",
+  "version": 2,
+  "box": "0x24d7f3ed0a8e6d33dc171f5701a0a86b1b9b2cfd",
+  "mainPool": "0x8ea2ae9d7182261398f62d9ee8be9648025805b4",
+  "hub": "0xca544af3304a19874299a02703c5c67b4b5fff9a",
+  "hub2": "0xc207aa4164db02eba86267acb519f979c0d1afee",
+  "deployTx": "0xe6768c62308c7f7d3203d314f6d4e2d5e061d064557d09e3a92c6a388718b35a",
+  "deployBlock": 11105274,
+  "deployedAt": "2026-12-01T19:45:44.248Z"
+}

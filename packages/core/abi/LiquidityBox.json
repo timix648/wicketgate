@@ -11,6 +11,11 @@
     "name": "hub_",
     "type": "address",
     "internalType": "contract ILaneHub"
+   },
+   {
+    "name": "hub2_",
+    "type": "address",
+    "internalType": "contract ILaneHub"
    }
   ],
   "stateMutability": "nonpayable"
@@ -104,6 +109,19 @@
  {
   "type": "function",
   "name": "hub",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "contract ILaneHub"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "hub2",
   "inputs": [],
   "outputs": [
    {

@@ -111,7 +111,7 @@ async function route(method: string, path: string, q: URLSearchParams, body: any
       }
       case "/demo/pending": return ok((await pending("demo", "wicketgate-pay", 10)).map((x) => ({ id: x.id, createdAt: x.createdAt })));
       case "/drip/pending": return ok((await pending("drip", "wicketgate-pay", 10)).map((x) => ({ id: x.id, accountId: x.accountId })));
-      case "/lane-request/pending": return ok((await pending("lane", "lane", 10)).map((x) => ({ id: x.id, rollupId: x.target })));
+      case "/lane-request/pending": return ok((await pending("lane", "lane", 10)).map((x) => ({ id: x.id, rollupId: x.target, ...(x.own ? { own: x.own, phase: x.phase ?? "plan", openTx: x.openTx } : {}) })));
       case "/collect/pending": return ok(await pending("collect", "collect", 100));
       case "/alerts": {
         const rollupId = q.get("rollupId") ?? "";
@@ -127,7 +127,7 @@ async function route(method: string, path: string, q: URLSearchParams, body: any
   }
   if (method !== "POST") return no(405, "GET or POST");
   if (!body || typeof body !== "object") return no(400, "A JSON body is required");
-  const { id, status, txHash, error, exitAddr, steps, step, pool } = body;
+  const { id, status, txHash, error, exitAddr, steps, step, pool, plan } = body;
   if (!str(id)) return no(400, "id is required");
   const now = Date.now();
   const err = str(error) ? { error: (error as string).slice(0, 300) } : {};
@@ -180,12 +180,14 @@ async function route(method: string, path: string, q: URLSearchParams, body: any
     }
     case "/drip/done": case "/lp/done": case "/lane-request/done": {
       const kind: Kind = path === "/drip/done" ? "drip" : path === "/lp/done" ? "lp" : "lane";
-      const allowed = kind === "drip" ? ["done", "failed"] : kind === "lp" ? ["done", "failed", "queued"] : ["working", "done", "failed"];
+      const allowed = kind === "drip" ? ["done", "failed"] : kind === "lp" ? ["done", "failed", "queued"] : ["working", "done", "failed", "sign"];
       if (!allowed.includes(status)) return no(400, "id and status are required");
       const item = await get(kind, id);
       if (!item) return no(404, "No such request");
       const extra = kind === "lane"
-        ? { ...(str(step) ? { step: (step as string).slice(0, 200) } : {}), ...(str(pool) && /^0x[0-9a-fA-F]{40}$/.test(pool) ? { pool } : {}) }
+        ? { ...(str(step) ? { step: (step as string).slice(0, 200) } : {}), ...(str(pool) && /^0x[0-9a-fA-F]{40}$/.test(pool) ? { pool } : {}),
+            // an own-lane request: the signed plan the opener's wallet completes (co-admin signatures included)
+            ...(status === "sign" && plan && typeof plan === "object" && JSON.stringify(plan).length < 400_000 ? { plan } : {}) }
         : str(txHash) ? { txHash } : {};
       const keep = kind === "lp" ? status === "queued" : kind === "lane" ? status === "working" : false;
       await put({ ...item, status, updatedAt: now, ...extra, ...err }, kind, !keep);

@@ -28,7 +28,7 @@ contract LiquidityBoxTest is Test {
         lane = new ExitPool(address(1), address(2), reg2);
         hub = new FakeHub();
         hub.add(address(lane));
-        box = new LiquidityBox(ILanePool(address(pool)), hub);
+        box = new LiquidityBox(ILanePool(address(pool)), hub, ILaneHub(address(0)));
         vm.deal(user, 100 ether);
         vm.deal(stranger, 100 ether);
     }
@@ -137,5 +137,19 @@ contract LiquidityBoxTest is Test {
         assertEq(caller.balance, callerBefore);
         assertApproxEqAbs(user.balance, userBefore + amt, 1e9);
         assertEq(address(box).balance, 0, "the box keeps nothing");
+    }
+
+    function test_secondHubLanesAreServedOnlyWhenSet() public {
+        WatcherRegistry reg3 = new WatcherRegistry(address(1), address(2), 1 ether, 3600);
+        ExitPool lane2 = new ExitPool(address(1), address(2), reg3);
+        FakeHub hubV2 = new FakeHub();
+        hubV2.add(address(lane2));
+        // the box above has no second hub: a v2 lane is not its pool
+        assertFalse(box.isPool(address(lane2)));
+        LiquidityBox both = new LiquidityBox(ILanePool(address(pool)), hub, ILaneHub(address(hubV2)));
+        assertTrue(both.isPool(address(pool)));
+        assertTrue(both.isPool(address(lane)));
+        assertTrue(both.isPool(address(lane2)));
+        assertFalse(both.isPool(stranger));
     }
 }
