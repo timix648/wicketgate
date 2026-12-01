@@ -8,7 +8,7 @@ import preconfAbiJson from "@wicketgate/core/abi/PreconfPool.json";
 import boardAbiJson from "@wicketgate/core/abi/SignerBoard.json";
 import dep from "../../../../deployments/preconf.json";
 import { client } from "../lib/chain";
-import { REPO_URL } from "../lib/config";
+import { PRECONF, REPO_URL } from "../lib/config";
 import { qorFromWei } from "../lib/format";
 import { useAllRollups, usePreconfs } from "../lib/queries";
 import { preconfStatus } from "../lib/wallet/actions";
@@ -44,7 +44,10 @@ export function Preconfirmers() {
   const paidWei = exits.reduce((s, x) => s + x.paidWei, 0n);
   const settled = exits.filter((x) => x.status === "settled").length;
   const defaulted = exits.filter((x) => x.status === "defaulted").length;
-  const vouched = Object.entries(status.data?.rollups ?? {}).filter(([, r]) => r.ready).map(([rollupId, r]) => ({ rollupId, ...r }));
+  // without the published status, fall back to the rollups this deployment lists
+  const vouched = status.data?.rollups
+    ? Object.entries(status.data.rollups).filter(([, r]) => r.ready).map(([rollupId, r]) => ({ rollupId, ...r }))
+    : status.isFetched ? PRECONF.rollups.map((rollupId) => ({ rollupId, ready: true, reason: "", ours: true })) : [];
 
   return (
     <>

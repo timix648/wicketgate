@@ -47,6 +47,12 @@
       "pool": "0x649237cbAD02F9C2009B6812bb4bE403110fd6AC",
       "registry": "0x171a20889DebF88e1d9AdD69432b078360A183F0",
       "deployBlock": 10984801
+    },
+    {
+      "rollupId": "setoff-1",
+      "pool": "0x89b5D67748E69639a03D32b71C523dF2bC418f7C",
+      "registry": "0xC541025C7FD9409C03F8302b8a323d66b3Fa911a",
+      "deployBlock": 11045857
     }
   ]
 }

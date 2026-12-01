@@ -58,7 +58,7 @@ start wicketgate-agent "$ROOT/packages/scripts" "npx tsx src/agent.ts --interval
 start wicketgate-demo "$ROOT/packages/scripts" "set -a; [ -f $HOME/.wicketgate/relay.env ] && . $HOME/.wicketgate/relay.env; set +a; npx tsx src/demo-runner.ts" demo
 # Based pre-confirmations: two pre-confirmers, each under its own bonded key and with its own replay
 # of the inbox, vouch for withdrawals before any batch; the keeper settles PreconfPool once batches finalise.
-start wicketgate-preconf-1 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.ts --as PRECONF_1 --port 8791 --status-file $HOME/.wicketgate/feed-w5/preconf-status.json" preconf-1
+start wicketgate-preconf-1 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.ts --as PRECONF_1 --port 8791 --status-file $HOME/.wicketgate/preconf-status.json" preconf-1
 start wicketgate-preconf-2 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.ts --as PRECONF_2 --port 8792" preconf-2
 start wicketgate-preconf-3 "$ROOT/packages/scripts" "npx tsx src/preconf-signer.ts --as PRECONF_3 --port 8793 --rollup wicketgate-pay" preconf-3
 start wicketgate-preconf-keeper "$ROOT/packages/scripts" "npx tsx src/preconf-keeper.ts --interval 30" preconf-keeper
