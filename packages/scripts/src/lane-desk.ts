@@ -40,12 +40,18 @@ async function recentFraud(rollupId: string): Promise<boolean> {
 }
 
 /** Why `rollupId` cannot have a lane now, or undefined when it qualifies. */
-async function whyNot(rollupId: string, own = false): Promise<string | undefined> {
+async function whyNot(rollupId: string, own = false, ownOpener = ""): Promise<string | undefined> {
   if (!(await discoverRollups()).some((r) => r.rollupId === rollupId)) return "it is not an active qledger-v1 rollup";
   const lanes = (await publicClient.readContract({ address: HUB, abi: artifact("LaneHub").abi, functionName: "lanesOf", args: [keccak256(toHex(rollupId))] })) as any[];
-  // the lane watchers attest one lane per rollup today, so a rollup with a lane on either hub gets no second one
-  if (own && HUB2) lanes.push(...((await publicClient.readContract({ address: HUB2, abi: artifact("LaneHub").abi, functionName: "lanesOf", args: [keccak256(toHex(rollupId))] })) as any[]));
-  if (lanes.length) return `it already has ${lanes.length} lane${lanes.length === 1 ? "" : "s"}: add liquidity to it from the wallet`;
+  // a lane opened in someone's own name may compete with existing lanes: the lane watchers attest to
+  // every lane of a rollup, and exits go to the cheapest that can pay. A visitor's own second lane on
+  // the same rollup is still refused (one per opener per rollup keeps the lane list honest)
+  if (own && HUB2) {
+    const mine = ((await publicClient.readContract({ address: HUB2, abi: artifact("LaneHub").abi, functionName: "lanesOf", args: [keccak256(toHex(rollupId))] })) as any[])
+      .filter((l) => String(l.opener).toLowerCase() === ownOpener.toLowerCase());
+    if (mine.length) return "you already have a lane for it: add liquidity to that one from the wallet";
+  }
+  if (lanes.length && !own) return `it already has ${lanes.length} lane${lanes.length === 1 ? "" : "s"}: add liquidity to it from the wallet`;
   const f = join(STATE_DIR, "feed-w1", `${rollupId}.json`);
   const batches: any[] = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).batches ?? [] : [];
   if (batches.length < MIN_BATCHES) return `our watchers have seen only ${batches.length} of its batches (${MIN_BATCHES} needed)`;
@@ -86,7 +92,7 @@ async function handleOwn(j: OwnJob) {
   if (j.phase === "plan") {
     if ((planned.get(j.id) ?? 0) > Date.now()) return;
     log(`request ${j.id}: ${j.own.opener} opens their own lane for ${j.rollupId}`);
-    const no = await whyNot(j.rollupId, true);
+    const no = await whyNot(j.rollupId, true, j.own.opener);
     if (no) { await report(j.id, { status: "failed", error: `no lane for ${j.rollupId}: ${no}` }); log(`${j.rollupId}: refused (${no})`); return; }
     const co: any = await account(CO_ADMIN);
     const existing = ((await publicClient.readContract({ address: HUB2, abi: artifact("LaneHub").abi, functionName: "lanesOf", args: [rollupKey] })) as any[]).length;

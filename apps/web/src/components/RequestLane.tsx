@@ -1,9 +1,9 @@
 "use client";
 
-// Open an instant-exit lane for a rollup that has none: in your own name from QoreX (you become the
-// lane's admin and earn its fees), or ask the team's lane desk to open one. Either way the desk first
-// checks the rollup qualifies (every batch matching our re-execution, no fraud in the last day) and
-// stakes two watchers in the new lane.
+// Open an instant-exit lane for any rollup we watch, in your own name from QoreX: you become the
+// lane's admin and earn its fees. Lanes compete: exits go to the cheapest lane that can pay. The
+// team's lane desk first checks the rollup qualifies (every batch matching our re-execution, no fraud
+// in the last day) and stakes two watchers in the new lane.
 //
 // Own lane, from QoreX: the desk plans the lane on LaneHub v2 and co-signs it as the second admin;
 // this page checks the plan names you, has QoreX sign the lane's three settings (ML-DSA-87), and sends
@@ -25,25 +25,16 @@ const FEES = [{ bps: 10, label: "0.1%" }, { bps: 30, label: "0.3%" }, { bps: 50,
 const toHex = (b64: string) => `0x${Array.from(atob(b64), (c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("")}` as Hex;
 const bytesHex = (a: unknown) => (typeof a === "string" ? a.replace(/^0x/, "") : Array.from(a instanceof Uint8Array ? a : Object.values(a as object) as number[]).map((b) => Number(b).toString(16).padStart(2, "0")).join(""));
 
-export function RequestLane({ served }: { served: Set<string> }) {
+export function RequestLane({ laneCount }: { laneCount: Map<string, number> }) {
   const all = useAllRollups();
-  const candidates: string[] = all.rollups.map((r) => r.rollupId).filter((id: string) => !served.has(id)).sort();
+  // every rollup we watch: a new lane may compete with lanes it already has (exits go to the cheapest)
+  const candidates: string[] = all.rollups.map((r) => r.rollupId).sort();
   const [pick, setPick] = useState("");
   const [fee, setFee] = useState(30);
-  // asking the desk to open it (the older path, still there for visitors without QoreX)
-  const [ask, setAsk] = useState<{ id?: string; status?: string; step?: string | null; error?: string | null; pool?: string | null }>({});
   // opening it in my own name
   const [own, setOwn] = useState<{ step: Step; id?: string; signed?: number; error?: string; pool?: string; tx?: string; plan?: SignedPlan; note?: string; failedAt?: number }>({ step: "idle" });
   const who = useRef<{ evm: Address; qor: string } | undefined>(undefined);
 
-  useEffect(() => {
-    if (!ask.id || ask.status === "done" || ask.status === "failed") return;
-    const t = setInterval(async () => {
-      const r = await fetch(`/api/lane-request/${ask.id}`);
-      if (r.ok) { const j = await r.json(); setAsk((s) => ({ ...s, ...j })); }
-    }, 5000);
-    return () => clearInterval(t);
-  }, [ask.id, ask.status]);
 
   // follow an own-lane request: wait for the desk's plan, then (after the transaction) for the confirmation
   useEffect(() => {
@@ -126,12 +117,6 @@ export function RequestLane({ served }: { served: Set<string> }) {
     }
   };
 
-  const askDesk = async () => {
-    setAsk({ status: "asking" });
-    const r = await fetch("/api/lane-request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rollupId: pick }) });
-    const j = await r.json().catch(() => ({}));
-    setAsk(r.ok ? { id: j.id, status: "queued" } : { status: "failed", error: j.error ?? `HTTP ${r.status}` });
-  };
 
   const busy = own.step !== "idle" && own.step !== "done" && own.step !== "failed";
   const failedAt = own.failedAt ?? 1;
@@ -146,8 +131,8 @@ export function RequestLane({ served }: { served: Set<string> }) {
       </p>
       <div className="row">
         <select className="input" aria-label="Rollup" value={pick} disabled={busy} onChange={(e) => { setPick(e.target.value); setOwn({ step: "idle" }); }} style={{ flex: "1 1 240px" }}>
-          <option value="">{candidates.length ? "Choose a rollup with no lane" : "Every rollup we watch already has a lane"}</option>
-          {candidates.map((id) => <option key={id} value={id}>{id}</option>)}
+          <option value="">Choose a rollup</option>
+          {candidates.map((id) => <option key={id} value={id}>{id}{laneCount.get(id) ? ` (${laneCount.get(id)} lane${laneCount.get(id) === 1 ? "" : "s"}: yours would compete)` : ""}</option>)}
         </select>
         <select className="input" aria-label="Your fee" value={fee} disabled={busy} onChange={(e) => setFee(Number(e.target.value))} style={{ flex: "0 0 auto" }}>
           {FEES.map((f) => <option key={f.bps} value={f.bps}>Fee {f.label}</option>)}
@@ -156,8 +141,8 @@ export function RequestLane({ served }: { served: Set<string> }) {
       </div>
       {own.step === "idle" && pick && (
         <p className="small muted" style={{ marginBottom: 0 }}>
-          QoreX will ask for 3 quick signatures (the lane's settings) and then 1 transaction (which opens it; network fee about 2 QOR).{" "}
-          No QoreX? <button className="text-link" style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }} onClick={askDesk} disabled={!pick || ask.status === "queued" || ask.status === "working"}>Ask Wicketgate to open it instead</button>.
+          QoreX will ask for 3 quick signatures (the lane's settings) and then 1 transaction (which opens it; network fee about 2 QOR).
+          {laneCount.get(pick) ? " Exits from this rollup go to whichever lane is cheapest and can pay, so your fee decides how much work your lane gets." : ""}
         </p>
       )}
       {own.step !== "idle" && (
@@ -192,14 +177,6 @@ export function RequestLane({ served }: { served: Set<string> }) {
             <span className="small muted">A lane pays exits from the liquidity in it: the more it holds, the more it can pay and earn.</span>
           </div>
         </div>
-      )}
-      {ask.status && ask.status !== "asking" && (
-        <p className="small" style={{ marginBottom: 0, color: ask.status === "failed" ? "var(--bad)" : undefined }}>
-          {ask.status === "queued" && "Asked: the lane desk checks the rollup within a minute."}
-          {ask.status === "working" && <>Working: {ask.step}</>}
-          {ask.status === "done" && <>Lane open{ask.pool ? <> at <span className="mono">{ask.pool.slice(0, 10)}…</span></> : null}. {ask.step}</>}
-          {ask.status === "failed" && ask.error}
-        </p>
       )}
     </div>
   );

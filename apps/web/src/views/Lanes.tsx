@@ -41,7 +41,7 @@ export function Lanes() {
         </More>
       </div>
 
-      {q.data && <div className="section"><RequestLane served={new Set(rows.map((r) => r.rollupId))} /></div>}
+      {q.data && <div className="section"><RequestLane laneCount={rows.reduce((m, r) => m.set(r.rollupId, (m.get(r.rollupId) ?? 0) + 1), new Map<string, number>())} /></div>}
 
       <div className="grid stats">
         <Stat label="Lanes" value={q.data ? rows.length : "…"} sub={`${outside} run by a separate test provider (our team, separate ML-DSA-87 keys); anyone can open more`} />
