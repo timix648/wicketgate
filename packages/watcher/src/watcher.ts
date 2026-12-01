@@ -540,7 +540,23 @@ export class Watcher {
         verdicts.push({ ...base, verdict: "rejected-on-chain", reason: "rejected by a fraud proof; its inbox range was rolled back" });
         continue;
       }
-      const entries = await this.entries(rollupId, b.inboxStart, b.inboxEnd, acc);
+      let entries: QledgerEntry[];
+      try {
+        entries = await this.entries(rollupId, b.inboxStart, b.inboxEnd, acc);
+      } catch (e) {
+        // A batch seconds old on a busy rollup can carry entries the node's search index has not caught
+        // up with (sealed-scouts-1 batches every few seconds). Stop the round at the previous batch, as
+        // if the list ended there; the hot path and the next round check this one. Anything older, or any
+        // other error, still fails the round.
+        const fresh = Date.now() / 1000 - Number(b.submittedTime) < 180;
+        if (fresh && /was not found in the node's transaction index/.test(String((e as any)?.message ?? e))) {
+          console.log(`${new Date().toISOString()} [${rollupId}] batch ${i} is ${Math.round(Date.now() / 1000 - Number(b.submittedTime))} s old and the node has not indexed all its entries yet; checking it next round`);
+          const cur = this.tips.get(rollupId);
+          if (!cur || snap.next >= cur.next || trailingRejected || frozen) this.tips.set(rollupId, snap);
+          break;
+        }
+        throw e;
+      }
       const parent = ledger.clone();
       const result = executeQledger(env, ledger, entries);
       const stateOk = hex(result.stateRoot) === hex(b.stateRoot);
