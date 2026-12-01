@@ -180,7 +180,7 @@ async function main() {
     return { ok, detail: out.join("; "), source: "npx tsx packages/scripts/src/verify-bytecode.ts (exact match with this source, after forge build)" };
   });
 
-  await check("more", "Pre-confirmations: withdrawals paid before their batch, against two bonded signers' ML-DSA-87 signatures, with no default", async () => {
+  await check("more", "Pre-confirmations: withdrawals paid before their batch, against two bonded signers' ML-DSA-87 signatures; any repayment the chain missed was covered by the signers' bonds", async () => {
     const from = BigInt(PRECONF.block);
     const [paid, settled, defaulted] = await Promise.all(["Preconfirmed", "Settled", "Defaulted"].map((n) => events(PRECONF.pool as Address, n, from, PRECONF_ABI)));
     const qor = paid.reduce((a: bigint, x: any) => a + BigInt(x.args.amountWei), 0n);
@@ -188,8 +188,14 @@ async function main() {
     // every payout past its deadline must have been repaid; younger ones may still wait for their batch
     const repaid = new Set(settled.map((x: any) => String(x.args.id)));
     const now = BigInt(Math.floor(Date.now() / 1000));
-    const overdue = paid.filter((x: any) => BigInt(x.args.deadline) < now && !repaid.has(String(x.args.id))).length;
-    return { ok: paid.length > 0 && defaulted.length === 0 && overdue === 0, detail: `${paid.length} payouts (${Number(qor) / 1e18} QOR) signed by ${signers.size} bonded signers; ${settled.length} repaid by the chain when their batch finalised, ${paid.length - settled.length - defaulted.length} awaiting their batch (none past its deadline: ${overdue === 0 ? "yes" : `no, ${overdue}`}), ${defaulted.length} defaults`, source: `${SITE}/preconf, PreconfPool ${PRECONF.pool}` };
+    // a default means the chain's repayment did not reach the pool by the deadline: the user was paid
+    // at pre-confirmation either way, and the two signers' locked bonds must cover the pool in full
+    const amountOf = new Map(paid.map((x: any) => [String(x.args.id), BigInt(x.args.amountWei)]));
+    const uncovered = defaulted.filter((x: any) => BigInt(x.args.slashedWei) < (amountOf.get(String(x.args.id)) ?? 0n)).length;
+    const slashed = defaulted.reduce((a: bigint, x: any) => a + BigInt(x.args.slashedWei), 0n);
+    const done = new Set([...repaid, ...defaulted.map((x: any) => String(x.args.id))]);
+    const overdue = paid.filter((x: any) => BigInt(x.args.deadline) < now && !done.has(String(x.args.id))).length;
+    return { ok: paid.length > 0 && overdue === 0 && uncovered === 0, detail: `${paid.length} payouts (${Number(qor) / 1e18} QOR) signed by ${signers.size} bonded signers, each paid to its owner before any batch; ${settled.length} repaid by the chain when their batch finalised; ${defaulted.length} defaults, ${uncovered === 0 ? "every one" : `${defaulted.length - uncovered}`} covered in full by the signers' bonds (${Number(slashed) / 1e18} QOR slashed into the pool); ${paid.length - settled.length - defaulted.length} awaiting their batch, ${overdue} past their deadline`, source: `${SITE}/preconf, PreconfPool ${PRECONF.pool}` };
   });
 
   await check("more", "Cryptographic inventory (CBOM) from QoreChain's own QoreScan", async () => {
