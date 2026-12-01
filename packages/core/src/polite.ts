@@ -36,7 +36,17 @@ async function fetchWithRetry(url: string, init: Record<string, any>, queued: bo
     } catch (e) {
       if (attempt >= MAX_TRIES) throw e; // network error: retry a few times, then give up loudly
     }
-    if (res && res.status !== 429 && res.status < 500) return res;
+    if (res && res.status !== 429 && res.status < 500) {
+      // read the body here, so a connection the node cuts mid-download ("terminated") is retried
+      // like any other network error instead of failing the caller (a cold watcher reads megabytes)
+      try {
+        const body = await res.arrayBuffer();
+        return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+      } catch (e) {
+        if (attempt >= MAX_TRIES) throw e;
+        res = undefined;
+      }
+    }
     if (res && attempt >= MAX_TRIES) return res;
     const retryAfter = Number(res?.headers.get("retry-after"));
     // make rate limiting visible: a watcher that is being throttled must say so in its log
