@@ -7,7 +7,7 @@ import { deriveExits, type LiveExit } from "../lib/events";
 import { useAllRollups, useBatchKeyMap, useEvents, useFraudSummary, useLaneEvents, useMetrics, usePreconfs } from "../lib/queries";
 import type { PreconfExit } from "../lib/preconf";
 import { METRICS_SOURCE, repoFile } from "../lib/config";
-import { ago, dateTime, num } from "../lib/format";
+import { ago, dateTimeUtc, num } from "../lib/format";
 import { featured } from "../lib/trace";
 import { ErrorBox, Hash, Loading } from "../components/ui";
 import { CountUp, useReplay } from "../components/motion";
@@ -191,7 +191,7 @@ function OneExit() {
         <h2>One real exit, from the batch to the wallet.</h2>
         {t && (
           <>
-            <p className="sub">{t.rollupId} batch {t.batch.index}, {dateTime(t.start * 1000)}. Times in UTC, then counted from the batch. Each line is a transaction you can open.</p>
+            <p className="sub">{t.rollupId} batch {t.batch.index}, {dateTimeUtc(t.start * 1000)}. Times in UTC, then counted from the batch. Each line is a transaction you can open.</p>
             <Link href={`/follow/${t.exit.tx}`} className="text-link">Open the full trace, with every watcher →</Link>
           </>
         )}

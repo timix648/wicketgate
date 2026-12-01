@@ -2,8 +2,13 @@
 // rdk_fraud_upheld events), with the challenger named when it is one of Wicketgate's watchers.
 // Read server-side (the chain's REST sends no CORS headers), politely, and cached for 10 minutes.
 import { NET } from "../../../lib/config";
-import { after } from "next/server";
-import { guarded, json } from "../../../lib/server/http";
+import { after, NextResponse } from "next/server";
+import { guarded } from "../../../lib/server/http";
+
+// Building the list from the chain takes about 16 s on a fresh server instance, so the edge keeps a
+// copy for every visitor: fresh for 5 minutes, then served while it refreshes in the background.
+const json = (body: unknown) =>
+  NextResponse.json(body, { headers: { "cache-control": "public, s-maxage=300, stale-while-revalidate=86400" } });
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120; // one extra read per fraud row for the bad batch's own time

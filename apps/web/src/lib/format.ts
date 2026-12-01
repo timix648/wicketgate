@@ -41,6 +41,10 @@ export function ago(date: Date | string | number): string {
 export const dateTime = (d: Date | string | number) =>
   new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
+/** Like dateTime, in UTC: for text that says its times are UTC. */
+export const dateTimeUtc = (d: Date | string | number) =>
+  new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+
 /**
  * Native (Cosmos) transactions are upper-case hex without 0x and open on the explorer.
  * EVM transactions (0x…) cannot be looked up there, so they get no link.

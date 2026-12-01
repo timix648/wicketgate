@@ -132,7 +132,7 @@ export function Exits() {
                           <td>
                             {s !== undefined ? (
                               <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
-                                <div className="bar"><span style={{ width: `${Math.max(1, Math.min(100, (s / window) * 100))}%` }} /></div>
+                                <div className="bar" style={{ minWidth: 64 }}><span style={{ width: `${Math.max(1, Math.min(100, (s / window) * 100))}%` }} /></div>
                                 <span className="small" style={{ minWidth: 48 }}>{duration(s)}</span>
                               </div>
                             ) : <span className="faint">–</span>}

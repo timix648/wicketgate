@@ -98,7 +98,7 @@ export function Watchers() {
                 <tr key={a} id={a} style={hash === `#${a}` ? { outline: "2px solid var(--accent)", outlineOffset: -2 } : undefined}>
                   <td className="card-title">
                     <strong>{known?.name ?? "Independent"}</strong>
-                    {known && <div className="small muted">{known.note}</div>}
+                    {known && <div className="small muted cell-note">{known.note}</div>}
                     {a === publisher && <div className="small"><Pill tone="info">publishes the public feed</Pill></div>}
                   </td>
                   <td><Hash value={getAddress(a)} /></td>
@@ -115,7 +115,7 @@ export function Watchers() {
                   <td>
                     {w && (
                       <div className="row" style={{ gap: 8 }}>
-                        <div className="bar" style={{ minWidth: 80 }}><span style={{ width: `${lockedPct}%` }} /></div>
+                        <div className="bar" style={{ minWidth: 48 }}><span style={{ width: `${lockedPct}%` }} /></div>
                         <span className="small muted">{qorFromWei(w.locked, 2)}</span>
                       </div>
                     )}
