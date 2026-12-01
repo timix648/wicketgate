@@ -7,6 +7,7 @@ import hub from "../../../../deployments/lanehub.json";
 import hub2 from "../../../../deployments/lanehub-v2.json";
 import { client } from "./chain";
 import { CONTRACTS, LOG_RANGE } from "./config";
+import { fetchIndex } from "./feed";
 
 const hubAbi = hubAbiJson as Abi;
 const poolAbi = poolAbiJson as Abi;
@@ -84,7 +85,7 @@ export async function eventsOf(addresses: Address[], abi: Abi, eventNames: strin
   return logs;
 }
 
-async function fetchLanesOf(H: typeof LANE_HUB): Promise<LaneRow[]> {
+async function fetchLanesOf(H: typeof LANE_HUB, names: Map<string, string>): Promise<LaneRow[]> {
   const read = <T>(functionName: string, args: unknown[] = [], address: Address = H.address, abi: Abi = hubAbi) =>
     client.readContract({ address, abi, functionName, args }) as Promise<T>;
   // rollup ids are only in the LaneOpened events (the hub stores keys); that scan runs while the lanes
@@ -112,7 +113,7 @@ async function fetchLanesOf(H: typeof LANE_HUB): Promise<LaneRow[]> {
   const rows: LaneRow[] = [];
   await Promise.all(all.map(async ({ key, l }) => {
     {
-      const rollupId = idOf.get(key) ?? key;
+      const rollupId = idOf.get(key) ?? names.get(String(key).toLowerCase()) ?? key;
       const confirmed = evOf(l.pool, "BatchConfirmed"), exits = evOf(l.pool, "InstantExit");
       const [liquidityWei, lane, assets, shares, outstandingWei] = await Promise.all([
         client.getBalance({ address: l.pool }),
@@ -136,8 +137,20 @@ async function fetchLanesOf(H: typeof LANE_HUB): Promise<LaneRow[]> {
 }
 
 /** Every lane on every LaneHub, oldest first. */
+/**
+ * Rollup names for LaneHub keys. A lane opened from QoreX is opened by a cross-VM call, and QoreChain's
+ * eth_getLogs does not return events emitted inside one (seen 1 Dec), so its LaneOpened name is not
+ * readable; the hub stores keccak(rollupId), which we match against every rollup the watchers follow.
+ */
+async function rollupNamesByKey(): Promise<Map<string, string>> {
+  const idx: any = await fetchIndex().catch(() => undefined);
+  const ids: string[] = (idx?.rollups ?? []).map((r: any) => String(r.rollupId ?? "")).filter(Boolean);
+  return new Map(ids.map((id) => [keccak256(toHex(id)).toLowerCase(), id]));
+}
+
 export async function fetchLanes(): Promise<LaneRow[]> {
-  const all = await Promise.all(LANE_HUBS.map((h) => fetchLanesOf(h)));
+  const names = await rollupNamesByKey();
+  const all = await Promise.all(LANE_HUBS.map((h) => fetchLanesOf(h, names)));
   return all.flat().sort((a, b) => a.openedAt - b.openedAt);
 }
 
@@ -172,8 +185,11 @@ export function yieldOf(feesWei: bigint, liquidityWei: bigint, totalAssets: bigi
 }
 
 
-/** Lanes opened through LaneHub v2 (from QoreX): just their pools and rollups, from the hub's own events. */
+/** Lanes opened through LaneHub v2 (from QoreX): read from the hub's own state (their events are not in eth_getLogs). */
 export async function fetchQorexLanePools(): Promise<{ rollupId: string; pool: Address; opener: Address }[]> {
-  const opened = await eventsOf([LANE_HUB_V2.address], hubAbi, ["LaneOpened"], LANE_HUB_V2.deployBlock);
-  return (opened as any[]).map((e) => ({ rollupId: String(e.args.rollupId), pool: e.args.pool as Address, opener: e.args.opener as Address }));
+  const read = <T>(functionName: string, args: unknown[] = []) => client.readContract({ address: LANE_HUB_V2.address, abi: hubAbi, functionName, args }) as Promise<T>;
+  const [names, n] = await Promise.all([rollupNamesByKey(), read<bigint>("rollupCount")]);
+  const keys = await Promise.all(Array.from({ length: Number(n) }, (_, i) => read<Hex>("rollups", [BigInt(i)])));
+  const lanes = await Promise.all(keys.map(async (key) => (await read<any[]>("lanesOf", [key])).map((l) => ({ key, l }))));
+  return lanes.flat().map(({ key, l }) => ({ rollupId: names.get(String(key).toLowerCase()) ?? String(key), pool: l.pool as Address, opener: l.opener as Address }));
 }
