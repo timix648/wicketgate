@@ -132,13 +132,14 @@ async function handleOwn(j: OwnJob) {
   const idx = existsSync(idxFile) ? JSON.parse(readFileSync(idxFile, "utf8")) : { lanes: [] };
   if (!idx.lanes.some((l: any) => String(l.pool).toLowerCase() === plan.pool.toLowerCase())) idx.lanes.push({ rollupId: j.rollupId, pool: plan.pool, registry: plan.registry, deployBlock: block - 50, hub: HUB2, opener: plan.opener });
   writeFileSync(idxFile, JSON.stringify(idx, null, 2) + "\n");
+  // the lane is open and the opener's: tell them now, and stake our two watchers in it alongside
+  // (each from its own account, so both at once); its exits wait for those watchers, not the opener
+  await report(j.id, { status: "done", pool: plan.pool, step: "your lane is open; two Wicketgate watchers are joining it now (a few minutes). Add liquidity to start earning its fees" });
+  log(`${j.rollupId}: own lane ${plan.pool} open for ${j.own.opener}; staking watchers`);
   const cwd = join(ROOT, "packages/scripts");
-  for (const w of ["W1", "W2"]) {
-    await report(j.id, { status: "working", pool: plan.pool, step: `staking Wicketgate ${w.slice(1)} in your lane's watcher registry` });
-    await run("npx", ["tsx", "src/onboard-watcher.ts", w, "5"], { cwd, timeout: 10 * 60_000, env: { ...process.env, WICKETGATE_DEPLOYMENTS: dep } });
-  }
-  await report(j.id, { status: "done", pool: plan.pool, step: "your lane is open, with two staked watchers; add liquidity to it to start earning its fees" });
-  log(`${j.rollupId}: own lane ${plan.pool} open for ${j.own.opener}`);
+  const results = await Promise.allSettled(["W1", "W2"].map((w) =>
+    run("npx", ["tsx", "src/onboard-watcher.ts", w, "5"], { cwd, timeout: 10 * 60_000, env: { ...process.env, WICKETGATE_DEPLOYMENTS: dep } })));
+  results.forEach((r, k) => log(`${j.rollupId}: Wicketgate ${k + 1} ${r.status === "fulfilled" ? "staked in" : `could not stake in (${String((r as any).reason?.message ?? r).slice(0, 120)})`} ${plan.pool}`));
 }
 
 for (;;) {

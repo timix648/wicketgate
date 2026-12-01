@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import type { Address } from "viem";
 import { account, DEPLOYMENTS_FILE } from "@wicketgate/core/env";
 import { balanceUqor, pqcStatus, registerPqc, explorerTx, qor } from "@wicketgate/core/chain";
-import { artifact, closeWindow, openWindow, publicClient, walletFor, windowBudget } from "@wicketgate/core/evm";
+import { artifact, closeWindow, openWindow, publicClient, walletFor, windowBudget, withAccountLock } from "@wicketgate/core/evm";
 
 async function main() {
   const name = process.argv[2];
@@ -28,14 +28,17 @@ async function main() {
     console.log(`ML-DSA-87 key registered with proof of possession: ${explorerTx(r.transactionHash)}`);
   } else console.log("ML-DSA-87 key already registered");
   if (await publicClient.readContract({ address: registry, abi: R, functionName: "isActive", args: [me.evm] })) return console.log(`already an active watcher in ${registry}`);
-  await openWindow(me, { blocks: 300, maxTxs: 1, maxValueUqor: await windowBudget(1, 400_000n, stakeUqor), allowedTargets: [registry] });
-  try {
-    const hash = await walletFor(me).writeContract({ address: registry, abi: R, functionName: "join", args: [], value: stakeUqor * 10n ** 12n, gas: 300_000n } as any);
-    const rc = await publicClient.waitForTransactionReceipt({ hash });
-    console.log(`joined ${registry} with ${stake} QOR: ${rc.status} ${hash}`);
-  } finally {
-    await closeWindow(me);
-  }
+  // the same account may be attesting from a running watcher: take the shared account lock, as it does
+  await withAccountLock(me, async () => {
+    await openWindow(me, { blocks: 300, maxTxs: 1, maxValueUqor: await windowBudget(1, 400_000n, stakeUqor), allowedTargets: [registry] });
+    try {
+      const hash = await walletFor(me).writeContract({ address: registry, abi: R, functionName: "join", args: [], value: stakeUqor * 10n ** 12n, gas: 300_000n } as any);
+      const rc = await publicClient.waitForTransactionReceipt({ hash });
+      console.log(`joined ${registry} with ${stake} QOR: ${rc.status} ${hash}`);
+    } finally {
+      await closeWindow(me);
+    }
+  });
   console.log(`\nNow run it:  cd ../watcher && npx tsx src/cli.ts --mode attest --as ${name} --rollup all --interval 30 --feed ./feed`);
 }
 main().catch((e) => { console.error(e.shortMessage ?? e.message ?? e); process.exitCode = 1; });
