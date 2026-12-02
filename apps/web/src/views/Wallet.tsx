@@ -583,7 +583,7 @@ function Arriving({ a, rollupId, source, refused }: { a: Activity; rollupId: str
         ? <>Taking longer than usual. Your deposit is safe on QoreChain{a.txHash ? <> (<Hash value={a.txHash} tx />)</> : null}; it is added as soon as the rollup records it.</>
         : source === "inbox"
           ? <>Arriving, usually within a few seconds. This updates by itself; no need to refresh.</>
-          : <>Arriving, usually within 2 to 10 minutes on this rollup. This updates by itself; no need to refresh.</>
+          : <>Arriving. It counts once {rollupId}&apos;s team posts its next batch (they decide how often: seconds on some rollups, 10 minutes or more on others), then within about 5 minutes of that, once our watchers have re-checked it. Your deposit is already safe on QoreChain. This updates by itself.</>
       : <>{a.kind === "withdraw" ? "Its payout is shown under Instant exits below. " : ""}Your balance updates {source === "inbox" ? "within about a minute" : "once the rollup records it"}. This updates by itself.</>;
   return (
     <li className={slow || refused ? "slow" : undefined}>
@@ -953,14 +953,14 @@ function SealedBadge({ exit }: { exit: ExitRecord }) {
 type StepState = "done" | "now" | "wait" | "bad";
 
 /** Seconds since the withdrawal was requested, ticking until it is paid (then frozen). */
-function LiveClock({ from, stopped }: { from: number; stopped: boolean }) {
+function LiveClock({ from, stopped, to }: { from: number; stopped: boolean; to?: number }) {
   const [now, setNow] = useState(() => Date.now());
   const [end, setEnd] = useState<number>();
   useEffect(() => {
-    if (stopped) { setEnd((e) => e ?? Date.now()); return; }
+    if (stopped) { setEnd((e) => to ?? e ?? Date.now()); return; }
     const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
-  }, [stopped]);
+  }, [stopped, to]);
   const secs = Math.max(0, Math.floor(((end ?? now) - from) / 1000));
   const text = secs < 120 ? `${secs}` : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
   return (
@@ -1023,7 +1023,7 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
           <div className="live-amount">{qorFromUqor(exit.amountUqor)} QOR <span>from <span className="mono">{exit.rollupId}</span></span></div>
           <div className="small muted">{paid ? "Paid. The money is in your QoreX wallet." : failed ? (/did not apply/.test(String(exitQ.data?.error ?? "")) ? "Not paid: the rollup did not apply this withdrawal, so nothing left your account." : "Not paid instantly; it still reaches you the normal way.") : "On its way. Each step lights up as it happens."}</div>
         </div>
-        <LiveClock from={exit.createdAt} stopped={paid || failed} />
+        <LiveClock from={exit.createdAt} stopped={paid || failed} to={exitQ.data?.doneAt} />
       </div>
       {paid && <div className="paid-burst" aria-hidden="true"><i /><i /><i /></div>}
       {pre ? (
@@ -1051,10 +1051,10 @@ function ExitProgress({ exit, feed }: { exit: ExitRecord; feed?: RollupFeed }) {
             {relayQ.data?.txHash && <Hash value={relayQ.data.txHash} tx />}
             {relayQ.data?.error}
           </Step>
-          <Step state={batch ? "done" : rs === "posted" ? "now" : "wait"} title={batch ? `Included in batch ${batch.index}` : "Waiting for the rollup to include it"}>
+          <Step state={batch || paid ? "done" : rs === "posted" ? "now" : "wait"} title={batch ? `Included in batch ${batch.index}` : paid ? "Included in a batch" : "Waiting for the rollup to include it"}>
             {batch && <Link href={`/r/${exit.rollupId}/${batch.index}`}>{dateTime(batch.submittedTime * 1000)}</Link>}
           </Step>
-          <Step state={!batch ? "wait" : verified ? (confirmed ? "done" : "now") : "bad"} title={!batch ? "Verified by the watchers" : !verified ? "The watchers found this batch wrong" : confirmed ? `Verified by ${batch.pool!.watchers.length} watchers` : "Watchers are checking it"}>
+          <Step state={paid ? "done" : !batch ? "wait" : verified ? (confirmed ? "done" : "now") : "bad"} title={paid ? (confirmed ? `Verified by ${batch!.pool!.watchers.length} watchers` : "Verified by the watchers") : !batch ? "Verified by the watchers" : !verified ? "The watchers found this batch wrong" : confirmed ? `Verified by ${batch.pool!.watchers.length} watchers` : "Watchers are checking it"}>
             {quote.data && !paid && (
               <>
                 {quote.data.text}

@@ -35,6 +35,7 @@ const POOLS: { pool: Address; label: string }[] = [
   { pool: CONTRACTS.pool, label: "Wicketgate main pool" },
   ...(laneIndex.lanes as { rollupId: string; pool: string; opener?: string }[]).map((l) => ({ pool: l.pool as Address, label: laneLabel(l.rollupId, l.opener) })),
 ];
+const FOREIGN = "Your liquidity in this pool was added from another Wicketgate account (a different backup file), and only that account can add to it or take it out. Restore that backup on this page and try again. Nothing was sent.";
 const WITHDRAW_ASK_UQOR = 10_000n; // 0.01 QOR, returned with the position
 
 const enc32 = (v: Hex) => encodeAbiParameters([{ type: "bytes32" }], [v]);
@@ -80,13 +81,17 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
     enabled: !!user,
     refetchInterval: 20_000,
     queryFn: async () => {
-      const [shares, round, assets, total] = await Promise.all([
+      const [shares, round, assets, total, commit] = await Promise.all([
         read<bigint>(BOX_OF, boxAbi, "sharesOf", [user, pool]),
         read<bigint>(BOX_OF, boxAbi, "roundOf", [user, pool]),
         read<bigint>(pool, poolAbi, "totalAssets"),
         read<bigint>(pool, poolAbi, "totalShares"),
+        read<Hex>(BOX_OF, boxAbi, "commitOf", [user, pool]),
       ]);
-      return { shares, round, valueWei: (shares * (assets + 1n)) / (total + 1_000_000n) };
+      // a position opened from another Wicketgate account (another backup file) has that account's secret
+      const { C } = await keysFor(keys.depositSeed, pool, round);
+      const foreign = /^0x0+$/.test(commit) ? false : commit.toLowerCase() !== C.toLowerCase();
+      return { shares, round, foreign, valueWei: (shares * (assets + 1n)) / (total + 1_000_000n) };
     },
   });
 
@@ -107,8 +112,11 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
     setMsg(undefined);
     try {
       if (!native || !user) throw new Error("Connect QoreX first");
-      const round = pos.data?.round ?? (await read<bigint>(BOX_OF, boxAbi, "roundOf", [user, pool]));
+      const round = await read<bigint>(BOX_OF, boxAbi, "roundOf", [user, pool]);
       const { h, C } = await keysFor(keys.depositSeed, pool, round);
+      // read on chain before any transfer: the box would refuse it, and the QOR would sit in a slot it cannot fund
+      const commit = await read<Hex>(BOX_OF, boxAbi, "commitOf", [user, pool]);
+      if (!/^0x0+$/.test(commit) && commit.toLowerCase() !== C.toLowerCase()) throw new Error(FOREIGN);
       let uqor: bigint, slot: Address, tag: Hex;
       if (action === "fund") {
         const q = Number(amount);
@@ -175,11 +183,12 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
       </div>
       <div className="small">
         Your position: <strong>{pos.data ? `${qorFromWei(pos.data.valueWei, 4)} QOR` : "…"}</strong>
+        {pos.data?.foreign && <span className="muted">, added from another Wicketgate account (a different backup file): restore that backup to add to it or take it out</span>}
       </div>
       <div className="row">
         <input className="input" inputMode="decimal" placeholder="QOR to add" aria-label="QOR to add" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ flex: "0 1 200px" }} />
-        <button className="btn" disabled={busy || !!pending || !amount} onClick={() => run("fund")}>{busy ? "Working…" : "Add liquidity"}</button>
-        <button className="btn ghost" disabled={busy || !!pending || !pos.data?.shares} onClick={() => run("withdraw")}>Withdraw everything</button>
+        <button className="btn" disabled={busy || !!pending || !amount || !!pos.data?.foreign} onClick={() => run("fund")}>{busy ? "Working…" : "Add liquidity"}</button>
+        <button className="btn ghost" disabled={busy || !!pending || !pos.data?.shares || !!pos.data?.foreign} onClick={() => run("withdraw")}>Withdraw everything</button>
       </div>
       {msg && <div className={`banner ${msg.ok ? "" : "bad"}`}><div className="small">{msg.text}</div></div>}
     </div>

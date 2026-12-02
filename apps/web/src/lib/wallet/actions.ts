@@ -188,7 +188,7 @@ export async function sealSecurityReport(text: string): Promise<string> {
   return envelopeToText(env);
 }
 
-export const exitStatus = (id: string) => api<{ status: "queued" | "paid" | "failed"; txHash?: string; error?: string; exitAddr?: Address; collect?: { status: "waiting" | "collected" | "failed"; txHash?: string; note?: string; at: number } }>(`/api/exit/${id}`);
+export const exitStatus = (id: string) => api<{ status: "queued" | "paid" | "failed"; txHash?: string; error?: string; exitAddr?: Address; doneAt?: number; collect?: { status: "waiting" | "collected" | "failed"; txHash?: string; note?: string; at: number } }>(`/api/exit/${id}`);
 
 /** A transfer to another rollup account (64 hex characters). */
 export function signTransfer(keys: Unlocked, rollupId: string, nonce: bigint, amountUqor: bigint, toAccountId: string): string {

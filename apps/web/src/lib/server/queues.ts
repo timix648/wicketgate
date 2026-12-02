@@ -135,6 +135,8 @@ export const publicExit = (i: ExitItem) => ({
   ...(i.txHash ? { txHash: i.txHash } : {}),
   ...(i.error ? { error: i.error } : {}),
   ...(i.exitAddr ? { exitAddr: i.exitAddr } : {}),
+  // when it was paid (or refused), so the wallet's clock stops at the real time, not when the page noticed
+  ...(i.status !== "queued" && typeof (i as { updatedAt?: number }).updatedAt === "number" ? { doneAt: (i as { updatedAt?: number }).updatedAt } : {}),
   // when it was not paid instantly: the team's collector pays it to the owner once its batch is final
   ...(i.collect ? { collect: i.collect as { status: string; txHash?: string; note?: string; at: number } } : {}),
 });

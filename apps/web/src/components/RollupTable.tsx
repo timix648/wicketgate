@@ -9,15 +9,20 @@ import { ago, dateTime } from "../lib/format";
 import { Pill } from "./ui";
 import { BatchStrip } from "./BatchStrip";
 import { VerifiedIcon } from "./icons";
+import { useQuery } from "@tanstack/react-query";
 import { POOLS } from "../lib/config";
+import { fetchLanesCached } from "../lib/lanes";
 
-/** LaneHub lanes per rollup (anyone can open one; several can compete on one rollup). */
-const HUB_LANES = POOLS.filter((p) => p.kind === "lane" && p.rollupId).reduce((m, p) => m.set(p.rollupId!, (m.get(p.rollupId!) ?? 0) + 1), new Map<string, number>());
+/** LaneHub lanes per rollup from the lane index, until the live list (the one /lanes shows) arrives. */
+const INDEX_LANES = POOLS.filter((p) => p.kind === "lane" && p.rollupId).reduce((m, p) => m.set(p.rollupId!, (m.get(p.rollupId!) ?? 0) + 1), new Map<string, number>());
 
 /** Every watched rollup as one dense row: its batches, how many verify, and whether instant exits are open. */
 export function RollupTable({ rollups }: { rollups: RollupFeed[] }) {
   const router = useRouter();
   const { laneOf, isLoading: lanesLoading } = useLanes();
+  // anyone can open a lane, and several can compete on one rollup: count the live ones across both hubs
+  const live = useQuery({ queryKey: ["lanes"], queryFn: fetchLanesCached, refetchInterval: 60_000 });
+  const hubLanes = live.data ? live.data.filter((l) => l.enabled).reduce((m, l) => m.set(l.rollupId, (m.get(l.rollupId) ?? 0) + 1), new Map<string, number>()) : INDEX_LANES;
   const rows = [...rollups].sort((a, b) => b.batches.length - a.batches.length);
   return (
     <div className="table-wrap">
@@ -45,7 +50,7 @@ export function RollupTable({ rollups }: { rollups: RollupFeed[] }) {
                   <span style={bad ? { color: "var(--bad)" } : undefined} title={bad ? `${bad} wrong and not rejected` : undefined}>{ok}/{r.batches.length}</span>
                 </td>
                 <td>{(() => {
-                  const n = (laneOf(r.rollupId)?.enabled ? 1 : 0) + (HUB_LANES.get(r.rollupId) ?? 0);
+                  const n = (laneOf(r.rollupId)?.enabled ? 1 : 0) + (hubLanes.get(r.rollupId) ?? 0);
                   if (n > 0) return <Pill tone="info">{n === 1 ? "lane open" : `${n} lanes open`}</Pill>;
                   return lanesLoading ? <span className="faint">…</span> : <span className="faint">watched only</span>;
                 })()}</td>
