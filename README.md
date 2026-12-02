@@ -365,7 +365,7 @@ cd ../watcher && npx tsx src/cli.ts --mode observe --rollup all --once --feed ./
 
 ![The watcher on a fresh clone re-executes all three qledger-v1 rollups on the testnet, 42 batches, all matching](docs/images/watcher-observe.png)
 
-The watcher rebuilt each rollup from data on the main chain alone and found that every batch matches its re-execution, including `vigil-1`, a rollup run by another team. Wicketgate is not tied to our own rollup: on 18 November it paid an **instant exit from `vigil-1`**, against a batch Vigil's operator submitted and our watchers verified. The result is written to `./feed/<rollup>.json`. The same feed, updated every 5 minutes by our own watcher, is public at
+The watcher rebuilt each rollup from data on the main chain alone and found that every batch matches its re-execution, including `vigil-1`, a rollup run by another team. Wicketgate is not tied to our own rollup: on 18 November it paid an **instant exit from `vigil-1`**, against a batch Vigil's operator submitted and our watchers verified. The result is written to `./feed/<rollup>.json`. The same feed, updated every minute by our own watcher, is public at
 `https://raw.githubusercontent.com/timix648/wicketgate-feed/main/wicketgate-pay.json`.
 
 With Docker instead of Node:
@@ -629,7 +629,7 @@ Watcher modes: `observe` (verdicts only, no key), `attest` (also signs and sends
   { "mcpServers": { "qorechain": { "command": "npx", "args": ["-y", "@qorechain/mcp"] } } }
   ```
 - **Docker:** the [Dockerfile](Dockerfile) packages the watcher.
-- **Public feed:** `packages/watcher/publish-feed.sh` pushes the watcher's JSON to a public repository every 5 minutes.
+- **Public feed:** `packages/watcher/publish-feed.sh` pushes the watcher's JSON to a public repository every minute.
 
 Kits used and what for:
 

@@ -119,7 +119,7 @@ function Results({ address }: { address: Address }) {
       {found.length + orphans.length + early.length === 0 && (
         <div className="card empty">
           No withdrawal to this address is in a batch yet, and it has received no instant exit. A withdrawal that was just posted shows up here once a
-          submitter batches it and the watcher feed refreshes (every 5 minutes).
+          submitter batches it and the watcher feed refreshes (every minute).
         </div>
       )}
 

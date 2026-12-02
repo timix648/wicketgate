@@ -130,7 +130,7 @@ function MobileNav({ pathname, onClose }: { pathname: string; onClose: () => voi
   );
 }
 
-/** The feed is published every 5 minutes; after this long, say so instead of showing old data as current. */
+/** The feed is published every minute; after this long, say so instead of showing old data as current. */
 const STALE_MINUTES = 20;
 
 function HealthNotice({ latest, indexError }: { latest?: string; indexError: unknown }) {
@@ -138,7 +138,7 @@ function HealthNotice({ latest, indexError }: { latest?: string; indexError: unk
   const problems: string[] = [];
   if (indexError) problems.push("The watcher feed cannot be reached, so rollup and batch data may be missing.");
   else if (latest && Date.now() - new Date(latest).getTime() > STALE_MINUTES * 60_000)
-    problems.push(`The watcher feed was last updated ${ago(latest)}; it normally refreshes every 5 minutes, so batch data may be behind the chain.`);
+    problems.push(`The watcher feed was last updated ${ago(latest)}; it normally refreshes every minute, so batch data may be behind the chain.`);
   if (pool.error && !pool.data) problems.push("The QoreChain testnet EVM RPC is not answering, so live pool and watcher figures are unavailable.");
   if (!problems.length) return null;
   return (

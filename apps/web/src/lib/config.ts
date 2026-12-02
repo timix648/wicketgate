@@ -13,7 +13,7 @@ export const NET = {
   explorer: "https://explore.qore.network",
 };
 
-/** The watcher feed, published every 5 minutes by the team's watcher. */
+/** The watcher feed, published every minute by the team's watcher. */
 export const FEED_BASE = "https://raw.githubusercontent.com/timix648/wicketgate-feed/main";
 export const REPO_URL = "https://github.com/timix648/wicketgate";
 

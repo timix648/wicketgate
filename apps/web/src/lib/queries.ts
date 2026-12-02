@@ -137,7 +137,7 @@ export function useFraudSummary() {
   });
 }
 
-/** When each watcher on the team's server last finished a full round (published with the feed every 5 minutes). */
+/** When each watcher on the team's server last finished a full round (published with the feed every minute). */
 export interface Heartbeat { generatedAt: string; watchers: { id: string; lastRoundAt: string; running: boolean; reader: string }[] }
 export function useHeartbeat() {
   return useQuery({
