@@ -13,7 +13,7 @@
 // The deposit key holds money only between the two steps (the unspent fee buffer goes straight back), it is restored by the same backup file as
 // the rollup key, and it is used for nothing but deposits into this account. When QoreX can sign the
 // deposit itself, the wallet uses QoreX directly and this path is never taken.
-import { createRdkRegistry, depositToRollupMsg } from "@qorechain/rdk";
+import { DEPOSIT_TYPE_URL, depositRegistry } from "./deposit-msg";
 import {
   buildHybridTx,
   buildRegisterPqcKeyMsg,
@@ -209,8 +209,8 @@ export async function depositThroughKey(input: {
   if (left < input.amountUqor + DEPOSIT_FEE_UQOR) transferTx = await fund(input.amountUqor + DEPOSIT_FEE_UQOR - left, input.amountUqor + DEPOSIT_FEE_UQOR);
   input.onStage?.("deposit");
   const account = Uint8Array.from(input.keys.accountId.match(/../g)!.map((x) => parseInt(x, 16)));
-  const depositTx = await sendFromDepositKey(k, [depositToRollupMsg({ depositor: k.address, rollupId: input.rollupId, account, amount: input.amountUqor.toString() }) as any], {
-    registry: createRdkRegistry(),
+  const depositTx = await sendFromDepositKey(k, [{ typeUrl: DEPOSIT_TYPE_URL, value: { depositor: k.address, rollupId: input.rollupId, account, amount: input.amountUqor } }], {
+    registry: depositRegistry(),
     registering: false,
     what: "deposit",
   });

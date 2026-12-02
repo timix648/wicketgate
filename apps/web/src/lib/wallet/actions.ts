@@ -3,7 +3,8 @@
 // - transfers and withdrawals are signed with the app's own rollup key and posted through /api/relay;
 // - the instant exit is taken by the backend's exit relay (/api/exit), so the user signs nothing on EVM;
 //   the request is sealed to the operator's ML-KEM-1024 key first, so the relay only stores ciphertext.
-import { createRdkRegistry, depositToRollupMsg, encodeQledgerTx, hexToBech32, signQledgerTx } from "@qorechain/rdk";
+import { encodeQledgerTx, hexToBech32, signQledgerTx } from "@qorechain/rdk";
+import { DEPOSIT_TYPE_URL, encodeDeposit } from "./deposit-msg";
 import { getQorexNative, hasCapability, QOREX_DOWNLOAD_URLS, type QorexSignAndBroadcastResult } from "@qorechain/qorex-types";
 import { hexToBytes, keccak256, ripemd160, sha256, toHex, type Abi, type Address, type Hex } from "viem";
 import poolAbiJson from "@wicketgate/core/abi/ExitPool.json";
@@ -94,13 +95,8 @@ export async function deposit(input: { depositor: string; rollupId: string; acco
   const n = native();
   if (!hasCapability(n, "signAndBroadcast")) throw new WalletError("This QoreX version cannot sign QoreChain transactions for sites yet; update QoreX");
   if (input.amountUqor < MIN_DEPOSIT_UQOR) throw new WalletError("The chain's minimum deposit is 1 QOR");
-  const msg = depositToRollupMsg({
-    depositor: input.depositor,
-    rollupId: input.rollupId,
-    account: hexToBytes(`0x${input.accountId}`),
-    amount: input.amountUqor.toString(),
-  });
-  const any = createRdkRegistry().encodeAsAny(msg);
+  // encoded by the app: the SDK's codec breaks amounts of 2,147.48 QOR and more (see deposit-msg.ts)
+  const any = { typeUrl: DEPOSIT_TYPE_URL, value: encodeDeposit({ depositor: input.depositor, rollupId: input.rollupId, account: hexToBytes(`0x${input.accountId}`), amount: input.amountUqor }) };
   await ensureQorexCovers(input.depositor, input.amountUqor, "a deposit");
   const res = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: any.typeUrl, value: any.value }], gasLimit: 500_000 }).catch((e) => { throw plainChainError(e); });
   if (res.code !== 0) throw new WalletError(`The chain refused the deposit (code ${res.code}, transaction ${res.txHash})`);
