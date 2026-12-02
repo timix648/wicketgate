@@ -77,6 +77,22 @@
       "deployBlock": 11135889,
       "hub": "0xc207aa4164db02eba86267acb519f979c0d1afee",
       "opener": "0x5697d0d3612000a7937aa7e51826a3a33cee38cd"
+    },
+    {
+      "rollupId": "vigil-1",
+      "pool": "0x7b9382EF371581D5155D61BCE6E229C2801408fC",
+      "registry": "0x5a5b6dD207b6b93579605e35B8EA0b15f79aA94f",
+      "deployBlock": 11142865,
+      "hub": "0xc207aa4164db02eba86267acb519f979c0d1afee",
+      "opener": "0xa4e2ec0301d721aad1eead3409e52285c5b975d7"
+    },
+    {
+      "rollupId": "ledgerpump",
+      "pool": "0xa21b2B2b187Ac6e39e84aD492A55f0127894b55f",
+      "registry": "0x904a7b3F20B4db81b5da3271DEe3f67bCE49cA6C",
+      "deployBlock": 11143066,
+      "hub": "0xc207aa4164db02eba86267acb519f979c0d1afee",
+      "opener": "0x5697d0d3612000a7937aa7e51826a3a33cee38cd"
     }
   ]
 }
