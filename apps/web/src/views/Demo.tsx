@@ -13,14 +13,26 @@ export function Demo() {
   const [data, setData] = useState<{ status: string; steps: Steps; error?: string | null; createdAt?: number }>();
   const [err, setErr] = useState<string>();
   const [tick, setTick] = useState(0);
+  const [stalled, setStalled] = useState(false);
   useEffect(() => {
     if (!id) return;
-    const t = setInterval(async () => {
+    // poll every 1.5 s; if the site's security check or the network refuses the status reads,
+    // slow down and say so after ~15 s, instead of showing "Running…" with no end
+    let misses = 0, stop = false, timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
       setTick((x) => x + 1);
-      const r = await fetch(`/api/demo/${id}`);
-      if (r.ok) setData(await r.json());
-    }, 1500);
-    return () => clearInterval(t);
+      const r = await fetch(`/api/demo/${id}`, { cache: "no-store" }).catch(() => undefined);
+      if (r?.ok) {
+        misses = 0;
+        setStalled(false);
+        const j = await r.json();
+        setData(j);
+        if (j.status === "paid" || j.status === "failed") return;
+      } else if (++misses >= 10) setStalled(true);
+      if (!stop) timer = setTimeout(poll, misses >= 10 ? 5000 : 1500);
+    };
+    timer = setTimeout(poll, 1500);
+    return () => { stop = true; clearTimeout(timer); };
   }, [id]);
   const start = async () => {
     setErr(undefined); setData(undefined);
@@ -77,6 +89,7 @@ export function Demo() {
           )}
         </div>
         {err && <div className="banner warn" style={{ marginTop: 10 }}><div className="small">{err}</div></div>}
+        {stalled && running && <div className="banner warn" style={{ marginTop: 10 }}><div className="small">This page cannot reach the site for updates right now (often the host&apos;s security check). The exit carries on by itself: reload the page in a moment, or find it on <a className="text-link" href="/exits">/exits</a>.</div></div>}
         {id && (
           <ol className="timeline" style={{ marginTop: 16 }}>
             {step(!!s.routed, "Routed to the fastest pool that can pay", s.routed && <>{s.routed.label}, fee {s.routed.feeQor} QOR</>)}
