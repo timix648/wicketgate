@@ -36,8 +36,9 @@ export function Demo() {
   }, [id]);
   const start = async () => {
     setErr(undefined); setData(undefined);
-    const r = await fetch("/api/demo", { method: "POST" });
-    const b = await r.json();
+    const r = await fetch("/api/demo", { method: "POST" }).catch(() => undefined);
+    const b = r ? await r.json().catch(() => undefined) : undefined;
+    if (!r || !b) return setErr("The demo could not start: the site did not answer. Reload the page and press Start again.");
     if (!r.ok) return setErr(b.error ?? `HTTP ${r.status}`);
     setId(b.id);
   };
