@@ -17,7 +17,11 @@ let cache: { at: number; body: unknown } | undefined;
 let inflight: Promise<void> | undefined;
 
 function refresh() {
-  inflight ??= fetchLanes()
+  // bounded, so one stuck read cannot leave every later request waiting on it
+  inflight ??= Promise.race([
+    fetchLanes(),
+    new Promise<never>((_, no) => setTimeout(() => no(new Error("reading the lanes took too long; try again")), 100_000)),
+  ])
     .then((rows) => {
       cache = { at: Date.now(), body: { checkedAt: new Date().toISOString(), lanes: lanesToJson(rows) } };
     })

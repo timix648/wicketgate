@@ -67,11 +67,14 @@ async function blockTimes(blocks: bigint[], known: Record<string, number>) {
   for (let i = 0; i < missing.length; i += 50) batches.push(missing.slice(i, i + 50));
   await Promise.all(
     batches.map(async (group) => {
-      const res = await fetch(NET.evmRpc, {
+      // a stalled connection must never hold the page (or the server's snapshot) forever: 20 s, then one retry
+      const ask = () => fetch(NET.evmRpc, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(group.map((b, id) => ({ jsonrpc: "2.0", id, method: "eth_getBlockByNumber", params: [`0x${BigInt(b).toString(16)}`, false] }))),
+        signal: AbortSignal.timeout(20_000),
       });
+      const res = await ask().catch(ask);
       if (!res.ok) throw new Error(`block lookup failed: HTTP ${res.status}`);
       const replies = (await res.json()) as { id: number; result?: { timestamp: string } }[];
       for (const r of replies) if (r.result) out[group[r.id]] = Number(BigInt(r.result.timestamp));
@@ -110,7 +113,8 @@ export type EventSet = "main" | "lanes" | "preconf";
 export async function fetchEventsFast(prev: EventLog | undefined, set: EventSet, pools: PoolDeployment[]): Promise<EventLog> {
   if (!prev) {
     try {
-      const r = await fetch(`/api/events?set=${set}`);
+      // the snapshot normally answers in well under a second; if it does not, scan from the browser instead
+      const r = await fetch(`/api/events?set=${set}`, { signal: AbortSignal.timeout(45_000) });
       if (r.ok) prev = eventsFromJson(await r.text());
     } catch {}
   }

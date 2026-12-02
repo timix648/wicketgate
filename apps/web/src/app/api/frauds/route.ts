@@ -27,8 +27,8 @@ let cache: { at: number; body: unknown } | undefined;
 
 async function get(url: string) {
   for (let i = 0; i < 4; i++) {
-    const r = await fetch(url, { cache: "no-store" });
-    if (r.ok) return r.json();
+    const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
+    if (r?.ok) return r.json();
     await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
   }
   throw new Error(`the chain did not answer ${url}`);

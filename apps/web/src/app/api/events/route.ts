@@ -16,7 +16,11 @@ const poolsOf = (set: EventSet) => (set === "preconf" ? PRECONF_POOLS : set === 
 
 function refresh(set: EventSet) {
   const s = state[set];
-  s.inflight ??= fetchEvents(s.log, poolsOf(set))
+  // bounded, so one stuck read cannot leave every later request waiting on it
+  s.inflight ??= Promise.race([
+    fetchEvents(s.log, poolsOf(set)),
+    new Promise<never>((_, no) => setTimeout(() => no(new Error("reading the chain took too long; try again")), 100_000)),
+  ])
     .then((log) => { s.log = log; s.at = Date.now(); })
     .finally(() => { s.inflight = undefined; });
   return s.inflight;

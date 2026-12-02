@@ -158,7 +158,7 @@ const BIG = ["liquidityWei", "lockPerWatcherWei", "feesWei", "lpFeesWei", "outst
 
 /** For the browser: the lanes from the server's cached GET /api/lanes (bigints travel as strings). */
 export async function fetchLanesCached(): Promise<LaneRow[]> {
-  const r = await fetch("/api/lanes");
+  const r = await fetch("/api/lanes", { signal: AbortSignal.timeout(45_000) });
   if (!r.ok) throw new Error(`lanes: HTTP ${r.status}`);
   const body = await r.json();
   return (body.lanes as any[]).map((x) => { const o = { ...x }; for (const k of BIG) o[k] = BigInt(o[k]); return o as LaneRow; });

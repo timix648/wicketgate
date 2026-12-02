@@ -128,7 +128,7 @@ export function useFraudSummary() {
   return useQuery({
     queryKey: ["fraud-summary"],
     queryFn: async (): Promise<FraudSummary> => {
-      const r = await fetch("/api/frauds");
+      const r = await fetch("/api/frauds", { signal: AbortSignal.timeout(45_000) });
       if (!r.ok) throw new Error(`HTTP ${r.status} reading /api/frauds`);
       return r.json();
     },
@@ -143,7 +143,7 @@ export function useHeartbeat() {
   return useQuery({
     queryKey: ["heartbeat"],
     queryFn: async (): Promise<Heartbeat> => {
-      const r = await fetch(`${FEED_BASE}/heartbeat.json`, { cache: "no-store" });
+      const r = await fetch(`${FEED_BASE}/heartbeat.json`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
       if (!r.ok) throw new Error(`HTTP ${r.status} reading heartbeat.json`);
       return r.json();
     },
