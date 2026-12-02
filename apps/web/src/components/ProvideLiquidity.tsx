@@ -27,9 +27,13 @@ const BOX = boxDep.box as Address;
 // lanes opened from QoreX (LaneHub v2) are served by the v2 box; the main pool and v1 lanes stay with the v1 box
 const BOX_V2 = boxV2Dep.box as Address;
 const boxAbi = boxAbiJson as Abi, poolAbi = poolAbiJson as Abi;
+/** A lane opened from QoreX names its opener, so two lanes on one rollup can be told apart. */
+function laneLabel(rollupId: string, opener?: string) {
+  return opener ? `Lane for ${rollupId} (${opener.slice(0, 6)}…${opener.slice(-4)}'s, opened from QoreX)` : `Lane for ${rollupId}`;
+}
 const POOLS: { pool: Address; label: string }[] = [
   { pool: CONTRACTS.pool, label: "Wicketgate main pool" },
-  ...(laneIndex.lanes as { rollupId: string; pool: string }[]).map((l) => ({ pool: l.pool as Address, label: `Lane for ${l.rollupId}` })),
+  ...(laneIndex.lanes as { rollupId: string; pool: string; opener?: string }[]).map((l) => ({ pool: l.pool as Address, label: laneLabel(l.rollupId, l.opener) })),
 ];
 const WITHDRAW_ASK_UQOR = 10_000n; // 0.01 QOR, returned with the position
 
@@ -58,7 +62,7 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
   const qorexLanes = useQuery({ queryKey: ["qorex-lanes"], queryFn: fetchQorexLanePools, staleTime: 60_000 });
   const v2 = new Set((qorexLanes.data ?? []).map((l) => l.pool.toLowerCase()));
   const pools = [...POOLS, ...(qorexLanes.data ?? []).filter((l) => !POOLS.some((p) => p.pool.toLowerCase() === l.pool.toLowerCase()))
-    .map((l) => ({ pool: l.pool, label: `Lane for ${l.rollupId} (${l.opener.slice(0, 6)}…${l.opener.slice(-4)}'s, opened from QoreX)` }))];
+    .map((l) => ({ pool: l.pool, label: laneLabel(l.rollupId, l.opener) }))];
   const [pool, setPool] = useState<Address>(() => {
     const want = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("pool") : null;
     return (want && /^0x[0-9a-fA-F]{40}$/.test(want) ? want : POOLS[0].pool) as Address;
@@ -165,7 +169,7 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
       </p>
       <div className="row">
         <label className="small muted" htmlFor="lp-pool">Pool</label>
-        <select id="lp-pool" className="input" style={{ flex: "1 1 260px" }} value={pool} onChange={(e) => setPool(e.target.value as Address)}>
+        <select id="lp-pool" className="input" style={{ flex: "1 1 260px", width: "100%", minWidth: 0, maxWidth: "100%" }} value={pool} onChange={(e) => setPool(e.target.value as Address)}>
           {pools.map((p) => <option key={p.pool} value={p.pool}>{p.label}</option>)}
         </select>
       </div>

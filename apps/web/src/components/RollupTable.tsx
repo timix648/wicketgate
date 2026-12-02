@@ -9,6 +9,10 @@ import { ago, dateTime } from "../lib/format";
 import { Pill } from "./ui";
 import { BatchStrip } from "./BatchStrip";
 import { VerifiedIcon } from "./icons";
+import { POOLS } from "../lib/config";
+
+/** LaneHub lanes per rollup (anyone can open one; several can compete on one rollup). */
+const HUB_LANES = POOLS.filter((p) => p.kind === "lane" && p.rollupId).reduce((m, p) => m.set(p.rollupId!, (m.get(p.rollupId!) ?? 0) + 1), new Map<string, number>());
 
 /** Every watched rollup as one dense row: its batches, how many verify, and whether instant exits are open. */
 export function RollupTable({ rollups }: { rollups: RollupFeed[] }) {
@@ -40,7 +44,11 @@ export function RollupTable({ rollups }: { rollups: RollupFeed[] }) {
                 <td className="num">
                   <span style={bad ? { color: "var(--bad)" } : undefined} title={bad ? `${bad} wrong and not rejected` : undefined}>{ok}/{r.batches.length}</span>
                 </td>
-                <td>{lanesLoading ? <span className="faint">…</span> : laneOf(r.rollupId)?.enabled ? <Pill tone="info">lane open</Pill> : <span className="faint">watched only</span>}</td>
+                <td>{(() => {
+                  const n = (laneOf(r.rollupId)?.enabled ? 1 : 0) + (HUB_LANES.get(r.rollupId) ?? 0);
+                  if (n > 0) return <Pill tone="info">{n === 1 ? "lane open" : `${n} lanes open`}</Pill>;
+                  return lanesLoading ? <span className="faint">…</span> : <span className="faint">watched only</span>;
+                })()}</td>
                 <td className="muted" title={last ? dateTime(last.submittedTime * 1000) : undefined}>{last ? ago(last.submittedTime * 1000) : "–"}</td>
               </tr>
             );

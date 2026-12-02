@@ -69,6 +69,14 @@
       "deployBlock": 11129990,
       "hub": "0xc207aa4164db02eba86267acb519f979c0d1afee",
       "opener": "0x5697d0d3612000a7937aa7e51826a3a33cee38cd"
+    },
+    {
+      "rollupId": "bront-1",
+      "pool": "0xce6ed50E733826EAC6553Ba2b41Ef61dF1fCEC05",
+      "registry": "0x2B99bE07FF7b6f55666F1F732D375A1d7b75C4BA",
+      "deployBlock": 11135889,
+      "hub": "0xc207aa4164db02eba86267acb519f979c0d1afee",
+      "opener": "0x5697d0d3612000a7937aa7e51826a3a33cee38cd"
     }
   ]
 }

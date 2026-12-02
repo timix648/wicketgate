@@ -546,7 +546,7 @@ function BalanceView({ record, feed, rollupId }: { record: VaultRecord; feed?: R
       <p className="small muted" style={{ margin: 0 }}>
         {moving ? <>{qorFromUqor(counted.toString())} QOR counted so far, </> : null}
         {source === "inbox"
-          ? <>up to date{now.inbox ? ` (checked ${ago(now.inbox.at)})` : ""}.</>
+          ? <>up to date{now.inbox ? ` with every transaction on this rollup (the latest ${ago(now.inbox.at)})` : ""}.</>
           : <>as of the rollup&apos;s last checked batch{feed?.updatedAt ? ` (checked ${ago(feed.updatedAt)})` : ""}.</>}
         {acct === null && !moving && " This account has no balance on this rollup yet."}
       </p>
@@ -659,7 +659,7 @@ function Actions(props: {
     try {
       const res = await deposit({ depositor: native, rollupId, accountId: keys.accountId, amountUqor: uqor });
       await log({ kind: "deposit", rollupId, amountUqor: uqor.toString(), at: Date.now(), txHash: res.txHash, height: res.height ?? (await txHeight(res.txHash)) });
-      setMsg({ ok: true, text: <>Deposited. Transaction <Hash value={res.txHash.toUpperCase()} tx />{res.shield !== "shielded" && <> (post-quantum layer: {res.shield})</>}. It shows under Balance as on its way, and counts once the rollup batches it.</> });
+      setMsg({ ok: true, text: <>Deposited. Transaction <Hash value={res.txHash.toUpperCase()} tx />{res.shield !== "shielded" && <> (post-quantum layer: {res.shield})</>}. It shows under Balance as on its way{now.source === "inbox" ? ", and counts within seconds" : ", and counts once the rollup batches it and the watchers\u2019 feed catches up, usually a few minutes"}.</> });
       return;
     } catch (e) {
       if (!qorexCannotShowDeposit(e)) throw e;
@@ -680,7 +680,7 @@ function Actions(props: {
             : "Moving your deposit into the rollup…"),
     });
     await log({ kind: "deposit", rollupId, amountUqor: uqor.toString(), at: Date.now(), txHash: r.depositTx, height: await txHeight(r.depositTx) });
-    setMsg({ ok: true, text: <>Deposited. Transaction <Hash value={r.depositTx} tx />{r.transferTx && <>, approved in QoreX <Hash value={r.transferTx} tx /></>}. It shows under Balance as on its way, and counts once the rollup batches it.</> });
+    setMsg({ ok: true, text: <>Deposited. Transaction <Hash value={r.depositTx} tx />{r.transferTx && <>, approved in QoreX <Hash value={r.transferTx} tx /></>}. It shows under Balance as on its way{now.source === "inbox" ? ", and counts within seconds" : ", and counts once the rollup batches it and the watchers\u2019 feed catches up, usually a few minutes"}.</> });
   };
 
   const doSend = async () => {
@@ -773,7 +773,7 @@ function Actions(props: {
         return r;
       });
       setLastSealed(saved);
-      setMsg({ ok: true, text: <>Your withdrawal is on its way to <Hash value={evm} />. Follow it under Instant exits below. Download a fresh backup now: you need it to recover this withdrawal if anything goes wrong.</> });
+      setMsg({ ok: true, text: <>Your withdrawal is on its way to your QoreX account{native ? <> (<span className="mono">{native.slice(0, 10)}…{native.slice(-6)}</span>)</> : null}. Follow it under Instant exits below. Download a fresh backup now: you need it to recover this withdrawal if anything goes wrong.</> });
     } catch (e) {
       // shown on the failed step, so the general message below the form stays empty
       const onStep = (why: string) => {
@@ -844,7 +844,7 @@ function Actions(props: {
             <dl className="kv">
               <dt>You receive</dt><dd><strong>{qorFromWei(estimate.data.payoutWei, 6)} QOR</strong></dd>
               <dt>Fee</dt><dd>{qorFromWei(estimate.data.feeWei, 6)} QOR ({Number(estimate.data.feeBps) / 100}%{estimate.data.tipWei > 0n && <> plus a {qorFromWei(estimate.data.tipWei, 4)} QOR execution fee</>})</dd>
-              <dt>Paid to</dt><dd>{evm ? <><Hash value={evm} /> <span className="muted">(your QoreX account)</span></> : "your QoreX account, once connected"}</dd>
+              <dt>Paid to</dt><dd>{evm ? <><span className="mono">{native ? `${native.slice(0, 10)}…${native.slice(-6)}` : `${evm.slice(0, 8)}…${evm.slice(-6)}`}</span> <span className="muted">(your QoreX account)</span></> : "your QoreX account, once connected"}</dd>
               {estimate.data.blocker && <><dt>Cannot exit</dt><dd style={{ color: "var(--bad)" }}>{estimate.data.blocker}</dd></>}
               <dt>Before payment</dt><dd className="muted">{chosen?.kind === "preconf" ? "This is exactly what you receive." : "The exact amount is confirmed in about a minute and shown below."}</dd>
             </dl>

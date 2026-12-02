@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { fetchLanesCached, LANE_HUB, qor, yieldOf } from "../lib/lanes";
+import { fetchLanesCached, LANE_HUB, LANE_HUB_V2, qor, yieldOf } from "../lib/lanes";
 import { usePool, useEvents } from "../lib/queries";
 import { CONTRACTS } from "../lib/config";
 import deployments from "../../../../deployments/diana.json";
@@ -83,7 +83,8 @@ export function Lanes() {
           <h2>Every lane</h2>
           <p>
             LaneHub <Hash value={LANE_HUB.address} />, deployed in <Hash value={LANE_HUB.deployTx} tx />, accepts only pool code hashing to{" "}
-            <span className="mono">{LANE_HUB.poolCodeHash.slice(0, 18)}…</span>.{" "}
+            <span className="mono">{LANE_HUB.poolCodeHash.slice(0, 18)}…</span>. Lanes opened from QoreX go through LaneHub v2{" "}
+            <Hash value={LANE_HUB_V2.address} />, which accepts only <span className="mono">{LANE_HUB_V2.poolCodeHash.slice(0, 18)}…</span>.{" "}
             <a href={`${REPO_URL}/blob/main/docs/LANES.md`} target="_blank" rel="noreferrer">how to open one ↗</a>
           </p>
         </div>

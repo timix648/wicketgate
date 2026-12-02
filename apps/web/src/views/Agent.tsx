@@ -27,6 +27,11 @@ async function load() {
   ]);
   const pools = await Promise.all(Array.from({ length: Number(n) }, (_, i) => read<Address>("pools", [BigInt(i)])));
   const positions = await Promise.all(pools.map(async (p) => ({ pool: p, wei: await read<bigint>("positionWei", [p]) })));
+  return { total, cap: Number(cap), paused, agent, owner, nonce, idle, positions };
+}
+
+/** The vault's moves, from its events: slower (many log windows), so the page shows the vault first. */
+async function loadMoves() {
   // the vault's moves, read in 10,000-block windows (the node refuses wider ranges)
   const head = await client.getBlockNumber();
   const ranges: [bigint, bigint][] = [];
@@ -38,12 +43,14 @@ async function load() {
   }
   moves.sort((a, b) => Number(b.block - a.block));
   const lastBlock = moves[0] ? await client.getBlock({ blockNumber: moves[0].block }) : undefined;
-  return { total, cap: Number(cap), paused, agent, owner, nonce, idle, positions, moves, lastTime: lastBlock ? Number(lastBlock.timestamp) : undefined };
+  return { moves, lastTime: lastBlock ? Number(lastBlock.timestamp) : undefined };
 }
 
 export function Agent() {
   const q = useQuery({ queryKey: ["agent-vault"], queryFn: load, refetchInterval: 120_000 });
+  const mq = useQuery({ queryKey: ["agent-moves"], queryFn: loadMoves, refetchInterval: 120_000 });
   const d = q.data;
+  const mv = mq.data;
   return (
     <>
       <div className="page-head">
@@ -60,7 +67,7 @@ export function Agent() {
         <>
           <div className="grid stats">
             <Stat label="Vault value" value={qorFromWei(d.total, 2)} unit="QOR" sub={<Hash value={VAULT} />} />
-            <Stat label="Moves made" value={d.moves.length} sub={d.lastTime ? `last one ${ago(d.lastTime * 1000)}` : "none yet"} />
+            <Stat label="Moves made" value={Number(d.nonce)} sub={!mv ? "…" : mv.lastTime ? `last one ${ago(mv.lastTime * 1000)}` : "none yet"} />
             <Stat label="Cap per pool" value={`${d.cap / 100}%`} sub="set by the owner" />
             <Stat label="State" value={d.paused ? "paused" : "active"} sub={<>agent <Hash value={d.agent} /></>} />
           </div>
@@ -79,8 +86,8 @@ export function Agent() {
           </div>
           <div className="section">
             <div className="section-head"><h2>Every move</h2><p>Signed by the agent, checked by the vault</p></div>
-            {d.moves.length ? (
-              <Paged items={d.moves} label="moves" initial={20}>{(page) => (
+            {mq.error ? <ErrorBox error={mq.error} /> : !mv ? <Loading lines={3} /> : mv.moves.length ? (
+              <Paged items={mv.moves} label="moves" initial={20}>{(page) => (
                 <div className="table-wrap">
                 <table>
                   <thead><tr><th>Move</th><th>Pool</th><th className="num">Amount</th><th className="num">Signed move no.</th><th>Transaction</th></tr></thead>

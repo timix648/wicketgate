@@ -9,7 +9,7 @@ import { parseAddress } from "../lib/address";
 import { client } from "../lib/chain";
 import { deriveExits, type LiveExit } from "../lib/events";
 import { batchState, isCaught, type Batch, type RollupFeed, type Withdrawal } from "../lib/feed";
-import { useAllRollups, useEvents, usePreconfs } from "../lib/queries";
+import { useAllRollups, useEvents, useLaneEvents, usePreconfs } from "../lib/queries";
 import { PreconfPill, PreconfSteps } from "../components/Preconf";
 import { ago, dateTime, duration, qorFromUqor, qorFromWei } from "../lib/format";
 import { ErrorBox, Hash, Loading, Pill, More } from "../components/ui";
@@ -68,15 +68,16 @@ export function Track() {
 function Results({ address }: { address: Address }) {
   const { rollups, isLoading: feedLoading, error: feedError } = useAllRollups();
   const events = useEvents();
+  const lanes = useLaneEvents(); // exits paid by LaneHub lanes, read like the main pool's
   const preconf = usePreconfs();
   const balance = useQuery({ queryKey: ["balance", address], queryFn: () => client.getBalance({ address }), refetchInterval: 30_000 });
   const a = address.toLowerCase();
 
   if (feedError) return <div className="section"><ErrorBox error={feedError} /></div>;
   if (events.error) return <div className="section"><ErrorBox error={events.error} /></div>;
-  if ((feedLoading && !rollups.length) || !events.data || preconf.loading) return <div className="section"><Loading lines={4} /></div>;
+  if ((feedLoading && !rollups.length) || !events.data || (!lanes.data && !lanes.error) || preconf.loading) return <div className="section"><Loading lines={4} /></div>;
 
-  const exits = deriveExits(events.data);
+  const exits = [...deriveExits(events.data), ...(lanes.data ? deriveExits(lanes.data) : [])];
   const byExitAddr = new Map(exits.map((x) => [x.exitAddr.toLowerCase(), x]));
 
   // Withdrawals in the feed that pay this address (it is an exit address), or that pay an
