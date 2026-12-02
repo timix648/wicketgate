@@ -61,6 +61,14 @@
       "deployBlock": 11108623,
       "hub": "0xc207aa4164db02eba86267acb519f979c0d1afee",
       "opener": "0x5697d0d3612000a7937aa7e51826a3a33cee38cd"
+    },
+    {
+      "rollupId": "tree-rings",
+      "pool": "0xc2B8B6636f9aD163f55Fd6b5B98c0372fcC11b38",
+      "registry": "0xfdaD3A232fD5CaE6984F37200412BD70174A7C0d",
+      "deployBlock": 11129990,
+      "hub": "0xc207aa4164db02eba86267acb519f979c0d1afee",
+      "opener": "0x5697d0d3612000a7937aa7e51826a3a33cee38cd"
     }
   ]
 }

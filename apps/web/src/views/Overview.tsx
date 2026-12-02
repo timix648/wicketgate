@@ -35,7 +35,7 @@ function useLiveExits() {
     const b = keys.get(x.batchKey.toLowerCase());
     return { x, secs: b && x.time ? x.time - b.submittedTime : undefined };
   });
-  return { rows, loading: !events.data, error: events.error };
+  return { rows, loading: !events.data || (!lanes.data && !lanes.error), error: events.error };
 }
 
 export function Overview() {
@@ -60,7 +60,7 @@ export function Overview() {
             <Link href="/demo" className="text-link">Try one, no wallet needed</Link>
           </div>
         </div>
-        <Paid rows={live.rows} pre={pre.exits} loading={live.loading} error={live.error} m={m} />
+        <Paid rows={live.rows} pre={pre.exits} loading={live.loading || pre.loading} error={live.error} m={m} />
       </section>
       <WatchersOnline />
 

@@ -1,0 +1,33 @@
+{
+  "network": "qorechain-diana",
+  "evmChainId": 9800,
+  "version": "3.1-lane-qorex",
+  "openedAt": "2026-12-02T05:48:11.375Z",
+  "deployBlock": 11129990,
+  "hub": "0xc207aa4164db02eba86267acb519f979c0d1afee",
+  "openTx": "95C9C1906482E26AE442D6781345BABD7A949C3653F0E19EE687B8B5D55C4995",
+  "provider": {
+    "adminA": "0x5697d0d3612000a7937aa7e51826a3a33cee38cd",
+    "adminB": "0x55f9F01f00AE56078E9B3F0F27F222C89CfE7Ef8",
+    "openedFromQorex": true
+  },
+  "registry": "0xfdaD3A232fD5CaE6984F37200412BD70174A7C0d",
+  "pool": "0xc2B8B6636f9aD163f55Fd6b5B98c0372fcC11b38",
+  "lanes": {
+    "tree-rings": {
+      "windowSecs": 3600,
+      "graceSecs": 1800,
+      "feeBps": 30,
+      "quorum": 2,
+      "lockPerWatcher": "4000000000000000000",
+      "enabled": true,
+      "risk": {
+        "kinkBps": 5000,
+        "maxFeeBps": 300,
+        "maxExitWei": "4000000000000000000",
+        "maxOutstandingWei": "8000000000000000000",
+        "keeperTipWei": "0"
+      }
+    }
+  }
+}
