@@ -4,6 +4,8 @@ import { GetPaid, PayRequestBanner } from "../components/GetPaid";
 import { Paged } from "../components/Paged";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import laneIndex from "../../../../deployments/lanes/index.json";
+import { fetchQorexLanePools } from "../lib/lanes";
 import { useQuery } from "@tanstack/react-query";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
@@ -91,10 +93,16 @@ export function Wallet() {
   const { rollups } = useAllRollups();
   const { laneOf } = useLanes();
   const [rollupId, setRollupId] = useState(DEFAULT_ROLLUP);
-  // rollups a pool serves: lanes of the main pool, plus every rollup the pre-confirmers vouch for now
+  // rollups a pool serves: lanes of the main pool, LaneHub lanes (v1 from the lane list, lanes opened from
+  // QoreX read live from LaneHub v2), and every rollup the pre-confirmers vouch for now
   const preconfQ = useQuery({ queryKey: ["preconf-status"], queryFn: () => preconfStatus(), refetchInterval: 120_000 });
+  const hubLanesQ = useQuery({ queryKey: ["qorex-lanes"], queryFn: fetchQorexLanePools, staleTime: 60_000 });
+  const hubLaneRollups = new Set<string>([
+    ...(laneIndex.lanes as { rollupId: string }[]).map((l) => l.rollupId),
+    ...(hubLanesQ.data ?? []).map((l) => l.rollupId),
+  ]);
   const exitRollups = rollups
-    .filter((r) => laneOf(r.rollupId)?.enabled || !!preconfQ.data?.rollups?.[r.rollupId]?.ready)
+    .filter((r) => laneOf(r.rollupId)?.enabled || hubLaneRollups.has(r.rollupId) || !!preconfQ.data?.rollups?.[r.rollupId]?.ready)
     .map((r) => r.rollupId);
   const feed = rollups.find((r) => r.rollupId === rollupId);
 

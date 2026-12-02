@@ -54,6 +54,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+/* full-bleed decorations (the hero waves are 100vw) must not add a sideways scrollbar where scrollbars take up space (Windows, Linux) */
+html { overflow-x: clip; }
 body {
   background: var(--bg);
   color: var(--text);
