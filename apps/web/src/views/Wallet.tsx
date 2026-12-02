@@ -16,7 +16,7 @@ import { useAllRollups, useLanes, useRollup } from "../lib/queries";
 import { heldInTab, holdInTab, releaseTab } from "../lib/wallet/session";
 import { ago, dateTime, qorFromUqor, qorFromWei } from "../lib/format";
 import { isPreconfPool, NET } from "../lib/config";
-import { depositThroughKey, qorexCannotShowDeposit } from "../lib/wallet/deposit";
+import { balanceUqor, DEPOSIT_FEE_UQOR, depositKey, depositThroughKey, qorexCannotShowDeposit } from "../lib/wallet/deposit";
 import { preconfStatus } from "../lib/wallet/actions";
 import { ProvideLiquidity } from "../components/ProvideLiquidity";
 import {
@@ -656,7 +656,9 @@ function Actions(props: {
   const doDeposit = async () => {
     if (!native) throw new Error("Connect QoreX first: the deposit is signed by your QoreX wallet");
     if (!uqor || uqor < MIN_DEPOSIT_UQOR) throw new Error("The chain's minimum deposit is 1 QOR");
-    try {
+    // QOR left on this account's deposit key by an interrupted deposit is used first, so nothing is sent twice
+    const onKey = await depositKey(keys).then((k) => balanceUqor(k.address)).catch(() => 0n);
+    if (onKey < uqor + DEPOSIT_FEE_UQOR) try {
       const res = await deposit({ depositor: native, rollupId, accountId: keys.accountId, amountUqor: uqor });
       await log({ kind: "deposit", rollupId, amountUqor: uqor.toString(), at: Date.now(), txHash: res.txHash, height: res.height ?? (await txHeight(res.txHash)) });
       setMsg({ ok: true, text: <>Deposited. Transaction <Hash value={res.txHash.toUpperCase()} tx />{res.shield !== "shielded" && <> (post-quantum layer: {res.shield})</>}. It shows under Balance as on its way{now.source === "inbox" ? ", and counts within seconds" : ", and counts once the rollup batches it and the watchers\u2019 feed catches up, usually a few minutes"}.</> });
@@ -825,7 +827,7 @@ function Actions(props: {
       </p>
       {tab === "send" && <input className="input" placeholder="Their account ID (they can copy it from their wallet)" value={to} onChange={(e) => setTo(e.target.value)} spellCheck={false} />}
       <div className="row">
-        <input className="input" inputMode="decimal" placeholder="Amount in QOR" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ flex: "0 1 220px" }} aria-label="Amount in QOR" />
+        <input className="input" inputMode="decimal" placeholder="Amount in QOR" value={amount} onChange={(e) => { setAmount(e.target.value); if (msg && !msg.ok) setMsg(undefined); }} style={{ flex: "0 1 220px" }} aria-label="Amount in QOR" />
         <button className="btn" disabled={busy || !uqor || (tab === "withdraw" && !!route.data && !route.data.best)} onClick={run}>
           {busy ? "Working…" : tab === "deposit" ? "Deposit with QoreX" : tab === "send" ? "Sign and send" : "Withdraw instantly"}
         </button>

@@ -57,7 +57,12 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   await page.route("**/api/account/**", (route) => route.fulfill({ json: { found: true, balance: "5000000", nonce: "0", seq: 1, height: 1, at: Date.now() } }));
   // the mock's QoreX account on chain: 100 QOR, so the wallet's own "can QoreX cover it" check lets the
   // deposit reach QoreX (where this test then declines it); without it the real, nearly empty account is read
-  await page.route("**/api/chain/cosmos/bank/v1beta1/balances/**", (route) => route.fulfill({ json: { balances: [{ denom: "uqor", amount: "100000000" }] } }));
+  // Any other address (this rollup account's deposit key) holds nothing, as for a new user.
+  await page.route("**/api/chain/cosmos/bank/v1beta1/balances/**", async (route) => {
+    const shown = (await page.locator("main").innerText().catch(() => "")).match(/qor1[0-9a-z]{38}/)?.[0];
+    const isQorex = !!shown && route.request().url().endsWith(shown);
+    await route.fulfill({ json: { balances: isQorex ? [{ denom: "uqor", amount: "100000000" }] : [] } });
+  });
   await page.route("**/api/relay/relay-1", (route) => route.fulfill({ json: relayStatus }));
   await page.route("**/api/exit/exit-1", (route) => route.fulfill({ json: exitStatus }));
 
