@@ -119,25 +119,36 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
         tag = h;
       }
       setMsg({ ok: true, text: action === "fund" ? "QoreX will ask you to approve the transfer into the pool…" : "QoreX will ask you to approve a 0.01 QOR request (it comes back to you with everything else)…" });
-      // Register the request with the operator even when QoreX cannot confirm its broadcast: the operator
-      // waits for the transfer to reach the slot (and gives up after 30 minutes if it never does), so a
-      // transfer that went through is never left uncredited.
+      // The operator waits for a transfer to reach the slot (and gives up after 30 minutes if it never
+      // does), so a request is registered whenever the transfer may have gone through.
       const register = async () => {
-        const r = await fetch("/api/lp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, user, pool, tag }) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
-        setPending(j.id);
+        const r = await fetch("/api/lp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, user, pool, tag }) }).catch(() => undefined);
+        const j = r ? await r.json().catch(() => ({})) : {};
+        if (r?.ok) setPending(j.id);
+        return { r, j };
       };
       let tx: string;
       try {
         tx = await qorexSend(native, slot, uqor, action === "fund" ? "Wicketgate: add liquidity" : "Wicketgate: withdraw liquidity");
       } catch (e) {
         if (!isUnclearOutcome(e)) throw e;
-        await register();
-        setMsg({ ok: true, text: "QoreX lost contact with QoreChain before confirming. Your request is registered: if the transfer went through, it completes by itself within a few minutes; if not, nothing was sent and you can try again." });
+        // QoreX lost contact before confirming: the transfer may or may not have been broadcast
+        const { r } = await register();
+        setMsg(r?.ok
+          ? { ok: true, text: "QoreX lost contact with QoreChain before confirming. Your request is registered: if the transfer went through, it completes by itself within a few minutes; if not, nothing was sent and you can try again." }
+          : { ok: false, text: "QoreX lost contact with QoreChain, and Wicketgate's server could not register the request either. Check QoreX's activity before trying again: if the transfer is there, don't send it again; tell the team with that transaction and they will finish it." });
         return;
       }
-      await register();
+      // the transfer above has gone through: if the server cannot take the request now, say so plainly,
+      // and never invite a second press (that would send the QOR again)
+      const { r, j } = await register();
+      if (!r?.ok) {
+        if (!r || r.status >= 500) {
+          setMsg({ ok: false, text: <>Your transfer went through (<Hash value={tx} tx />), but Wicketgate&apos;s server could not register it right now, so it is not {action === "fund" ? "in the pool" : "processed"} yet. Don&apos;t send it again: tell the team with this transaction and they will finish it.</> });
+          return;
+        }
+        throw new Error((j as any).error ?? `HTTP ${r.status}`);
+      }
       setMsg({ ok: true, text: <>Sent (<Hash value={tx} tx />). It is {action === "fund" ? "in the pool" : "back in your QoreX wallet"} within a minute.</> });
       setAmount("");
     } catch (e) {

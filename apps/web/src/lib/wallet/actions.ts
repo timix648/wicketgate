@@ -109,10 +109,18 @@ export async function deposit(input: { depositor: string; rollupId: string; acco
 
 // ------------------------------------------------------------- rollup transactions through the relay
 
+const SERVER_BUSY = "Wicketgate's server could not take this right now.";
+
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
+  // the network itself failing, or the app's server/queue being down, reads the same to a user
+  const res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } }).catch(() => {
+    throw new WalletError(SERVER_BUSY);
+  });
   const body = (await res.json().catch(() => ({}))) as any;
-  if (!res.ok) throw new WalletError(body?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    if (res.status >= 500 || /UPSTASH|queue storage/i.test(String(body?.error ?? ""))) throw new WalletError(SERVER_BUSY);
+    throw new WalletError(body?.error ?? `HTTP ${res.status}`);
+  }
   return body as T;
 }
 

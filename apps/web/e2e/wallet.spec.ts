@@ -55,6 +55,9 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   let exitStatus = { status: "queued" } as Record<string, string>;
   // the account-state service: this fresh account holds 5 QOR on the rollup, so a 2 QOR withdrawal is allowed
   await page.route("**/api/account/**", (route) => route.fulfill({ json: { found: true, balance: "5000000", nonce: "0", seq: 1, height: 1, at: Date.now() } }));
+  // the mock's QoreX account on chain: 100 QOR, so the wallet's own "can QoreX cover it" check lets the
+  // deposit reach QoreX (where this test then declines it); without it the real, nearly empty account is read
+  await page.route("**/api/chain/cosmos/bank/v1beta1/balances/**", (route) => route.fulfill({ json: { balances: [{ denom: "uqor", amount: "100000000" }] } }));
   await page.route("**/api/relay/relay-1", (route) => route.fulfill({ json: relayStatus }));
   await page.route("**/api/exit/exit-1", (route) => route.fulfill({ json: exitStatus }));
 
@@ -98,7 +101,7 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   });
   await page.getByLabel("Amount in QOR").fill("1");
   await page.getByRole("button", { name: "Deposit with QoreX" }).click();
-  await expect(page.getByText(/rejected/i)).toBeVisible();
+  await expect(page.getByText(/You declined in QoreX; nothing was sent/)).toBeVisible();
   const calls = await page.evaluate(() => (window as any).__qorexMock.requests);
   const sign = calls.find((c: any) => c.method === "native:signAndBroadcast");
   expect(sign?.approval).toBe("rejected");
@@ -162,7 +165,7 @@ test("connect QoreX, create a rollup account, deposit (rejected), withdraw insta
   });
   await page.getByLabel("Amount to send on, in QOR").fill("1.5");
   await page.getByRole("button", { name: "Send to Osmosis testnet" }).click();
-  await expect(page.getByText(/rejected/i).last()).toBeVisible();
+  await expect(page.getByText(/You declined in QoreX; nothing was sent/).last()).toBeVisible();
   const ibcCalls = await page.evaluate(() => (window as any).__qorexMock.requests);
   const ibc = ibcCalls.find((c: any) => c.method === "native:signAndBroadcast");
   const ibcReq = typeof ibc.params === "string" ? JSON.parse(ibc.params) : ibc.params;

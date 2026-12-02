@@ -192,6 +192,7 @@ const STEPS: Step[] = ["idle", "preparing", "signing", "sending", "confirming", 
 function friendly(e: unknown): string {
   const m = String((e as any)?.message ?? e);
   if (/reject|denied|cancel/i.test(m)) return "You declined in QoreX; nothing was opened. Press the button again when ready.";
+  if (/UPSTASH|queue storage|^HTTP 5\d\d|failed to fetch|networkerror/i.test(m)) return "Wicketgate's lane desk could not take this right now; nothing was signed or sent. Try again in a minute.";
   if (/already registered|already has this exact public key/i.test(m)) return "QoreX hiccuped (it tried to register your key again); nothing was charged. Send the transaction again.";
   if (/cannot show|not among the messages|unsupported/i.test(m)) return "This QoreX cannot send this kind of transaction yet; update QoreX to 0.4.6 or newer.";
   return m.slice(0, 220);

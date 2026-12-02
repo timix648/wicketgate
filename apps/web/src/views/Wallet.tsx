@@ -707,6 +707,9 @@ function Actions(props: {
     };
     setStages([...st]);
     let current: WithdrawStage["key"] = "route";
+    // set once the exit is saved: if the relay then refuses it, nothing left the browser, so the
+    // saved exit and the nonce it took are given back (otherwise it shows as "on its way" forever)
+    let undo: (() => Promise<unknown>) | undefined;
     try {
       // pick the cheapest pool that can pay now: Wicketgate's main pool or any LaneHub lane
       mark("route", "now");
@@ -728,11 +731,18 @@ function Actions(props: {
         r.nextNonce = { ...(r.nextNonce ?? {}), [rollupId]: (nonce + 1n).toString() };
         return r;
       });
+      undo = () =>
+        update((r) => {
+          r.exits = r.exits.filter((x) => x.salt !== salt);
+          if (r.nextNonce?.[rollupId] === (nonce + 1n).toString()) r.nextNonce = { ...r.nextNonce, [rollupId]: nonce.toString() };
+          return r;
+        });
       mark("sign", "done", <>Signed in your browser with a post-quantum key (ML-DSA-44); the recovery details were saved here first</>);
 
       current = "relay";
       mark("relay", "now");
       const posted = await relay(rollupId, tx);
+      undo = undefined; // posted: from here the saved exit is what recovers the money
       mark("relay", "done", "it goes onto the rollup within seconds");
 
       current = "seal";
@@ -761,8 +771,21 @@ function Actions(props: {
       setLastSealed(saved);
       setMsg({ ok: true, text: <>Your withdrawal is on its way to <Hash value={evm} />. Follow it under Instant exits below. Download a fresh backup now: you need it to recover this withdrawal if anything goes wrong.</> });
     } catch (e) {
-      mark(current, "bad", errText(e));
-      throw e;
+      // shown on the failed step, so the general message below the form stays empty
+      const onStep = (why: string) => {
+        mark(current, "bad", why);
+        return Object.assign(new Error(why), { onStep: true });
+      };
+      if (undo) {
+        await undo().catch(() => {});
+        throw onStep(`${errText(e)} Nothing left your browser and your balance is unchanged; try again in a minute.`);
+      }
+      // `current` also moves on inside requestExit's onStage callback, which TypeScript cannot follow
+      const at = current as WithdrawStage["key"];
+      if (at === "seal" || at === "send") {
+        throw onStep(`${errText(e)} Your withdrawal is already on the rollup and its recovery details are saved in this browser: download a backup now, and tell the team if it is not paid.`);
+      }
+      throw onStep(errText(e));
     }
   };
 
@@ -775,7 +798,8 @@ function Actions(props: {
       else await doWithdraw();
       setAmount("");
     } catch (e) {
-      setMsg({ ok: false, text: errText(e) });
+      // a withdrawal that failed at one of its steps already says why on that step
+      if (!(e as { onStep?: boolean })?.onStep) setMsg({ ok: false, text: errText(e) });
     } finally {
       setBusy(false);
     }
