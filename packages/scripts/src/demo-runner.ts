@@ -81,6 +81,9 @@ async function route() {
   return { best: options.find((o) => o.ok), options };
 }
 
+/** Jobs whose withdrawal is already on the rollup: never retried, so nothing is posted twice. */
+const postedJobs = new Set<string>();
+
 async function runOne(id: string) {
   const t0 = now();
   await report(id, "running", { started: { at: t0 } });
@@ -110,6 +113,7 @@ async function runOne(id: string) {
   const posted = await sendNative(D, [postRollupDataMsg({ poster: D.cosmos, rollupId: ROLLUP, data: encodeQledgerTx(wd) })], { gas: 700_000 });
   lastNonce = nonce;
   const postedAt = now();
+  postedJobs.add(id);
   await report(id, "running", { posted: { at: postedAt, tx: posted.transactionHash, amountQor: 0.5, exitAddr } });
   if (preconf) return preconfirmed(id, D, r.best.pool, salt, exitAddr, postedAt);
 
@@ -230,7 +234,20 @@ for (;;) {
     const jobs = (await (await fetch(`${RELAY}/demo/pending`, { headers: H })).json()) as { id: string }[];
     for (const j of jobs) {
       log(`job ${j.id}`);
-      await runOne(j.id).catch(async (e) => { log(`job ${j.id} failed: ${e?.shortMessage ?? e?.message ?? e}`); await report(j.id, "failed", {}, String(e?.shortMessage ?? e?.message ?? e)); });
+      // a busy chain API (429, dropped connection) before anything was posted: wait and try again, twice
+      for (let attempt = 0; ; attempt++) {
+        try { await runOne(j.id); break; } catch (e: any) {
+          const msg = String(e?.shortMessage ?? e?.message ?? e);
+          if (attempt < 2 && !postedJobs.has(j.id) && /429|fetch failed|ECONNRESET|ETIMEDOUT|timeout|socket/i.test(msg)) {
+            log(`job ${j.id}: ${msg.slice(0, 80)}; retrying in 20 s`);
+            await sleep(20_000);
+            continue;
+          }
+          log(`job ${j.id} failed: ${msg}`);
+          await report(j.id, "failed", {}, msg);
+          break;
+        }
+      }
     }
   } catch (e: any) {
     log(`poll failed: ${e?.message ?? e}`);
