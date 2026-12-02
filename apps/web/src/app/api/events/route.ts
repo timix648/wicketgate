@@ -3,7 +3,12 @@
 // browser scan the whole history (dozens of eth_getLogs calls; 14 s or more cold). The browser then reads
 // only the blocks after this snapshot. An old copy is served at once and refreshed after the response.
 import { NextResponse, after } from "next/server";
-import { eventsToJson, fetchEvents, type EventLog, type EventSet } from "../../../lib/events";
+import { eventsFromJson, eventsToJson, fetchEvents, type EventLog, type EventSet } from "../../../lib/events";
+// the last recorded history, shipped with the site (scripts/snapshot-events.ts): a fresh server answers from it
+// at once and reads only the blocks after it, so no visitor waits on a full scan
+import seedMain from "../../../data/events-main.json";
+import seedLanes from "../../../data/events-lanes.json";
+import seedPreconf from "../../../data/events-preconf.json";
 import { MAIN_POOLS, POOLS } from "../../../lib/config";
 import { PRECONF_POOLS } from "../../../lib/preconf";
 
@@ -11,7 +16,12 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const FRESH_MS = 30_000;
-const state: Record<EventSet, { log?: EventLog; at: number; inflight?: Promise<void> }> = { main: { at: 0 }, lanes: { at: 0 }, preconf: { at: 0 } };
+const seed = (j: unknown) => eventsFromJson(JSON.stringify(j));
+const state: Record<EventSet, { log?: EventLog; at: number; inflight?: Promise<void> }> = {
+  main: { log: seed(seedMain), at: 0 },
+  lanes: { log: seed(seedLanes), at: 0 },
+  preconf: { log: seed(seedPreconf), at: 0 },
+};
 const poolsOf = (set: EventSet) => (set === "preconf" ? PRECONF_POOLS : set === "lanes" ? POOLS.filter((p) => p.kind === "lane") : MAIN_POOLS);
 
 function refresh(set: EventSet) {

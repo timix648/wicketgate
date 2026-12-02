@@ -104,7 +104,7 @@ export const eventTime = (log: EventLog, e: ChainEvent) => log.blockTimes[String
 /** JSON with bigints kept (event args carry uint256 values). */
 export const eventsToJson = (log: EventLog) =>
   JSON.stringify(log, (_k, v) => (typeof v === "bigint" ? { $b: v.toString() } : v));
-const eventsFromJson = (text: string): EventLog =>
+export const eventsFromJson = (text: string): EventLog =>
   JSON.parse(text, (_k, v) => (v && typeof v === "object" && typeof v.$b === "string" && Object.keys(v).length === 1 ? BigInt(v.$b) : v));
 
 export type EventSet = "main" | "lanes" | "preconf";
@@ -113,9 +113,10 @@ export type EventSet = "main" | "lanes" | "preconf";
 export async function fetchEventsFast(prev: EventLog | undefined, set: EventSet, pools: PoolDeployment[]): Promise<EventLog> {
   if (!prev) {
     try {
-      // the snapshot normally answers in well under a second; if it does not, scan from the browser instead
+      // the snapshot normally answers in well under a second; if it does not, scan from the browser instead.
+      // Shown at once, even if a little behind: the next refetch reads only the blocks after it.
       const r = await fetch(`/api/events?set=${set}`, { signal: AbortSignal.timeout(45_000) });
-      if (r.ok) prev = eventsFromJson(await r.text());
+      if (r.ok) return eventsFromJson(await r.text());
     } catch {}
   }
   return fetchEvents(prev, pools);

@@ -9,7 +9,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "snapshot": "tsx scripts/snapshot-events.ts"
   },
   "dependencies": {
     "@qorechain/qoreseal": "0.1.0",

@@ -37,14 +37,22 @@ export function CountUp({ value, digits = 0, format }: { value: number; digits?:
   const on = useReplay(ref, 0.99);
   const fmt = format ?? ((v: number) => v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }));
   const [shown, setShown] = useState<number | undefined>(undefined);
+  // where the next animation starts: 0 when the number comes into view, else the figure on screen, so
+  // a newer figure (the last recorded one, then the latest) rolls on from it instead of restarting at 0
+  const from = useRef(0);
+  const wasOn = useRef(false);
   useEffect(() => {
-    if (!on) return setShown(0);
-    if (reduced()) return setShown(value);
+    if (!on) { wasOn.current = false; from.current = 0; return setShown(0); }
+    if (!wasOn.current) { wasOn.current = true; from.current = 0; }
+    if (reduced()) { from.current = value; return setShown(value); }
     let raf = 0;
-    const t0 = performance.now(), d = 900 + Math.min(600, String(Math.round(value)).length * 120);
+    const start = from.current;
+    const t0 = performance.now(), d = start ? 700 : 900 + Math.min(600, String(Math.round(value)).length * 120);
     const step = (t: number) => {
       const p = Math.min(1, (t - t0) / d);
-      setShown(p < 1 ? value * ease(p) : value);
+      const v = p < 1 ? start + (value - start) * ease(p) : value;
+      from.current = v;
+      setShown(v);
       if (p < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
