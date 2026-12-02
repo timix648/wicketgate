@@ -1,6 +1,6 @@
 # Wicketgate in numbers
 
-Generated 2026-12-02T16:09:34.105Z from public chain data at EVM block 11,154,931 by `npx tsx packages/scripts/src/metrics.ts`. Nothing here is typed in by hand: the script reads the event logs of all three ExitPool deployments, the RDK batch records, block times and the published watcher feed. The raw numbers are in [metrics.json](metrics.json).
+Generated 2026-12-02T16:34:10.531Z from public chain data at EVM block 11,156,038 by `npx tsx packages/scripts/src/metrics.ts`. Nothing here is typed in by hand: the script reads the event logs of all three ExitPool deployments, the RDK batch records, block times and the published watcher feed. The raw numbers are in [metrics.json](metrics.json).
 
 ![Time until the money arrives, instant exit against the normal path](images/time-to-funds.svg)
 
@@ -35,7 +35,7 @@ Generated 2026-12-02T16:09:34.105Z from public chain data at EVM block 11,154,93
 | Watcher attestations whose ML-DSA-87 signature was verified on chain (`pqcVerify`) | **459**, from 4 watchers |
 | Batches confirmed by a quorum of PQ-signed attestations | 130 |
 | Average gas of one attestation, signature check included | 359,916 |
-| Batch submissions whose ML-DSA-87 layer the watchers checked (MCP `get_pq_status`) | 1881 |
+| Batch submissions whose ML-DSA-87 layer the watchers checked (MCP `get_pq_status`) | 1922 |
 | Classical signature checks (`ecrecover`) in our contracts | **0** ([CBOM](../cbom/wicketgate.cdx.json)) |
 
 ## Independent verification
@@ -43,8 +43,8 @@ Generated 2026-12-02T16:09:34.105Z from public chain data at EVM block 11,154,93
 | | |
 | --- | --- |
 | Rollups our watchers follow | **23**, of which 21 we do not run |
-| Batches re-executed from chain data | **4653** (4648 match) |
-| Wrong batches kept on record after the chain replaced them | 48 |
+| Batches re-executed from chain data | **4670** (4665 match) |
+| Wrong batches kept on record after the chain replaced them | 49 |
 
 ## Fraud
 
@@ -59,7 +59,7 @@ Generated 2026-12-02T16:09:34.105Z from public chain data at EVM block 11,154,93
 
 | | |
 | --- | --- |
-| Watched | 2026-11-16T20:15:27.435Z to 2026-12-02T16:07:42.538Z (379.87 h, 21,470 snapshots) |
+| Watched | 2026-11-16T20:15:27.435Z to 2026-12-02T16:32:19.785Z (380.28 h, 21,487 snapshots) |
 | Transactions from the drill account that were not ours | **0** |
 | Drill account's stake now | 50 QOR |
 

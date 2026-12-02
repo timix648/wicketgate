@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T16:09:34.105Z",
+  "generatedAt": "2026-12-02T16:34:10.531Z",
   "chain": "qorechain-diana",
-  "evmBlock": 11154931,
+  "evmBlock": 11156038,
   "pools": [
     {
       "version": "1",
@@ -56,17 +56,17 @@
     "distinctWatchers": 4,
     "batchesConfirmed": 130,
     "avgAttestGas": 359916,
-    "batchSubmissionsWithVerifiedMlDsaLayer": 1881,
+    "batchSubmissionsWithVerifiedMlDsaLayer": 1922,
     "classicalSignatureChecksInContracts": 0
   },
   "verification": {
     "rollupsWatched": 23,
     "rollupsWeDoNotRun": 21,
-    "batchesReExecuted": 4653,
-    "matches": 4648,
+    "batchesReExecuted": 4670,
+    "matches": 4665,
     "mismatchesInStoredHistory": 1,
-    "replacedSubmissionsKept": 48,
-    "inboxEntriesReplayed": 51077
+    "replacedSubmissionsKept": 49,
+    "inboxEntriesReplayed": 51225
   },
   "fraud": {
     "badBatchesSubmitted": 1,
@@ -80,9 +80,9 @@
   },
   "drill": {
     "from": "2026-11-16T20:15:27.435Z",
-    "to": "2026-12-02T16:07:42.538Z",
-    "snapshots": 21470,
-    "hours": 379.87,
+    "to": "2026-12-02T16:32:19.785Z",
+    "snapshots": 21487,
+    "hours": 380.28,
     "transactionsNotOurs": 0,
     "stakeQorNow": 50,
     "windowEverOpenedByOthers": false
