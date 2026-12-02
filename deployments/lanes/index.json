@@ -93,6 +93,14 @@
       "deployBlock": 11143066,
       "hub": "0xc207aa4164db02eba86267acb519f979c0d1afee",
       "opener": "0x5697d0d3612000a7937aa7e51826a3a33cee38cd"
+    },
+    {
+      "rollupId": "vigil-1",
+      "pool": "0xA7De7F54f01700BA7CaFE4BdaFaED37C8BC75277",
+      "registry": "0x59e8110937345910Ad686A2E53cB7b5c41583EAc",
+      "deployBlock": 11147638,
+      "hub": "0xc207aa4164db02eba86267acb519f979c0d1afee",
+      "opener": "0xe7a6ddd1b245c00bfb95757a07ecaebe4ac7b8b1"
     }
   ]
 }
