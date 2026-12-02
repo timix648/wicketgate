@@ -625,6 +625,10 @@ function Actions(props: {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: ReactNode }>();
   const uqor = parseQor(amount);
+  // once QoreX is connected, a "Connect QoreX first" refusal no longer applies: clear it
+  useEffect(() => {
+    if ((evm || native) && msg && !msg.ok && typeof msg.text === "string" && msg.text.startsWith("Connect QoreX first")) setMsg(undefined);
+  }, [evm, native, msg]);
 
   // the same choice doWithdraw makes: the cheapest pool (main or LaneHub lane) that can pay now
   const route = useQuery({
