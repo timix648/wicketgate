@@ -155,13 +155,15 @@ into the pool as well. A gas watch now alerts the team before any service accoun
 
 Vigil, another Protocol Builders entry, [compared its instant exits with ours](https://github.com/Manuel-dev01/Vigil#how-vigils-exits-differ) using our README of 26 Nov. Their quotes were fair for that version; here is the same ground with today's figures, each one checkable on the chain.
 
-| | Wicketgate, 30 Nov 2026 |
+| | Wicketgate, 2 Dec 2026 |
 | --- | --- |
 | Who signs an exit | Any watcher with stake and a proven ML-DSA-87 key, not a fixed set. Four do today: Wicketgate 1, 2 and 5 on two independent inbox readers, and Wicketgate 6 on a second server. A lane pays only after its quorum confirms |
 | If the signers lie | The pool never advances more than the stake the confirming watchers lock behind the batch, that stake is slashed, and the wrong batch is still challenged and rejected on the chain. A user can always take the normal path instead |
 | Admin keys | Two ML-DSA-87 admin keys. Either alone can only pause **new** instant exits; withdrawals, settlement and liquidity withdrawals keep working while paused. Neither can take liquidity providers' money or watchers' stake: there is no function for it. `LaneHub` has no owner. Every power is listed in [docs/TRUST.md](docs/TRUST.md) |
 | EVM windows | Watchers open an EVM window to send attestations, but the pool checks every attestation's ML-DSA-87 signature itself, so a stolen classical key with an open window cannot attest. We tested exactly that on chain ([Q-Day, simulated](#q-day-simulated-on-chain)) |
 | Exits paid | **76 instant exits, 247 QOR**, 76 of 76 repaid by the chain, 0 QOR lost, from 4 rollups with 4 different creators, including `vigil-1` and `vigil-pay-1` ([docs/METRICS.md](docs/METRICS.md)) |
+| Paid before the batch exists | **216** withdrawals paid seconds after posting, before any batch, by two bonded pre-confirmers; their bonds, not the pool, covered the 17 that the chain repaid late |
+| Who can run a lane | Anyone, from QoreX, in their own name: **16 lanes on 12 rollups**, 7 of them opened straight from QoreX |
 | Fraud caught | **25 of the 41** fraud proofs QoreChain has upheld on other teams' rollups came from our watchers, including all three of the organiser's Workshop 4 forgeries, each rejected one block after it landed |
 
 Several ideas now appear in more than one entry; the dates each first reached this repository are in [what we shipped first](#what-we-shipped-first-with-dates), with Vigil's matching commits for the first five on [its README](https://github.com/Manuel-dev01/Vigil).
@@ -209,7 +211,7 @@ Accounts (all hold ML-DSA-87 keys registered with proof of possession):
 | KEEPER | `qor1jm8qhyh4s6kevmz5ug9rrw79lfpjxn5wmhmu76` | `0x96Ce0B92f586AD966C54E20a31BBC5FA43234E8e` |
 | LANE_A, LANE_B: the team-run test lane provider | `qor1qajdyn7yn6sfpjeqv4sn4r6ad6xzv4jqa5f3f8`, `qor12hulq8cq4etq0r5m8u8j0u3zezw0ulhcc9njkx` | `0x0764d24FC49eA090Cb2065613a8F5d6E8C265640`, `0x55f9F01f00AE56078E9B3F0F27F222C89CfE7Ef8` |
 | AGENT, VAULT_OWNER: the liquidity agent and its vault's owner | `qor1mhku2ys9r6hhncntedm9jf38vyw49vd9ceu744`, `qor1xhqwahp2cp5dk0j57g55yfnfrf0rgpldw8f84q` | `0xDdEdc512051eaF79E26bCb76592627611d52b1A5`, `0x35C0eEdC2Ac068db3e54f2294226691a5e3407ED` |
-| PRECONF_1, PRECONF_2: the two bonded pre-confirmers (6 QOR bond each in PreconfPool; PRECONF_2 also serves the preview app's queues) | `qor1t3l3gvvuakaf7jqhkec9fzayk624r2arnu2jta`, `qor1salc723xv83xvmw4zfcm8uxcxcv9x25q4u5vsf` | `0x5C7f14319CEDBa9F4817b670548bA4b69551aBA3`, `0x877f8F2A2661e2666dd51271b3f0D83618532A80` |
+| PRECONF_1, PRECONF_2: two of the three bonded pre-confirmers (about 170 QOR bonded each in PreconfPool; PRECONF_2 also serves the preview app's queues) | `qor1t3l3gvvuakaf7jqhkec9fzayk624r2arnu2jta`, `qor1salc723xv83xvmw4zfcm8uxcxcv9x25q4u5vsf` | `0x5C7f14319CEDBa9F4817b670548bA4b69551aBA3`, `0x877f8F2A2661e2666dd51271b3f0D83618532A80` |
 | DEMO: the one-click live exit | `qor1tajx6d8h8wn632vncpc3m0zrand460mgngqsg6` | `0x5f646d34f73BA7a8A993c0711DBc43EcdB5D3F68` |
 
 Our rollup is `wicketgate-pay`.
@@ -231,7 +233,7 @@ Each line has its transactions in [PROOF.md](PROOF.md); the dates are the chain'
 | 26 Nov | **A wrong batch on another team's rollup (`sdiqt-1`) challenged by Wicketgate 5, our independent-reader watcher, 10 s after posting**; the hot path: seven timed fraud races, a staged forgery on `wicketgate-pay` rejected 2 blocks after it landed; QCAI audit |
 | 27 Nov | **The organiser's three staged forgeries at Workshop 4, each rejected one block after it landed** (Wicketgate 6, the watcher @da-b0s runs on his own server, twice; Wicketgate 2 once); `pnpm factcheck` |
 
-### Wicketgate in numbers (30 Nov 2026, recomputed from the chain by `pnpm metrics`)
+### Wicketgate in numbers (2 Dec 2026, recomputed from the chain by `pnpm metrics`)
 
 | | |
 | --- | --- |
@@ -240,7 +242,7 @@ Each line has its transactions in [PROOF.md](PROOF.md); the dates are the chain'
 | **20 exits, 100 QOR, in 57 seconds, from one batch; the 21st refused by the stake cap** | Stress run: the pool paid until the 100 QOR its two confirming watchers had locked behind the batch was used up, then refused the next exit with `CoverExceeded` ([docs/STRESS.md](docs/STRESS.md)) |
 | **247 QOR paid out instantly, 0 QOR lost** | Every advance whose batch has finalised was repaid by the chain (76 of 76, including exits from other teams' rollups); **0 defaults**; liquidity providers lost nothing and earned the fees |
 | **216 exits paid before their batch existed; every user paid** | `PreconfPool`'s own events: 216 pre-confirmed payouts (124.5 QOR) on `wicketgate-pay` and other teams' rollups, each paid to its owner before any batch. 199 were repaid by the chain when their batch finalised. 17 were not repaid in time and became defaults on 1 Dec ([why](#the-17-defaults-of-1-dec)): the signers' bonds covered all 17 in full (9.5 QOR), exactly as designed, and no user lost anything. Fastest 6 s after posting; a judge's **Try one** on 30 Nov was paid 11 s after posting ([/preconf](https://wicketgate-psi.vercel.app/preconf)) |
-| **187 post-quantum attestations verified on chain, from 4 watchers** | Each one is an ML-DSA-87 signature checked by the `pqcVerify` precompile inside `ExitPool`; **0** classical signature checks in our contracts |
+| **459 post-quantum attestations verified on chain, from 4 watchers** | Each one is an ML-DSA-87 signature checked by the `pqcVerify` precompile inside `ExitPool`; **0** classical signature checks in our contracts |
 | **4,665 of 4,670 batches match their re-execution, across 23 rollups** | 21 of those rollups were created by other accounts (50,447 inbox entries replayed); our watchers found them without being told. Of the five that do not, four are forgeries the chain rejected after fraud proofs and nothing has replaced yet (QoreChain's Workshop 4 batch, `qorva-l2` batch 1 on 1 Dec, `arus-1` batch 1 on 2 Dec, and a timed race on our test rollup); the fifth is `wicketgate-pay` batch 12, from 19 Nov: [the one batch that got through](#the-one-batch-that-got-through), and why it cannot happen the same way again |
 | **Instant exits from 4 rollups with 4 different creators** | The organiser's test rollup, our own, vigil-1 and vigil-pay-1. The latest, from vigil-pay-1, took 36 seconds end to end: posted, batched by that rollup's own operator, re-executed and attested by our watchers, paid ([PROOF.md](PROOF.md)) |
 | **A forged batch rejected 3 seconds after it landed, on our own rollup** | 26 Nov: a staged forgery on `wicketgate-pay` (batch 39) was found 0 ms after the chain announced it and rejected 2 blocks later; six timed races on a test rollup gave the same 2 blocks / 3 s ([how](#how-a-watcher-catches-a-lie-in-3-seconds)) |
@@ -440,11 +442,13 @@ Every row is a measured result on the testnet. Hashes and how to check each one 
 | Largest single instant exit | **50 QOR** | |
 | Instant exit from a rollup run by another team | **2 QOR from `vigil-1`**, paid before its batch finalised | Nobody else offers exits on rollups they do not run |
 | Batches re-executed on a fresh clone | **42 of 42 match**, across 3 rollups, one of them run by another team | |
-| Settlement receipts | **11 of 11 batches** have a receipt passing all 6 checks; one changed nibble in a copy fails 5 of them | |
-| Contract tests | **38 tests and 4 invariants**, line coverage 91.7% (ExitPool 98%) | |
+| Settlement receipts | **154 of 158 batches** of `wicketgate-pay` have a published receipt passing all 6 checks (the other 4 are the newest, still being built, or the one bad batch); one changed nibble in a copy fails the check | |
+| Contract tests | **125 tests in 12 suites**, including fuzz and invariant tests (the pool never loses, the vault conserves value) | |
 | Classical signature checks in our contracts | **0** (QoreScan inventory) | Every authorisation goes through ML-DSA-87 |
 
 ### A real finding: the bad batch, caught and slashed
+
+This is the first of our watchers' catches on another team's rollup; there are now **25 of the 41** fraud proofs upheld on other teams' rollups, every one listed with its transaction on [/fraud](https://wicketgate-psi.vercel.app/fraud). Here is how the first one happened.
 
 **Live, on another team's rollup, with nobody at the keyboard (21 November).** LedgerPump, another Build Before Q-Day entry in Protocol Builders, ran its own fraud demo on its rollup `ledgerpump`: an "attacker" account it controls bonded 1,000 QOR and posted batch 2 with the first byte of the state root flipped. **Twelve seconds later Wicketgate 1 challenged it**, unprompted. Wicketgate 1 watches every `qledger-v1` rollup on the chain, and it got there before LedgerPump's own watchtower and before anyone else: its challenge is the only one on chain. The chain upheld the fraud proof: batch 2 rejected, the **1,000 QOR bond slashed**, 500 QOR burned and **500 QOR paid to Wicketgate 1** as the challenger reward, for a 0.18 QOR fee. LedgerPump's own [testnet log](https://github.com/lahdlahd/ledgerpump/blob/main/docs/TESTNET_LOG.md) records it as "rejected 12 seconds later" by "an independent challenger on the network": that challenger is Wicketgate 1. The first anyone on our team heard of it was Wicketgate 1's Telegram alert. Forged batch: [9DF2AFEB…3B62](https://explore.qore.network/tx/9DF2AFEB1A24EBBCE80B3CF7DA164DFB712C4CC2B35E0AB56117EB57CB193B62); challenge: [C93AB320…A660](https://explore.qore.network/tx/C93AB320110D41FFB5FC448195B05A5CD4803223FD0CB3C8224E4B7B3BFFA660).
 
@@ -528,18 +532,7 @@ Compiler settings, for anyone rebuilding the contracts: solc 0.8.24, optimizer o
 - The public watcher feed: `https://raw.githubusercontent.com/timix648/wicketgate-feed/main/index.json`.
 - CI on every push: contract tests, invariant tests, TypeScript checks, and a QoreScan scan that fails if a contract verifies a classical signature.
 
-**Live addresses (testnet `qorechain-diana`, EVM chain id 9800):**
-
-| Contract | Address |
-| --- | --- |
-| WatcherRegistry (v3.1, live since 20 Nov) | `0x902ba28daae5d80f049f71d78637bcb52bf4e06e` |
-| ExitPool (v3.1, live since 20 Nov, deploy block 10,430,394) | `0x8ea2ae9d7182261398f62d9ee8be9648025805b4` |
-| WatcherRegistry (v2.1, kept for the drill challenge) | `0x0d3e791d4b71f57ab95f501e60a8572b9cab20ad` |
-| ExitPool (v2.1, retired 20 Nov) | `0xc5350ba167a5ac3c3302859ab8b0c8f792ff8b9a` |
-| Directory | `0x253d03e0884116326db93bd122d4414ef2a0071b` |
-| MemoBoard | `0x175fd018656a831b297e35edfde098d695372543` |
-| PreconfPool (live since 29 Nov, deploy block 10,937,908) | `0x6fd5ff4b65daa67552140c832619164544501f54` |
-| Our rollup | `wicketgate-pay` (based, optimistic, `qledger-v1`) |
+**Live addresses:** every contract and account is in one table, [Contracts and accounts on diana](#contracts-and-accounts-on-diana), and in [deployments/diana.json](deployments/diana.json).
 
 **Q-Day Drill:** our drill account is watcher Wicketgate 3 (`0xAC82Ffe5610f14d09eF451E5c71254Be9164cc88`), registered with the two v2.1 contracts above. It holds 50 QOR of stake there; the v2.1 pool held 400 QOR on drill day. Its classical key alone can sign nothing our contracts accept, and it cannot open an EVM window. A monitor logs its balance, sequence, window and stake every minute (see [THREAT_MODEL.md](THREAT_MODEL.md)).
 
