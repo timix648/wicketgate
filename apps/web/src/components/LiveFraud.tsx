@@ -4,7 +4,7 @@
 // (GET /api/frauds), with the last recorded figures shown until it answers.
 import { useFraudSummary } from "../lib/queries";
 
-const LAST = { byWicketgate: 25, total: 40, rollups: 14, rewardsQor: 12_500 };
+const LAST = { byWicketgate: 25, total: 41, rollups: 14, rewardsQor: 12_500 };
 
 function useLive() {
   const q = useFraudSummary();

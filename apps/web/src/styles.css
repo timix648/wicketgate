@@ -883,7 +883,7 @@ main:focus-visible { outline: none; }
 .catcher .count { font-size: 22px; font-weight: 700; text-align: right; }
 .catcher:not(.ours) .count { color: var(--muted); font-weight: 500; font-size: 18px; }
 
-.river-plot { position: relative; height: 170px; margin: 10px 8px 0; }
+.river-plot { position: relative; height: 170px; margin: 10px 30px 0; }
 .river-line { position: absolute; left: 0; right: 0; bottom: 22px; height: 1px; background: var(--border-strong); }
 .river-day { position: absolute; bottom: 0; transform: translateX(-50%); font: 500 11.5px var(--mono); color: var(--faint); white-space: nowrap; }
 .drop { position: absolute; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; border: 2px solid var(--muted); background: var(--bg); padding: 0; cursor: pointer;

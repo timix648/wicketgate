@@ -216,6 +216,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <a href={FEED_BASE.replace("raw.githubusercontent.com", "github.com").replace("/main", "/tree/main")} target="_blank" rel="noreferrer">Watcher feed</a>
           <a href={`${REPO_URL}/blob/main/PROOF.md`} target="_blank" rel="noreferrer">Proof</a>
           <span className="spacer" />
+          <a href="https://youtu.be/xKuPYL-OAao" target="_blank" rel="noreferrer">Demo video</a>
           <Link href="/proof">Proof pages</Link>
           <Link href="/receipt">Check a receipt</Link>
           <Link href="/proof#report">Report a vulnerability</Link>

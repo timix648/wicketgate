@@ -225,13 +225,16 @@ function River({ rows }: { rows: Row[] }) {
     perDay.set(day, k + 1);
     return { r, x: ((Date.parse(r.time) - t0) / (t1 - t0)) * 100, k };
   });
+  // the busiest day sets the plot's height, so a day with many catches never stacks off the top
+  const tallest = Math.max(0, ...pts.map((p) => p.k));
+  const plotH = Math.max(170, 28 + (tallest + 1) * 16 + 14);
   const shown = pick ?? [...rows].reverse().find((r) => r.ours) ?? rows[rows.length - 1];
   return (
     <section className="river" ref={ref}>
       <h2>Every catch, as it happened</h2>
       {/* on a phone the days need more room than the screen: the chart scrolls sideways instead */}
       <div className="river-scroll" tabIndex={0} aria-label="Catches by day; scroll sideways on a small screen">
-      <div className="river-plot" style={{ ["--days" as string]: days.length } as CSSProperties}>
+      <div className="river-plot" style={{ ["--days" as string]: days.length, height: plotH } as CSSProperties}>
         <div className="river-line" />
         {days.map((d) => (
           <span key={d} className="river-day" style={{ left: `${((d - t0) / (t1 - t0)) * 100}%` }}>
