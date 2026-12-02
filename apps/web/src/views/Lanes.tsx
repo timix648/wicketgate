@@ -16,7 +16,9 @@ export function Lanes() {
   const rollups = new Set(rows.map((r) => r.rollupId)).size;
   const liquidity = rows.reduce((s, r) => s + r.liquidityWei, 0n);
   const exits = rows.reduce((s, r) => s + r.exits, 0);
-  const outside = rows.filter((r) => !r.isWicketgateAdmin).length;
+  const fromQorex = rows.filter((r) => r.fromQorexHub).length;
+  const provider = rows.filter((r) => !r.isWicketgateAdmin && !r.fromQorexHub).length;
+  const laneSub = [fromQorex ? `${fromQorex} opened from QoreX in their owners' own names` : "", provider ? `${provider} run by a separate test provider (our team, separate ML-DSA-87 keys)` : ""].filter(Boolean).join(", ");
   const lpEarned = rows.reduce((s, r) => s + r.lpFeesWei, 0n);
 
   // Wicketgate's own pool, for comparison: the same fee split, from the events the app already loads.
@@ -46,7 +48,7 @@ export function Lanes() {
       <div className="section"><YourLanes rows={rows} loading={!q.data} /></div>
 
       <div className="grid stats">
-        <Stat label="Lanes" value={q.data ? rows.length : "…"} sub={`${outside} run by a separate test provider (our team, separate ML-DSA-87 keys); anyone can open more`} />
+        <Stat label="Lanes" value={q.data ? rows.length : "…"} sub={`${laneSub ? `${laneSub}; ` : ""}anyone can open more`} />
         <Stat label="Rollups served" value={q.data ? rollups : "…"} />
         <Stat label="Lane liquidity" value={q.data ? qor(liquidity) : "…"} unit="QOR" sub="held by the lanes, separate from the main pool" />
         <Stat label="Instant exits paid from lanes" value={q.data ? exits : "…"} sub={`${qor(lpEarned)} QOR earned by lane liquidity providers so far`} />
@@ -128,7 +130,7 @@ export function Lanes() {
                 )}
                 {rows.map((r) => (
                   <tr key={r.pool}>
-                    <td><span className="mono">{r.rollupId}</span> {!r.enabled && <Pill tone="muted">disabled</Pill>}</td>
+                    <td><span className="mono">{r.rollupId}</span> {r.fromQorexHub && <Pill tone="info" title={`Opened in its owner's own name from QoreX (owner ${r.opener}); Wicketgate co-signs any change to its terms`}>opened from QoreX</Pill>} {!r.enabled && <Pill tone="muted">disabled</Pill>}</td>
                     <td className="num">{qor(r.liquidityWei)} QOR</td>
                     <td className="num">{(r.feeBps / 100).toFixed(2)}%</td>
                     <td className="num">{r.exits}</td>
@@ -141,7 +143,7 @@ export function Lanes() {
                     <td><Hash value={r.pool} /></td>
                     <td>
                       <Hash value={r.adminA} /> + <Hash value={r.adminB} />{" "}
-                      {r.isWicketgateAdmin ? <Pill tone="muted">Wicketgate admins</Pill> : <Pill tone="info" title="Separate ML-DSA-87 keys, not the Wicketgate admin keys. The lanes opened so far are a team-run test provider.">separate provider keys</Pill>}
+                      {r.fromQorexHub ? <Pill tone="info" title="The owner's QoreX key plus Wicketgate's: changing its terms needs both">owner + Wicketgate</Pill> : r.isWicketgateAdmin ? <Pill tone="muted">Wicketgate admins</Pill> : <Pill tone="info" title="Separate ML-DSA-87 keys, not the Wicketgate admin keys. The lanes opened so far are a team-run test provider.">separate provider keys</Pill>}
                     </td>
                     <td>{r.openTx ? <Hash value={r.openTx} tx /> : new Date(r.openedAt * 1000).toISOString().slice(0, 10)}</td>
                   </tr>

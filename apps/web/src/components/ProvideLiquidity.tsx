@@ -120,9 +120,17 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
       }
       setMsg({ ok: true, text: action === "fund" ? "QoreX will ask you to approve the transfer into the pool…" : "QoreX will ask you to approve a 0.01 QOR request (it comes back to you with everything else)…" });
       const tx = await qorexSend(native, slot, uqor, action === "fund" ? "Wicketgate: add liquidity" : "Wicketgate: withdraw liquidity");
-      const r = await fetch("/api/lp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, user, pool, tag }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+      // the transfer above has gone through: if the server cannot take the request now, say so plainly,
+      // and never invite a second press (that would send the QOR again)
+      const r = await fetch("/api/lp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, user, pool, tag }) }).catch(() => undefined);
+      const j = r ? await r.json().catch(() => ({})) : {};
+      if (!r?.ok) {
+        if (!r || r.status >= 500) {
+          setMsg({ ok: false, text: <>Your transfer went through (<Hash value={tx} tx />), but Wicketgate&apos;s server could not register it right now, so it is not {action === "fund" ? "in the pool" : "processed"} yet. Don&apos;t send it again: tell the team with this transaction and they will finish it.</> });
+          return;
+        }
+        throw new Error(j.error ?? `HTTP ${r.status}`);
+      }
       setPending(j.id);
       setMsg({ ok: true, text: <>Sent (<Hash value={tx} tx />). It is {action === "fund" ? "in the pool" : "back in your QoreX wallet"} within a minute.</> });
       setAmount("");

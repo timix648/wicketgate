@@ -58,14 +58,17 @@ export function Receipt() {
   const [loadError, setLoadError] = useState<string>();
   const [result, setResult] = useState<{ label: string; v?: Verification; error?: string; busy?: boolean }>();
 
+  // only batches whose receipt has been built (the newest is often still being made), newest valid one first
+  const ready = index.data?.rows.filter((r) => r.file) ?? [];
   useEffect(() => {
-    if (batch === undefined && index.data?.rows.length) setBatch(index.data.rows.at(-1)!.batch);
-  }, [index.data, batch]);
+    if (batch === undefined && ready.length) setBatch((ready.filter((r) => r.valid).at(-1) ?? ready.at(-1)!).batch);
+  }, [index.data, batch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (batch === undefined) return;
     setLoadError(undefined);
     setResult(undefined);
+    setReceipt(undefined); // never verify the previous batch's receipt under this batch's name
     getJson<any>(`${FEED_BASE}/receipts/${ROLLUP}/batch-${batch}.json`)
       .then((j) => setReceipt(j.receipt ?? j))
       .catch((e) => setLoadError(e.message));
@@ -103,7 +106,7 @@ export function Receipt() {
               <div className="row">
                 <label className="small muted" htmlFor="batch">Batch</label>
                 <select id="batch" className="input" style={{ flex: "0 1 160px" }} value={batch ?? ""} onChange={(e) => setBatch(Number(e.target.value))}>
-                  {index.data.rows.map((r) => <option key={r.batch} value={r.batch}>{r.batch}</option>)}
+                  {ready.map((r) => <option key={r.batch} value={r.batch}>{r.batch}</option>)}
                 </select>
                 <button className="btn" disabled={!receipt || result?.busy} onClick={() => run(`Batch ${batch}, as published`, receipt)}>Verify against the chain</button>
               </div>
