@@ -107,6 +107,8 @@ export function RequestLane({ laneCount }: { laneCount: Map<string, number> }) {
       if (typeof (n as any).signArbitrary !== "function") throw new Error("This QoreX cannot sign messages for sites; update QoreX to 0.4.6 or newer");
       const key: any = await n.getKey(NET.chainId);
       who.current = { evm: `0x${bytesHex(key.address)}` as Address, qor: key.bech32Address };
+      sessionStorage.setItem("wg-lane-owner", who.current.evm); // "Your lanes" lists it without asking again
+      window.dispatchEvent(new Event("wg-lane-owner"));
       const r = await fetch("/api/lane-request", { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ rollupId: pick, own: { opener: who.current.evm, openerQor: who.current.qor, feeBps: fee } }) });
       const j = await r.json().catch(() => ({}));

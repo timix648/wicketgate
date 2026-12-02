@@ -8,6 +8,7 @@ import deployments from "../../../../deployments/diana.json";
 import { REPO_URL } from "../lib/config";
 import { ErrorBox, Hash, Loading, Pill, Stat, More } from "../components/ui";
 import { RequestLane } from "../components/RequestLane";
+import { YourLanes } from "../components/YourLanes";
 
 export function Lanes() {
   const q = useQuery({ queryKey: ["lanes"], queryFn: fetchLanesCached, refetchInterval: 60_000 });
@@ -42,6 +43,7 @@ export function Lanes() {
       </div>
 
       {q.data && <div className="section"><RequestLane laneCount={rows.reduce((m, r) => m.set(r.rollupId, (m.get(r.rollupId) ?? 0) + 1), new Map<string, number>())} /></div>}
+      <div className="section"><YourLanes rows={rows} loading={!q.data} /></div>
 
       <div className="grid stats">
         <Stat label="Lanes" value={q.data ? rows.length : "…"} sub={`${outside} run by a separate test provider (our team, separate ML-DSA-87 keys); anyone can open more`} />
