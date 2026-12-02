@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-01T15:52:53.805Z",
+  "generatedAt": "2026-12-01T23:29:08.169Z",
   "chain": "qorechain-diana",
-  "evmBlock": 11094940,
+  "evmBlock": 11113546,
   "pools": [
     {
       "version": "1",
@@ -45,28 +45,28 @@
     "advancesDue": 76,
     "advancesRepaid": 76,
     "defaults": 0,
-    "providerDepositsQor": 2256.64,
+    "providerDepositsQor": 2257.64,
     "poolAssetsNowQor": 1204.996367,
     "providerLossesQor": 0,
     "medianMinutesAdvanceToRepaid": 60.91,
     "medianExitGasCostQor": 0.0391421
   },
   "postQuantum": {
-    "attestationsVerifiedOnChain": 327,
+    "attestationsVerifiedOnChain": 363,
     "distinctWatchers": 4,
-    "batchesConfirmed": 97,
-    "avgAttestGas": 367922,
-    "batchSubmissionsWithVerifiedMlDsaLayer": 495,
+    "batchesConfirmed": 106,
+    "avgAttestGas": 365162,
+    "batchSubmissionsWithVerifiedMlDsaLayer": 1383,
     "classicalSignatureChecksInContracts": 0
   },
   "verification": {
-    "rollupsWatched": 19,
-    "rollupsWeDoNotRun": 17,
-    "batchesReExecuted": 4158,
-    "matches": 4155,
+    "rollupsWatched": 21,
+    "rollupsWeDoNotRun": 19,
+    "batchesReExecuted": 4295,
+    "matches": 4291,
     "mismatchesInStoredHistory": 1,
-    "replacedSubmissionsKept": 40,
-    "inboxEntriesReplayed": 42860
+    "replacedSubmissionsKept": 46,
+    "inboxEntriesReplayed": 45705
   },
   "fraud": {
     "badBatchesSubmitted": 1,
@@ -80,9 +80,9 @@
   },
   "drill": {
     "from": "2026-11-16T20:15:27.435Z",
-    "to": "2026-12-01T15:52:33.895Z",
-    "snapshots": 20121,
-    "hours": 355.62,
+    "to": "2026-12-01T23:28:13.344Z",
+    "snapshots": 20552,
+    "hours": 363.21,
     "transactionsNotOurs": 0,
     "stakeQorNow": 50,
     "windowEverOpenedByOthers": false
