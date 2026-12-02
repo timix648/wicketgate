@@ -21,6 +21,7 @@ import { CONTRACTS, NET } from "../lib/config";
 import { qorFromWei } from "../lib/format";
 import type { Unlocked } from "../lib/wallet/vault";
 import { Hash } from "./ui";
+import { ensureQorexCovers, plainChainError } from "../lib/wallet/actions";
 
 const BOX = boxDep.box as Address;
 // lanes opened from QoreX (LaneHub v2) are served by the v2 box; the main pool and v1 lanes stay with the v1 box
@@ -47,7 +48,8 @@ async function qorexSend(from: string, to: Address, uqor: bigint, memo: string) 
   const n = getQorexNative();
   if (!n) throw new Error("QoreX is not installed in this browser");
   const msg = qorechainRegistry().encodeAsAny({ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: from, toAddress: hexToBech32(to, "qor"), amount: [{ denom: "uqor", amount: uqor.toString() }] } });
-  const r = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: msg.typeUrl, value: msg.value }], memo });
+  await ensureQorexCovers(from, uqor, memo.includes("withdraw") ? "a withdraw request" : "adding liquidity");
+  const r = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: msg.typeUrl, value: msg.value }], memo }).catch((e) => { throw plainChainError(e); });
   if (r.code !== 0) throw new Error(`The chain refused the transfer (code ${r.code}, transaction ${r.txHash})`);
   return r.txHash;
 }

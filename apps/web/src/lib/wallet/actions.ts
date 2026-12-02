@@ -13,6 +13,7 @@ import { LANE_HUBS } from "../lanes";
 import { client } from "../chain";
 import { CONTRACTS, FEED_BASE, NET, PRECONF } from "../config";
 import { toHexStr, type Unlocked } from "./vault";
+import { balanceUqor } from "./deposit";
 import { EXIT_OPERATOR, mlkemFingerprint, sealExitRequest } from "@wicketgate/core/sealed-exit";
 import { envelopeToText, seal, type RecipientCard } from "@qorechain/qoreseal";
 import { resolveRecipient } from "@qorechain/qoreseal/network";
@@ -53,6 +54,35 @@ export async function connectNative(): Promise<string> {
   return key.bech32Address;
 }
 
+// ------------------------------------------------------------- QoreX balance and plain errors
+
+const FEE_BUFFER_UQOR = 100_000n; // about 0.1 QOR covers any one QoreX transaction's network fee here
+const qorText = (u: bigint) => (Number(u) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 6 });
+
+/**
+ * Refuse before QoreX is even asked when the wallet cannot cover the amount plus its fee: otherwise the
+ * chain rejects the transaction, QoreX still charges the fee, and the user sees only "code 1".
+ * If the balance cannot be read, QoreX decides as before.
+ */
+export async function ensureQorexCovers(address: string, amountUqor: bigint, what: string) {
+  const have = await balanceUqor(address).catch(() => undefined);
+  if (have === undefined) return;
+  if (have < amountUqor + FEE_BUFFER_UQOR) {
+    throw new WalletError(`Your QoreX wallet holds ${qorText(have)} QOR: not enough for ${what} of ${qorText(amountUqor)} QOR plus about 0.1 QOR in network fees. Top it up in QoreX or use a smaller amount; nothing was sent.`);
+  }
+}
+
+/** A QoreX or chain rejection in words a user can act on. */
+export function plainChainError(e: unknown): Error {
+  const m = String((e as any)?.message ?? e);
+  if (/insufficient funds|smaller than|insufficient fee/i.test(m)) return new WalletError("Your QoreX wallet does not have enough QOR for this plus its network fee. Top it up in QoreX and try again.");
+  if (/reject|denied|cancel/i.test(m)) return new WalletError("You declined in QoreX; nothing was sent.");
+  if (/out of gas/i.test(m)) return new WalletError("The transaction ran out of gas and was not applied; try again.");
+  if (/sequence mismatch|account sequence/i.test(m)) return new WalletError("QoreX's view of your account was a step behind; try again in a few seconds.");
+  if (/failed on-chain \(code \d+\)/i.test(m)) return new WalletError(`${m} QoreChain refused it; check your QoreX balance and try again.`);
+  return e instanceof Error ? e : new Error(m);
+}
+
 /** MsgDepositToRollup crediting the app's rollup account, signed and broadcast by QoreX. */
 export async function deposit(input: { depositor: string; rollupId: string; accountId: string; amountUqor: bigint }): Promise<QorexSignAndBroadcastResult> {
   const n = native();
@@ -65,7 +95,8 @@ export async function deposit(input: { depositor: string; rollupId: string; acco
     amount: input.amountUqor.toString(),
   });
   const any = createRdkRegistry().encodeAsAny(msg);
-  const res = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: any.typeUrl, value: any.value }], gasLimit: 500_000 });
+  await ensureQorexCovers(input.depositor, input.amountUqor, "a deposit");
+  const res = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: any.typeUrl, value: any.value }], gasLimit: 500_000 }).catch((e) => { throw plainChainError(e); });
   if (res.code !== 0) throw new WalletError(`The chain refused the deposit (code ${res.code}, transaction ${res.txHash})`);
   return res;
 }
@@ -343,7 +374,8 @@ export async function forwardOverIbc(input: { dest: IbcDestination; amountUqor: 
     sender: key.bech32Address, receiver, timeoutHeight: { revisionNumber: 0n, revisionHeight: 0n },
     timeoutTimestamp: BigInt(Date.now() + 15 * 60_000) * 1_000_000n, memo: "wicketgate instant exit",
   })).finish();
-  const res = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: "/ibc.applications.transfer.v1.MsgTransfer", value }], gasLimit: 400_000 });
+  await ensureQorexCovers(key.bech32Address, input.amountUqor, "sending to another chain");
+  const res = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: "/ibc.applications.transfer.v1.MsgTransfer", value }], gasLimit: 400_000 }).catch((e) => { throw plainChainError(e); });
   if (res.code !== 0) throw new WalletError(`The chain refused the transfer (code ${res.code}, transaction ${res.txHash})`);
   return { ...res, receiver, destination: d };
 }
@@ -442,7 +474,8 @@ export async function swapPaidExit(route: TokenRoute, amountUqor: bigint) {
     messages.push({ typeUrl: "/qorechain.amm.v1.MsgSwapExactIn", value });
     amountIn = minOut;
   }
-  const res = await n.signAndBroadcast({ chainId: NET.chainId, messages, gasLimit: 400_000 * messages.length });
+  await ensureQorexCovers(key.bech32Address, amountUqor, "a swap");
+  const res = await n.signAndBroadcast({ chainId: NET.chainId, messages, gasLimit: 400_000 * messages.length }).catch((e) => { throw plainChainError(e); });
   if (res.code !== 0) throw new WalletError(`The chain refused the swap (code ${res.code}, transaction ${res.txHash})`);
   return { ...res, minOut: amountIn };
 }
@@ -484,7 +517,8 @@ export async function payQorexRequest(req: QorexPayRequest) {
   const key = await n.getKey(NET.chainId);
   const { MsgSend } = await import("cosmjs-types/cosmos/bank/v1beta1/tx");
   const value = MsgSend.encode(MsgSend.fromPartial({ fromAddress: key.bech32Address, toAddress: req.to, amount: [{ denom: "uqor", amount: req.amountUqor.toString() }] })).finish();
-  const res = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value }], memo: req.tag, gasLimit: 200_000 });
+  await ensureQorexCovers(key.bech32Address, req.amountUqor, "this payment");
+  const res = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value }], memo: req.tag, gasLimit: 200_000 }).catch((e) => { throw plainChainError(e); });
   if (res.code !== 0) throw new WalletError(`The chain refused the payment (code ${res.code}, transaction ${res.txHash})`);
   return res;
 }

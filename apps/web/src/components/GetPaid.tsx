@@ -10,7 +10,7 @@ import { getQorexNative } from "@qorechain/qorex-types";
 import { qorechainRegistry } from "@qorechain/sdk";
 import { NET } from "../lib/config";
 import { qorFromUqor } from "../lib/format";
-import { parseQor } from "../lib/wallet/actions";
+import { ensureQorexCovers, parseQor, plainChainError } from "../lib/wallet/actions";
 import { Hash } from "./ui";
 
 const ADDR = /^qor1[02-9ac-hj-np-z]{38,58}$/;
@@ -62,7 +62,8 @@ export function PayRequestBanner({ native }: { native?: string }) {
       if (!n || !native) throw new Error("Connect QoreX below first, then press Pay");
       if (native === req.to) throw new Error("This is your own payment link");
       const msg = qorechainRegistry().encodeAsAny({ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: native, toAddress: req.to, amount: [{ denom: "uqor", amount: req.uqor.toString() }] } });
-      const r = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: msg.typeUrl, value: msg.value }], memo: `wicketgate payment${req.note ? `: ${req.note}` : ""}`.slice(0, 120) });
+      await ensureQorexCovers(native, req.uqor, "this payment");
+      const r = await n.signAndBroadcast({ chainId: NET.chainId, messages: [{ typeUrl: msg.typeUrl, value: msg.value }], memo: `wicketgate payment${req.note ? `: ${req.note}` : ""}`.slice(0, 120) }).catch((e) => { throw plainChainError(e); });
       if (r.code !== 0) throw new Error(`The chain refused the payment (code ${r.code})`);
       setState({ tx: r.txHash });
     } catch (e) {
