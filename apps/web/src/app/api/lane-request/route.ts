@@ -1,7 +1,7 @@
-// POST /api/lane-request { rollupId } -> { id }: ask for an instant-exit lane on a rollup that has
-// none, or (with `own`) open one in your own name from QoreX. The team's lane desk checks the rollup qualifies (live qledger-v1, every batch matching
-// re-execution, no fraud upheld in 24 h, no lane yet), opens the lane through the LaneHub with
-// starting liquidity, and stakes two watchers in it. Anyone can then add liquidity from the wallet.
+// POST /api/lane-request { rollupId, own: { opener, openerQor, feeBps } } -> { id }: open an instant-exit
+// lane in your own name from QoreX. The team's lane desk checks the rollup qualifies (live qledger-v1,
+// every batch matching re-execution, no fraud upheld in 24 h), plans the lane on LaneHub v2 with you
+// as admin A, co-signs it as admin B, and stakes two watchers once your transaction has opened it.
 import { randomUUID } from "node:crypto";
 import { getStore, type QueueItem } from "../../../lib/server/store";
 import { fail, guarded, json, readJson, ROLLUP_ID } from "../../../lib/server/http";
@@ -19,6 +19,8 @@ export async function POST(req: Request) {
     const own = o === undefined ? undefined : {
       opener: String(o?.opener ?? ""), openerQor: String(o?.openerQor ?? ""), feeBps: Number(o?.feeBps ?? 30),
     };
+    // lanes are opened in the visitor's own name from QoreX; the team no longer opens them on request
+    if (!own) return fail(400, "Open the lane in your own name from QoreX on /lanes: own { opener, openerQor, feeBps } is required");
     if (own && (!/^0x[0-9a-fA-F]{40}$/.test(own.opener) || !/^qor1[02-9ac-hj-np-z]{38,58}$/.test(own.openerQor) || !Number.isInteger(own.feeBps) || own.feeBps < 5 || own.feeBps > 300)) {
       return fail(400, "own needs your EVM address, your qor1 address and a fee between 5 and 300 basis points");
     }
