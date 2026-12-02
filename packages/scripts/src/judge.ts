@@ -68,7 +68,9 @@ async function main() {
     const done: string[] = [];
     for (const n of names) {
       const j = JSON.parse(readFileSync(new URL(n, dir), "utf8"));
-      const v = await verifyReceiptPruneSafe(j.receipt ?? j, client, NET.rest);
+      // a busy or rate-limited node can fail a read: ask once more before calling the receipt invalid
+      let v = await verifyReceiptPruneSafe(j.receipt ?? j, client, NET.rest).catch(() => undefined);
+      if (!v?.valid) { await new Promise((r) => setTimeout(r, 8000)); v = await verifyReceiptPruneSafe(j.receipt ?? j, client, NET.rest); }
       const sig = Object.entries(v.checks).find(([k]) => /anchor|signature|pqc/i.test(k));
       if (!v.valid) return { ok: false, detail: `${n}: receipt does not verify (${Object.entries(v.checks).filter(([, ok]) => !ok).map(([k]) => k).join(", ")})` };
       done.push(`${n.replace(".json", "")}${sig ? ` (${sig[0]} ✓)` : ""}`);
