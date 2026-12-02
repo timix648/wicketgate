@@ -72,12 +72,18 @@ export async function ensureQorexCovers(address: string, amountUqor: bigint, wha
   }
 }
 
+/** QoreX gave up waiting (a timeout or lost connection): the transaction may or may not have been broadcast. */
+export function isUnclearOutcome(e: unknown): boolean {
+  return /signal is aborted|aborted|timed? ?out|timeout|network ?error|failed to fetch|load failed|lost contact/i.test(String((e as any)?.message ?? e));
+}
+
 /** A QoreX or chain rejection in words a user can act on. */
 export function plainChainError(e: unknown): Error {
   const m = String((e as any)?.message ?? e);
   if (/insufficient funds|smaller than|insufficient fee/i.test(m)) return new WalletError("Your QoreX wallet does not have enough QOR for this plus its network fee. Top it up in QoreX and try again.");
   if (/reject|denied|cancel/i.test(m)) return new WalletError("You declined in QoreX; nothing was sent.");
   if (/out of gas/i.test(m)) return new WalletError("The transaction ran out of gas and was not applied; try again.");
+  if (isUnclearOutcome(e)) return new WalletError("QoreX lost contact with QoreChain before it could confirm. Check QoreX's activity: if the transaction is there it went through; if not, nothing was sent and you can try again.");
   if (/sequence mismatch|account sequence/i.test(m)) return new WalletError("QoreX's view of your account was a step behind; try again in a few seconds.");
   if (/failed on-chain \(code \d+\)/i.test(m)) return new WalletError(`${m} QoreChain refused it; check your QoreX balance and try again.`);
   return e instanceof Error ? e : new Error(m);

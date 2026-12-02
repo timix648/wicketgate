@@ -65,7 +65,7 @@ export function YourLanes({ rows, loading }: { rows: LaneRow[]; loading: boolean
                   <td className="num">{qor(r.liquidityWei)} QOR</td>
                   <td className="num">{r.exits}</td>
                   <td className="num">{qor(r.lpFeesWei)} QOR</td>
-                  <td>{r.enabled ? (r.confirmations > 0 || r.exits > 0 ? "paying exits" : "open, waiting for watchers' first confirmation") : "paused"}</td>
+                  <td>{r.enabled ? (r.exits > 0 ? "paying exits" : "open, no exits yet") : "paused"}</td>
                   <td><Link className="text-link" href={`/wallet?pool=${r.pool}#earn`}>Add liquidity</Link></td>
                 </tr>
               ))}

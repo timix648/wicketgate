@@ -21,7 +21,7 @@ import { CONTRACTS, NET } from "../lib/config";
 import { qorFromWei } from "../lib/format";
 import type { Unlocked } from "../lib/wallet/vault";
 import { Hash } from "./ui";
-import { ensureQorexCovers, plainChainError } from "../lib/wallet/actions";
+import { ensureQorexCovers, isUnclearOutcome, plainChainError } from "../lib/wallet/actions";
 
 const BOX = boxDep.box as Address;
 // lanes opened from QoreX (LaneHub v2) are served by the v2 box; the main pool and v1 lanes stay with the v1 box
@@ -119,11 +119,25 @@ export function ProvideLiquidity({ keys, native }: { keys: Unlocked; native?: st
         tag = h;
       }
       setMsg({ ok: true, text: action === "fund" ? "QoreX will ask you to approve the transfer into the pool…" : "QoreX will ask you to approve a 0.01 QOR request (it comes back to you with everything else)…" });
-      const tx = await qorexSend(native, slot, uqor, action === "fund" ? "Wicketgate: add liquidity" : "Wicketgate: withdraw liquidity");
-      const r = await fetch("/api/lp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, user, pool, tag }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
-      setPending(j.id);
+      // Register the request with the operator even when QoreX cannot confirm its broadcast: the operator
+      // waits for the transfer to reach the slot (and gives up after 30 minutes if it never does), so a
+      // transfer that went through is never left uncredited.
+      const register = async () => {
+        const r = await fetch("/api/lp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, user, pool, tag }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+        setPending(j.id);
+      };
+      let tx: string;
+      try {
+        tx = await qorexSend(native, slot, uqor, action === "fund" ? "Wicketgate: add liquidity" : "Wicketgate: withdraw liquidity");
+      } catch (e) {
+        if (!isUnclearOutcome(e)) throw e;
+        await register();
+        setMsg({ ok: true, text: "QoreX lost contact with QoreChain before confirming. Your request is registered: if the transfer went through, it completes by itself within a few minutes; if not, nothing was sent and you can try again." });
+        return;
+      }
+      await register();
       setMsg({ ok: true, text: <>Sent (<Hash value={tx} tx />). It is {action === "fund" ? "in the pool" : "back in your QoreX wallet"} within a minute.</> });
       setAmount("");
     } catch (e) {

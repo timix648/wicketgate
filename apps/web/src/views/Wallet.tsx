@@ -101,6 +101,16 @@ export function Wallet() {
     ...(laneIndex.lanes as { rollupId: string }[]).map((l) => l.rollupId),
     ...(hubLanesQ.data ?? []).map((l) => l.rollupId),
   ]);
+  // a link to /wallet#earn (from "Your lanes" or a lane receipt): jump there once the section has rendered
+  useEffect(() => {
+    if (typeof window === "undefined" || window.location.hash !== "#earn") return;
+    let tries = 0;
+    const t = setInterval(() => {
+      const el = document.getElementById("earn");
+      if (el || ++tries > 40) { clearInterval(t); el?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    }, 250);
+    return () => clearInterval(t);
+  }, []);
   const exitRollups = rollups
     .filter((r) => laneOf(r.rollupId)?.enabled || hubLaneRollups.has(r.rollupId) || !!preconfQ.data?.rollups?.[r.rollupId]?.ready)
     .map((r) => r.rollupId);

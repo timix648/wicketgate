@@ -28,7 +28,10 @@ const bytesHex = (a: unknown) => (typeof a === "string" ? a.replace(/^0x/, "") :
 export function RequestLane({ laneCount }: { laneCount: Map<string, number> }) {
   const all = useAllRollups();
   // every rollup we watch: a new lane may compete with lanes it already has (exits go to the cheapest)
-  const candidates: string[] = all.rollups.map((r) => r.rollupId).sort();
+  // only rollups that can qualify, by the lane desk's own rule: at least 3 batches, every one matching our re-execution
+  const candidates: string[] = all.rollups
+    .filter((r: any) => (r.batches?.length ?? 0) >= 3 && (r.batches ?? []).every((b: any) => b.verdict === "match"))
+    .map((r) => r.rollupId).sort();
   const [pick, setPick] = useState("");
   const [fee, setFee] = useState(30);
   // opening it in my own name
@@ -152,7 +155,7 @@ export function RequestLane({ laneCount }: { laneCount: Map<string, number> }) {
           <li className={`step ${stage("preparing")}`}><span className="dot" aria-hidden="true" /><div><div className="step-title">Checking the rollup and preparing your lane</div></div></li>
           <li className={`step ${stage("signing")}`}><span className="dot" aria-hidden="true" /><div><div className="step-title">Approve 3 signatures in QoreX{own.step === "signing" ? ` (${own.signed ?? 0} of 3)` : ""}</div></div></li>
           <li className={`step ${stage("sending")}`}><span className="dot" aria-hidden="true" /><div><div className="step-title">Approve 1 transaction in QoreX: it opens and sets up your lane</div></div></li>
-          <li className={`step ${stage("confirming")}`}><span className="dot" aria-hidden="true" /><div><div className="step-title">{own.step === "confirming" && own.note ? own.note[0].toUpperCase() + own.note.slice(1) : "Confirmed on chain, two watchers staked"}</div></div></li>
+          <li className={`step ${stage("confirming")}`}><span className="dot" aria-hidden="true" /><div><div className="step-title">{own.step === "confirming" && own.note ? own.note[0].toUpperCase() + own.note.slice(1) : "Confirmed on chain"}</div></div></li>
         </ol>
       )}
       {own.step === "sending" && own.error && (
